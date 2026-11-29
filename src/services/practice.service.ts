@@ -13,6 +13,7 @@ import { calculateSrsSchedule } from '@/lib/srsRotation';
 import { getRequiredConfidence } from '@/lib/studentDb';
 import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
+import { assertCanonicalStudentCode, assertCanonicalTopicCode } from '@/lib/canonicalValidation';
 
 const DIFFICULTY_WEIGHTS: Record<string, number> = { easy: 1, medium: 2, hard: 3 };
 const BLOOM_WEIGHTS: Record<string, number> = {
@@ -88,6 +89,8 @@ export class PracticeService {
     disputedQuestionIds?: string[];
   }) {
     const { studentCode, studentName, topicCode, category, answers, durationSpent, violations, sessionId, proctoringViolationTriggered, disputedQuestionIds = [] } = params;
+    assertCanonicalStudentCode(studentCode);
+    assertCanonicalTopicCode(topicCode);
     const disputedSet = new Set((disputedQuestionIds || []).map(id => String(id).trim().toLowerCase()));
 
     const questionIds = answers.map(a => a.questionId).filter(Boolean);

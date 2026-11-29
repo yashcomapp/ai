@@ -6,6 +6,7 @@ import { getDateKeyIST } from '@/lib/dateUtils';
 import { isTopicPurelyQualitative } from '@/lib/curriculumGuard';
 import { invalidateCache } from '@/lib/firebase/cache';
 import { getStudentMode } from '@/types/user.types';
+import { assertCanonicalTopicCode, assertCanonicalStudentCode } from '@/lib/canonicalValidation';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +41,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({
         message: 'Missing required parameters (batchId, topicCode, studentCodes).'
       }, { status: 400 });
+    }
+
+    try {
+      assertCanonicalTopicCode(topicCode);
+      for (const sc of studentCodes) {
+        assertCanonicalStudentCode(sc);
+      }
+    } catch (valErr: any) {
+      return NextResponse.json({ message: valErr.message }, { status: 400 });
     }
 
     const cleanSetsCount = Math.max(1, Math.min(4, Number(setsCount) || 2));

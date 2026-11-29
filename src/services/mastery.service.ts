@@ -5,6 +5,7 @@ import * as admin from 'firebase-admin';
 import { parseTopicCode, deriveTopicCodeFromQuestionCode } from '@/lib/questionTypes';
 import { invalidateCache } from '@/lib/firebase/cache';
 import { getRequiredConfidence } from '@/lib/dashboardMetrics';
+import { assertCanonicalStudentCode, assertCanonicalTopicCode } from '@/lib/canonicalValidation';
 
 export class MasteryService {
   /**

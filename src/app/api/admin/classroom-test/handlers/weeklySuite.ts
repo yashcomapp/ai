@@ -3,11 +3,12 @@ import * as admin from 'firebase-admin';
 import { adminDb } from '@/lib/firebase/admin';
 import { verifyRole } from '@/lib/auth';
 import { NextRequest } from 'next/server';
-import { shuffleArray, isQuestionQuarantined, cleanStringForMatch } from '@/lib/questionTypes';
+import { shuffleArray, isQuestionQuarantined, cleanStringForMatch, deriveTopicCodeFromQuestionCode } from '@/lib/questionTypes';
 import { areQuestionsTooSimilar, filterDistinctCandidates } from '@/lib/questionSimilarity';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { getSyllabusByClass } from '@/lib/syllabusServerUtils';
 import { getCanonicalBoardCode, getCanonicalBoardName } from '@/lib/syllabusUtils';
+import { assertCanonicalExamPayload } from '@/lib/canonicalValidation';
 
 export async function GET(request: NextRequest) {
   try {
@@ -666,6 +667,8 @@ export async function POST(request: NextRequest) {
       const dayTopicNames = Array.from(new Set(selectedForDay.map(q => q.topic || q.topicName).filter(Boolean)));
       const activeTopicLabel = dayTopicNames.length > 0 ? dayTopicNames.join(', ') : 'General Practice';
 
+      const dayTopicCodes = Array.from(new Set(selectedForDay.map(q => q.topicCode || deriveTopicCodeFromQuestionCode(q.questionCode || q.id)).filter(Boolean)));
+
       const homeExamData = {
         examId,
         type: 'home_practice',
@@ -677,6 +680,7 @@ export async function POST(request: NextRequest) {
         chapterNumber: dayChapters.length > 0 ? dayChapters.join(', ') : targetChapters.map(c => c.chapterNumber).join(', '),
         chapterName: activeChapterLabel,
         topics: savedTopics,
+        topicCodes: dayTopicCodes,
         batchId: batchId || null, // Unassigned by default unless teacher explicitly assigns
         scheduledDate: dayDate,
         dayName: day.dayName,
@@ -692,6 +696,8 @@ export async function POST(request: NextRequest) {
         createdBy: createdBy || 'admin',
         createdAt: new Date().toISOString()
       };
+
+      assertCanonicalExamPayload(homeExamData);
 
       writeBatch.set(adminDb.collection('subjectiveExams').doc(examId), homeExamData, { merge: true });
 
@@ -934,6 +940,8 @@ export async function POST(request: NextRequest) {
       const satTopicNames = Array.from(new Set(satQuestions.map(q => q.topic || q.topicName).filter(Boolean)));
       const satActiveTopicLabel = satTopicNames.length > 0 ? satTopicNames.join(', ') : 'General Revision';
 
+      const satTopicCodes = Array.from(new Set(satQuestions.map(q => q.topicCode || deriveTopicCodeFromQuestionCode(q.questionCode || q.id)).filter(Boolean)));
+
       const satExamData = {
         examId: satExamId,
         type: 'classroom_test',
@@ -944,6 +952,8 @@ export async function POST(request: NextRequest) {
         subjects: satSubjects.length > 0 ? satSubjects : targetSubjects,
         chapterNumber: satChapters.length > 0 ? satChapters.join(', ') : targetChapters.map(c => c.chapterNumber).join(', '),
         chapterName: satActiveChapterLabel,
+        topics: satTopicNames,
+        topicCodes: satTopicCodes,
         batchId: null,
         scheduledDate: satDate,
         sampledFromHomeExamIds: thisWeekDailyTests.map(t => t.examId),
@@ -956,6 +966,8 @@ export async function POST(request: NextRequest) {
         createdBy: createdBy || 'admin',
         createdAt: new Date().toISOString()
       };
+
+      assertCanonicalExamPayload(satExamData);
 
       writeBatch.set(adminDb.collection('subjectiveExams').doc(satExamId), satExamData, { merge: true });
 

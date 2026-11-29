@@ -12,6 +12,7 @@ import { ChunkedBatch } from '@/lib/firebase/batch';
 import { getMidnightIST } from '@/lib/dateUtils';
 
 import { QuestionResolutionService } from './questionResolution.service';
+import { assertCanonicalStudentCode, assertCanonicalTopicCode } from '@/lib/canonicalValidation';
 
 export class AttemptService {
   /**
@@ -71,6 +72,8 @@ export class AttemptService {
       isLate: passedIsLate,
       proctoringSnapshots: incomingSnapshots
     } = params;
+
+    assertCanonicalStudentCode(studentCode);
 
     const disputedSet = new Set((disputedQuestionIds || []).map(id => String(id).trim().toLowerCase()));
 
@@ -145,8 +148,11 @@ export class AttemptService {
 
       if (q.questionCode) {
         let topicCode = q.topicCode || '';
-        if (!topicCode) {
+        if (!topicCode || topicCode.split('-').length < 5) {
           topicCode = deriveTopicCodeFromQuestionCode(String(q.questionCode));
+        }
+        if (topicCode) {
+          assertCanonicalTopicCode(topicCode);
         }
 
         questionEvaluations.push({
