@@ -755,3 +755,12 @@ export function getScoreColor(score: number): string {
   if (score >= 60) return 'var(--warning)';
   return 'var(--danger)';
 }
+
+/**
+ * Calculates Efforts Percentage bounded by conducted topics (Rule 2A)
+ * (practicesCompletedCount / conductedTopicsCount) * 100, capped at 100%.
+ */
+export function calculateEffortsPercentage(practicesCompletedCount: number, conductedTopicsCount: number): number {
+  if (conductedTopicsCount <= 0 || practicesCompletedCount <= 0) return 0;
+  return Math.min(100, Math.round((practicesCompletedCount / conductedTopicsCount) * 100));
+}

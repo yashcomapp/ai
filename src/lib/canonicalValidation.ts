@@ -274,10 +274,13 @@ export function validateQuestionCode(questionCode?: string | null): ValidationRe
   };
 }
 
-export function assertCanonicalQuestionCode(questionCode?: string | null): ParsedCanonicalQuestion {
+export function assertCanonicalQuestionCode(questionCode?: string | null, expectedTopicCode?: string): ParsedCanonicalQuestion {
   const result = validateQuestionCode(questionCode);
   if (!result.valid || !result.parsed) {
     throw new Error(`[CANONICAL BARRIER VIOLATION] ${result.error}`);
+  }
+  if (expectedTopicCode && result.parsed.topicCode !== expectedTopicCode) {
+    throw new Error(`[CANONICAL BARRIER VIOLATION] questionCode topic prefix "${result.parsed.topicCode}" does not match expected topicCode "${expectedTopicCode}".`);
   }
   return result.parsed;
 }
