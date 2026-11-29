@@ -14,6 +14,7 @@ const { areQuestionsTooSimilar, validateBatchDistinctness } = require('../src/li
 const { toCanonicalQuestionType, stripCitations, canonicalizeQuestionAnswers, validateQuestion } = require('../src/lib/questionTypes.ts');
 const { validateQuestionCurriculum } = require('../src/lib/curriculumGuard.ts');
 const { syncTopicCountsToSyllabus } = require('../src/lib/syllabusSync.ts');
+const { markSyllabusStatsStale } = require('../src/lib/syllabusStats.ts');
 
 const PLACEHOLDER_REGEX = /\b(todo|tbd|placeholder|lorem ipsum|sample question|dummy question|test question|coming soon|insert text)\b/i;
 const BAD_TEMPLATE_REGEX = /(recall the established principles|scientifically accurate conclusion when|identify the scientifically verified fact concerning|which principle governs .+ regarding|accurately applied when|correct scientific outcome is|in maharashtra state board class \d+|in balbharti class \d+)/i;
@@ -214,6 +215,23 @@ async function commitQuestionsFoolproof(questions, { dryRun = false, sourceLabel
     await syncTopicCountsToSyllabus(topicCodes.slice(i, i + 100));
   }
   console.log(`Synced syllabus counts for ${topicCodes.length} topics.`);
+
+  // 8. Invalidate syllabusStats cache for affected subjects
+  const affectedTargets = new Set();
+  topicCodes.forEach(code => {
+    const parts = code.split('-');
+    if (parts.length >= 3) {
+      affectedTargets.add(`${parts[0].toLowerCase()}_${parts[1]}_${parts[2].toLowerCase()}`);
+    }
+  });
+  for (const docId of affectedTargets) {
+    try {
+      await markSyllabusStatsStale({ type: 'questions', docId });
+    } catch (e) {
+      console.warn('Failed to mark syllabusStats stale for', docId, e);
+    }
+  }
+
   return { committed };
 }
 

@@ -2,6 +2,7 @@ import * as admin from 'firebase-admin';
 import { adminDb } from '@/lib/firebase/admin';
 import { isSubjectiveType } from '@/lib/questionTypes';
 import { invalidateCache } from '@/lib/firebase/cache';
+import { markSyllabusStatsStale } from '@/lib/syllabusStats';
 
 /**
  * Real-time atomic syllabus and topic counts synchronization.
@@ -174,6 +175,7 @@ export async function syncTopicCountsToSyllabus(topicCodes: string[]) {
       invalidateCache(`syllabus_subject_${sylDocRef.id}`);
       invalidateCache('syllabus_all');
       invalidateCache('syllabus_list');
+      await markSyllabusStatsStale({ type: 'questions', docId: sylDocRef.id });
     } catch (err) {
       console.error(`Error syncing syllabus counts for target ${targetKey}:`, err);
     }
