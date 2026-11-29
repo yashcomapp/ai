@@ -72,11 +72,9 @@ export async function getStudentResultsData(
     const qDetails = data.questionDetails || [];
     qDetails.forEach((qd: any) => {
       const code = qd.questionCode;
-      if (code) {
-        const tCode = deriveTopicCodeFromQuestionCode(code);
-        if (tCode) {
-          allTopicCodes.add(tCode);
-        }
+      const tCode = qd.topicCode || (code ? deriveTopicCodeFromQuestionCode(code) : '');
+      if (tCode) {
+        allTopicCodes.add(tCode);
       }
     });
   });
@@ -87,17 +85,15 @@ export async function getStudentResultsData(
     const qDetails = data.questionSnapshot || [];
     qDetails.forEach((qd: any) => {
       const code = qd.questionCode;
-      if (code) {
-        const tCode = deriveTopicCodeFromQuestionCode(code);
-        if (tCode) {
-          allTopicCodes.add(tCode);
-          const parsed = parseTopicCode(tCode);
-          if (parsed && parsed.topicNumber && parsed.topicNumber.includes('.')) {
-            const parts = parsed.topicNumber.split('.');
-            if (parts.length > 2) {
-              const parentNum = parts.slice(0, 2).join('.');
-              allTopicCodes.add(`${parsed.boardCode}-${parsed.classNum}-${parsed.subjectCode}-${parsed.chapterNumber}-${parentNum}`);
-            }
+      const tCode = qd.topicCode || (code ? deriveTopicCodeFromQuestionCode(code) : '');
+      if (tCode) {
+        allTopicCodes.add(tCode);
+        const parsed = parseTopicCode(tCode);
+        if (parsed && parsed.topicNumber && parsed.topicNumber.includes('.')) {
+          const parts = parsed.topicNumber.split('.');
+          if (parts.length > 2) {
+            const parentNum = parts.slice(0, 2).join('.');
+            allTopicCodes.add(`${parsed.boardCode}-${parsed.classNum}-${parsed.subjectCode}-${parsed.chapterNumber}-${parentNum}`);
           }
         }
       }

@@ -1,7 +1,7 @@
 import { adminDb } from '@/lib/firebase/admin';
 import { getFromCache, setInCache } from '@/lib/firebase/cache';
 import { getDateKeyIST } from '@/lib/dateUtils';
-import { normalizeTopicCode } from '@/lib/questionTypes';
+import { normalizeTopicCode, deriveTopicCodeFromQuestionCode } from '@/lib/questionTypes';
 import { isExamConductedOrPast } from '@/lib/dashboardMetrics';
 
 /**
@@ -11,19 +11,6 @@ import { isExamConductedOrPast } from '@/lib/dashboardMetrics';
 function isCanonicalTopicCode(code?: string): boolean {
   if (!code || typeof code !== 'string') return false;
   return /^(CBSE|MH)-\d+-[A-Za-z0-9]+-\d+-[\d\.]+$/.test(code.trim());
-}
-
-/**
- * Derives the canonical topic code from a 7-part question code:
- * ${boardCode}-${class}-${subjectCode}-${chapterNumber}-${topicNumber}-${typeCode}-${sequence}
- */
-function deriveTopicCodeFromQuestionCode(qc?: string): string {
-  if (!qc || typeof qc !== 'string') return '';
-  const parts = qc.split('-');
-  if (parts.length >= 6) {
-    return parts.slice(0, 5).join('-');
-  }
-  return '';
 }
 
 /**

@@ -90,12 +90,14 @@ export function resolveTopicNames(syllabusList: any, examData: any) {
     if (topicNames.length === 0) {
       syllabusList.docs.forEach((doc: any) => {
         const sylData = doc.data();
+        const matchesBoard = !examData.board || String(sylData.board || '').toLowerCase() === String(examData.board || '').toLowerCase() || doc.id.startsWith(String(examData.boardCode || '').toLowerCase());
+        const matchesClass = !examData.class || String(sylData.class || '') === String(examData.class || '');
         const matchesSubject = String(sylData.subjectCode || '').toLowerCase() === String(examData.subjectCode || '').toLowerCase();
-        if (matchesSubject && sylData.chapters) {
+        if (matchesBoard && matchesClass && matchesSubject && sylData.chapters) {
           Object.values(sylData.chapters).forEach((ch: any) => {
             if (ch.topics) {
               ch.topics.forEach((t: any) => {
-                if (targetTopicCodes.some((tc: string) => tc === String(t.number) || tc === t.topicCode || tc.endsWith(`-${t.number}`))) {
+                if (targetTopicCodes.some((tc: string) => (t.topicCode && tc === t.topicCode) || tc === String(t.number) || tc.endsWith(`-${t.number}`))) {
                   topicNames.push(t.name);
                 }
               });
