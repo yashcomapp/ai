@@ -120,12 +120,13 @@ export async function GET(req: NextRequest) {
       let subjectiveExamsList: any[] = [];
       try {
         const cleanClassVal = String(subjectData.class !== undefined ? subjectData.class : '').replace(/\D/g, '');
+        const classVariations = Array.from(new Set([cleanClassVal, Number(cleanClassVal), subjectData.class].filter(v => v !== undefined && v !== '')));
         const [examsSnap, subjectiveExamsSnap] = await Promise.all([
           adminDb.collection('exams')
-            .where('class', '==', cleanClassVal)
+            .where('class', 'in', classVariations)
             .get(),
           adminDb.collection('subjectiveExams')
-            .where('class', '==', cleanClassVal)
+            .where('class', 'in', classVariations)
             .get()
         ]);
 

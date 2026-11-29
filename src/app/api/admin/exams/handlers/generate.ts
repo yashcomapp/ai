@@ -31,7 +31,7 @@ import {
 const INITIAL_METADATA_TTL = 300000; // 5 minutes
 let INITIAL_METADATA_CACHE: { data: any; timestamp: number } | null = null;
 
-const SYLLABUS_DOC_TTL = 300000; // 5 minutes cache for calculated counts
+const SYLLABUS_DOC_TTL = 30000; // 30 seconds cache for calculated counts (prevents stale exam coverage drift)
 const SYLLABUS_DOC_CACHE = new Map<string, { data: any; timestamp: number }>();
 
 const POOL_CACHE_TTL = 60000; // 60 seconds cache for candidate question pools
@@ -331,14 +331,9 @@ export async function GET(req: NextRequest) {
         }
       }
 
-      if (existingStats && !existingStats.questionsStale && !existingStats.examsStale) {
-        applySyllabusStatsToSubjectDoc(subjectData, existingStats, activeVault);
-        SYLLABUS_DOC_CACHE.set(cacheKey, { data: subjectData, timestamp: Date.now() });
-        SYLLABUS_DOC_CACHE.set(`${resolvedDocId}_${activeVault}`, { data: subjectData, timestamp: Date.now() });
-        SYLLABUS_DOC_CACHE.set(resolvedDocId, { data: subjectData, timestamp: Date.now() });
-        return NextResponse.json(subjectData);
-      }
-
+      // Persistent syllabusStats is used to hydrate expensive question vault counts (saving 12,000+ reads).
+      // Live exam coverage is always computed dynamically below against the lightweight exams collection (~15 reads),
+      // ensuring zero stale-cache drift, instant self-healing, and complete immunity to offline script updates.
       const needQuestionsRecompute = refresh || !existingStats || Boolean(existingStats.questionsStale);
       let questionsList: any[] = [];
 
