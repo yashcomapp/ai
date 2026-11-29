@@ -95,7 +95,9 @@ export function matchTopicCode(examTopicCodes: any, cleanCode: string, number: s
   const chapNumStr = String(chapNum || '').trim();
   
   const compareNum = numStr.replace(/[-_]/g, '.');
-  const compareChapNum = `${chapNumStr}.${numStr}`.replace(/[-_]/g, '.');
+  const compareChapNum = compareNum.startsWith(`${chapNumStr}.`)
+    ? compareNum
+    : `${chapNumStr}.${compareNum}`.replace(/[-_]/g, '.');
 
   return examTopicCodes.some((code: any) => {
     if (!code) return false;
@@ -127,6 +129,14 @@ export function matchTopicCode(examTopicCodes: any, cleanCode: string, number: s
     // Boundary-aware suffix match for exam code ending in topic number
     if (c.endsWith('-' + compareNum) || c.endsWith('_' + compareNum)) return true;
     if (c.endsWith('-' + compareChapNum) || c.endsWith('_' + compareChapNum)) return true;
+
+    // Exam code is a subtopic of the target syllabus topic (e.g., target is MH-8-SCI-3-3.3 and exam is MH-8-SCI-3-3.3.1)
+    if (c.startsWith(cleanCodeLower + '.') || c.startsWith(cleanCodeLower + '-') || c.startsWith(cleanCodeLower + '_')) return true;
+    if (compareC.startsWith(compareChapNum + '.')) return true;
+
+    // Target syllabus topic is a subtopic of the exam code (e.g., exam tested 3.3 or MH-8-SCI-3-3.3, target is MH-8-SCI-3-3.3.1)
+    if (cleanCodeLower.startsWith(c + '.') || cleanCodeLower.startsWith(c + '-') || cleanCodeLower.startsWith(c + '_')) return true;
+    if (compareChapNum.startsWith(compareC + '.')) return true;
 
     // Subtopic prefix/containment match: e.g. cleanCode is MH-9-SCIT-11-11.1.1 and exam topic is 11.1
     if (cleanCodeLower.includes(`-${compareC}.`) || cleanCodeLower.includes(`_${compareC}.`)) return true;

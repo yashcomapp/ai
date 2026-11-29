@@ -560,6 +560,13 @@ export default function DailyPracticeSummaryPage() {
       let aVal = a[sortField];
       let bVal = b[sortField];
 
+      // Custom effort calculation when sorting by coveragePercent
+      if (sortField === 'coveragePercent') {
+        const effA = a.totalAssignedTopics ? (a.topicsAttemptedCount || 0) / a.totalAssignedTopics : 0;
+        const effB = b.totalAssignedTopics ? (b.topicsAttemptedCount || 0) / b.totalAssignedTopics : 0;
+        return sortDirection === 'asc' ? effA - effB : effB - effA;
+      }
+
       if (typeof aVal === 'string' && typeof bVal === 'string') {
         return sortDirection === 'asc' 
           ? aVal.localeCompare(bVal) 
@@ -580,6 +587,14 @@ export default function DailyPracticeSummaryPage() {
 
   const sumAccuracy = activeList.reduce((sum, s) => sum + s.avgAccuracy, 0);
   const avgBatchAccuracy = totalPracticedCount > 0 ? parseFloat((sumAccuracy / totalPracticedCount).toFixed(1)) : 0;
+
+  const sumEfforts = activeList.reduce((sum, s) => {
+    const eff = s.totalAssignedTopics && s.totalAssignedTopics > 0 
+      ? ((s.topicsAttemptedCount || 0) / s.totalAssignedTopics) * 100 
+      : 0;
+    return sum + eff;
+  }, 0);
+  const avgBatchEfforts = totalPracticedCount > 0 ? parseFloat((sumEfforts / totalPracticedCount).toFixed(1)) : 0;
 
   const sumHonesty = activeList.reduce((sum, s) => sum + s.avgHonesty, 0);
   const avgBatchIntegrity = totalPracticedCount > 0 ? parseFloat((sumHonesty / totalPracticedCount).toFixed(1)) : 100;
@@ -653,7 +668,7 @@ export default function DailyPracticeSummaryPage() {
       container.style.position = 'fixed';
       container.style.left = '0';
       container.style.top = '0';
-      container.style.width = '1080px';
+      container.style.width = '1220px';
       container.style.backgroundColor = '#ffffff';
       container.style.color = '#0f172a';
       container.style.fontFamily = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif";
@@ -684,25 +699,28 @@ export default function DailyPracticeSummaryPage() {
         const rowBorder = isRedRemark ? '1px solid #fca5a5' : '1px solid #e2e8f0';
         const borderLeft = isRedRemark ? 'border-left: 5px solid #ef4444;' : '';
 
-        const remarkHtml = `<span style="display:inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; background: ${evalResult.bg}; color: ${evalResult.color}; border: ${evalResult.border || 'none'}; white-space: nowrap;">${evalResult.text}</span>`;
+        const remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; background: ${evalResult.bg}; color: ${evalResult.color}; border: ${evalResult.border || 'none'}; white-space: nowrap;">${evalResult.text}</span>`;
 
         const pendingTopics = s.totalAssignedTopics ? Math.max(0, s.totalAssignedTopics - (s.topicsAttemptedCount || 0)) : 0;
+        const effortPercent = s.totalAssignedTopics 
+          ? Math.round(((s.topicsAttemptedCount || 0) / s.totalAssignedTopics) * 100) 
+          : 0;
         const topicCoverageChip = s.totalAssignedTopics 
-          ? `<div style="display:inline-flex; flex-direction:column; align-items:center; gap:2px;"><div style="font-size: 11px; font-weight: 800; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap;"><span>${s.topicsAttemptedCount || 0} practiced</span>, <span style="color: #16a34a;">${s.masteredTopicsCount || 0} mastered</span></div><div style="font-size: 10px; font-weight: 700; color: #64748b; white-space: nowrap;"><span style="color: ${pendingTopics > 0 ? '#dc2626' : '#16a34a'};">${pendingTopics} unpracticed</span> out of ${s.totalAssignedTopics} topics</div></div>`
+          ? `<div style="display:inline-flex; flex-direction:column; align-items:center; gap:2px;"><div style="font-size: 11px; font-weight: 800; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap;"><span>${s.topicsAttemptedCount || 0} practiced</span>, <span style="color: #16a34a;">${s.masteredTopicsCount || 0} mastered</span></div><div style="font-size: 10px; font-weight: 700; color: #64748b; white-space: nowrap;"><span style="color: ${pendingTopics > 0 ? '#dc2626' : '#16a34a'};">${pendingTopics} pending</span> out of ${s.totalAssignedTopics} topics</div></div>`
           : '—';
 
         return `
           <tr style="background-color: ${rowBg}; border-bottom: ${rowBorder}; ${borderLeft}">
-            <td style="padding: 10px 12px; font-weight: 800; text-align: center;">${rankBadge}</td>
+            <td style="padding: 10px 10px; font-weight: 800; text-align: center;">${rankBadge}</td>
             <td style="padding: 10px 12px; font-weight: 800; font-size: 13.5px; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap;">${displayName}${getReportStudentModeBadge(s)}</td>
-            <td style="padding: 10px 12px; text-align: center;">${topicCoverageChip}</td>
-            <td style="padding: 10px 12px; font-weight: 800; text-align: center; color: #3b82f6;">${s.sessionsCount}</td>
-            <td style="padding: 10px 12px; font-weight: 800; text-align: center; color: #6366f1;">${s.totalQuestions}</td>
-            <td style="padding: 10px 12px; text-align: center;">${getScoreChip(s.avgAccuracy)}</td>
-            <td style="padding: 10px 12px; text-align: center;">${getScoreChip(s.avgHonesty)}</td>
-            <td style="padding: 10px 12px; text-align: center;">${getScoreChip(s.avgMastery)}</td>
-            <td style="padding: 10px 12px; font-weight: 700; text-align: center; color: #475569; font-size: 12px;">${formatTimeSpent(s.totalTimeSpent)}</td>
-            <td style="padding: 10px 12px; text-align: center;">${remarkHtml}</td>
+            <td style="padding: 10px 10px; text-align: center;">${topicCoverageChip}</td>
+            <td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #3b82f6;">${s.sessionsCount}</td>
+            <td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #6366f1;">${s.totalQuestions}</td>
+            <td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgAccuracy)}</td>
+            <td style="padding: 10px 10px; text-align: center;">${getScoreChip(effortPercent)}</td>
+            <td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgMastery)}</td>
+            <td style="padding: 10px 10px; font-weight: 700; text-align: center; color: #475569; font-size: 12px;">${formatTimeSpent(s.totalTimeSpent)}</td>
+            <td style="padding: 10px 14px; text-align: left; white-space: nowrap;">${remarkHtml}</td>
           </tr>
         `;
       }).join('');
@@ -775,8 +793,8 @@ export default function DailyPracticeSummaryPage() {
             <div style="font-size: 20px; font-weight: 900; color: #10b981; margin-top: 2px;">${avgBatchAccuracy}%</div>
           </div>
           <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
-            <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Avg Integrity</div>
-            <div style="font-size: 20px; font-weight: 900; color: #8b5cf6; margin-top: 2px;">${avgBatchIntegrity}%</div>
+            <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Avg Efforts</div>
+            <div style="font-size: 20px; font-weight: 900; color: #8b5cf6; margin-top: 2px;">${avgBatchEfforts}%</div>
           </div>
         </div>
 
@@ -790,15 +808,15 @@ export default function DailyPracticeSummaryPage() {
               <thead>
                 <tr style="background: #f1f5f9; border-bottom: 2px solid #cbd5e1;">
                   <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569; width: 44px;">${isPerformanceRanked ? 'Rank' : '#'}</th>
-                  <th style="padding: 8px 10px; font-weight: 800; text-align: left; color: #475569;">Student</th>
+                  <th style="padding: 8px 12px; font-weight: 800; text-align: left; color: #475569;">Student</th>
                   <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Topic Coverage</th>
                   <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Sessions</th>
                   <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Questions</th>
                   <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Accuracy</th>
-                  <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Integrity</th>
+                  <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Efforts</th>
                   <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Mastery</th>
                   <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Time</th>
-                  <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Remark</th>
+                  <th style="padding: 8px 14px; font-weight: 800; text-align: left; color: #475569; min-width: 250px;">Remark</th>
                 </tr>
               </thead>
               <tbody>
@@ -823,7 +841,9 @@ export default function DailyPracticeSummaryPage() {
       const canvas = await html2canvas(container, {
         scale: 2,
         useCORS: true,
-        backgroundColor: '#ffffff'
+        backgroundColor: '#ffffff',
+        width: 1220,
+        windowWidth: 1220
       });
 
       document.body.removeChild(container);
@@ -1260,8 +1280,8 @@ export default function DailyPracticeSummaryPage() {
             <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--success)', marginTop: '2px' }}>{avgBatchAccuracy}%</div>
           </div>
           <div className="card glass" style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)', textAlign: 'center' }}>
-            <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Avg Integrity</div>
-            <div style={{ fontSize: '1.6rem', fontWeight: 800, color: avgBatchIntegrity < 85 ? 'var(--warning)' : 'var(--accent)', marginTop: '2px' }}>{avgBatchIntegrity}%</div>
+            <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Avg Efforts</div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 800, color: avgBatchEfforts < 50 ? 'var(--error)' : (avgBatchEfforts < 70 ? 'var(--warning)' : 'var(--accent)'), marginTop: '2px' }}>{avgBatchEfforts}%</div>
           </div>
         </div>
 
@@ -1315,11 +1335,11 @@ export default function DailyPracticeSummaryPage() {
                       Accuracy {sortField === 'avgAccuracy' ? (sortDirection === 'asc' ? '▲' : '▼') : ''}
                     </th>
                     <th 
-                      onClick={() => handleSort('avgHonesty')}
+                      onClick={() => handleSort('coveragePercent')}
                       className="sortable-th"
                       style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 700, color: 'var(--text-muted)' }}
                     >
-                      Integrity {sortField === 'avgHonesty' ? (sortDirection === 'asc' ? '▲' : '▼') : ''}
+                      Efforts {sortField === 'coveragePercent' ? (sortDirection === 'asc' ? '▲' : '▼') : ''}
                     </th>
                     <th 
                       onClick={() => handleSort('avgMastery')}
@@ -1336,7 +1356,7 @@ export default function DailyPracticeSummaryPage() {
                       Time Spent {sortField === 'totalTimeSpent' ? (sortDirection === 'asc' ? '▲' : '▼') : ''}
                     </th>
                     <th 
-                      style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 700, color: 'var(--text-muted)' }}
+                      style={{ padding: '10px 14px', textAlign: 'left', minWidth: '220px', fontWeight: 700, color: 'var(--text-muted)' }}
                     >
                       Status / Remark
                     </th>
@@ -1486,7 +1506,7 @@ export default function DailyPracticeSummaryPage() {
                                 </div>
                                 <div style={{ fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
                                   <span style={{ color: pendingTopics > 0 ? '#ef4444' : '#16a34a', fontWeight: 800 }}>
-                                    {pendingTopics} unpracticed
+                                    {pendingTopics} pending
                                   </span>{' '}
                                   out of {row.totalAssignedTopics} topics
                                 </div>
@@ -1505,12 +1525,19 @@ export default function DailyPracticeSummaryPage() {
                             <span style={{ color: 'var(--success)', fontWeight: 700 }}>{row.avgAccuracy}%</span>
                           </td>
                           <td style={{ padding: '10px 14px', textAlign: 'center' }}>
-                            <span style={{ 
-                              color: row.avgHonesty < 70 ? 'var(--error)' : (row.avgHonesty < 90 ? 'var(--warning)' : 'var(--success)'),
-                              fontWeight: 700
-                            }}>
-                              {row.avgHonesty}%
-                            </span>
+                            {(() => {
+                              const effortPct = row.totalAssignedTopics && row.totalAssignedTopics > 0
+                                ? Math.round(((row.topicsAttemptedCount || 0) / row.totalAssignedTopics) * 100)
+                                : 0;
+                              return (
+                                <span style={{ 
+                                  color: effortPct < 50 ? 'var(--error)' : (effortPct < 70 ? 'var(--warning)' : 'var(--success)'),
+                                  fontWeight: 700
+                                }}>
+                                  {effortPct}%
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td style={{ padding: '10px 14px', textAlign: 'center' }}>
                             <span style={{ color: 'var(--accent)', fontWeight: 700 }}>{row.avgMastery}%</span>
@@ -1518,12 +1545,12 @@ export default function DailyPracticeSummaryPage() {
                           <td style={{ padding: '10px 14px', textAlign: 'center' }}>
                             {formatTimeSpent(row.totalTimeSpent)}
                           </td>
-                          <td style={{ padding: '10px 14px', textAlign: 'center' }}>
+                          <td style={{ padding: '10px 14px', textAlign: 'left' }}>
                             <span style={{ 
                               display: 'inline-block', 
-                              padding: '3px 8px', 
+                              padding: '4px 10px', 
                               borderRadius: '6px', 
-                              fontSize: '11px', 
+                              fontSize: '11.5px', 
                               fontWeight: 800, 
                               background: evalResult.bg, 
                               color: evalResult.color, 

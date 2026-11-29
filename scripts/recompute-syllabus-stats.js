@@ -8,7 +8,7 @@ registerTsHook();
 
 const { adminDb } = require('../src/lib/firebase/admin.ts');
 const { SYLLABUS_STATS_COLLECTION, SYLLABUS_STATS_VERSION } = require('../src/lib/syllabusStats.ts');
-const { getCanonicalBoardCode, getCanonicalClass, getCanonicalSubjectCode } = require('../src/lib/syllabusUtils.ts');
+const { getCanonicalBoardCode, getCanonicalClass, getCanonicalSubjectCode, matchTopicCode } = require('../src/lib/syllabusUtils.ts');
 
 async function recomputeStatsForSubject(docId) {
   const sylSnap = await adminDb.collection('syllabus').doc(docId).get();
@@ -43,6 +43,48 @@ async function recomputeStatsForSubject(docId) {
     });
   });
 
+  // Query exams and subjectiveExams for this class and subject to compute accurate coverage
+  const classVariations = Array.from(new Set([cls, Number(cls), sylData.class].filter(v => v !== undefined && v !== '')));
+  const examSelectFields = ['boardCode', 'board', 'class', 'subjectCode', 'subject', 'subjects', 'type', 'isPractice', 'topicCodes', 'questionIds', 'topics'];
+  const [examsSnap, subjectiveExamsSnap] = await Promise.all([
+    adminDb.collection('exams')
+      .where('class', 'in', classVariations)
+      .select(...examSelectFields)
+      .get()
+      .catch(() => null),
+    adminDb.collection('subjectiveExams')
+      .where('class', 'in', classVariations)
+      .select(...examSelectFields)
+      .get()
+      .catch(() => null)
+  ]);
+
+  const isExamForSubject = (exam) => {
+    const isPractice = exam.id.startsWith('PRACTICE_') ||
+      exam.type === 'practice' ||
+      exam.type === 'home_practice' ||
+      exam.isPractice === true;
+    if (isPractice) return false;
+
+    const targetSubjCode = sCode;
+    const examSubjCode = getCanonicalSubjectCode(
+      exam.boardCode || exam.board || bCode,
+      exam.class || cls,
+      exam.subjectCode || exam.subject || (Array.isArray(exam.subjects) ? exam.subjects[0] : '')
+    );
+    return examSubjCode === targetSubjCode;
+  };
+
+  const examsList = examsSnap && !examsSnap.empty
+    ? examsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter(isExamForSubject)
+    : [];
+
+  const subjectiveExamsList = subjectiveExamsSnap && !subjectiveExamsSnap.empty
+    ? subjectiveExamsSnap.docs.map(doc => ({ id: doc.id, ...doc.data() })).filter(isExamForSubject)
+    : [];
+
+  console.log(`Found ${examsList.length} objective exams and ${subjectiveExamsList.length} subjective exams for ${sCode}.`);
+
   const topicsStatsMap = {};
   const chaptersStatsMap = {};
 
@@ -52,10 +94,28 @@ async function recomputeStatsForSubject(docId) {
     let chapObjPrac = 0, chapSubjPrac = 0;
     let chapObjFoun = 0, chapSubjFoun = 0;
 
+    let leafTopicsTotal = 0;
+    let leafTopicsTested = 0;
+    const allTestsCountsUnderChapter = [];
+
     (chap.topics || []).forEach(top => {
       const topNumStr = String(top.number ?? '').trim();
-      const topCode = `${canonicalTopicPrefix}-${chapNumStr}-${topNumStr}`;
+      const topCode = top.topicCode || `${canonicalTopicPrefix}-${chapNumStr}-${topNumStr}`;
       const subtopics = Array.isArray(top.subtopics) ? top.subtopics : [];
+
+      let directTopicTests = 0;
+      examsList.forEach(exam => {
+        const topicCodes = Array.isArray(exam.topicCodes) ? exam.topicCodes : [];
+        if (matchTopicCode(topicCodes, topCode, topNumStr, chapNumStr)) {
+          directTopicTests++;
+        }
+      });
+      subjectiveExamsList.forEach(exam => {
+        const topicCodes = Array.isArray(exam.topicCodes) ? exam.topicCodes : [];
+        if (matchTopicCode(topicCodes, topCode, topNumStr, chapNumStr)) {
+          directTopicTests++;
+        }
+      });
 
       if (subtopics.length > 0) {
         let aggObjExam = 0, aggSubjExam = 0;
@@ -63,8 +123,8 @@ async function recomputeStatsForSubject(docId) {
         let aggObjFoun = 0, aggSubjFoun = 0;
 
         subtopics.forEach((sub, sIdx) => {
-          const subNumStr = `${topNumStr}.${sIdx + 1}`;
-          const subCode = `${canonicalTopicPrefix}-${chapNumStr}-${subNumStr}`;
+          const subNumStr = String(sub.number || `${topNumStr}.${sIdx + 1}`).trim();
+          const subCode = sub.subtopicCode || sub.topicCode || `${canonicalTopicPrefix}-${chapNumStr}-${subNumStr}`;
           const subQs = questionsList.filter(q => q.topicCode === subCode);
 
           const sObjExam = subQs.filter(q => q.isObjective && q.vault === 'exam').length;
@@ -74,13 +134,32 @@ async function recomputeStatsForSubject(docId) {
           const sObjFoun = subQs.filter(q => q.isObjective && q.vault === 'foundation').length;
           const sSubjFoun = subQs.filter(q => !q.isObjective && q.vault === 'foundation').length;
 
+          let subTests = 0;
+          examsList.forEach(exam => {
+            const topicCodes = Array.isArray(exam.topicCodes) ? exam.topicCodes : [];
+            if (matchTopicCode(topicCodes, subCode, subNumStr, chapNumStr)) {
+              subTests++;
+            }
+          });
+          subjectiveExamsList.forEach(exam => {
+            const topicCodes = Array.isArray(exam.topicCodes) ? exam.topicCodes : [];
+            if (matchTopicCode(topicCodes, subCode, subNumStr, chapNumStr)) {
+              subTests++;
+            }
+          });
+
+          const subFinalTests = subTests > 0 ? subTests : directTopicTests;
+          allTestsCountsUnderChapter.push(subFinalTests);
+          leafTopicsTotal++;
+          if (subFinalTests > 0) leafTopicsTested++;
+
           const entry = {
             vaultCounts: {
               exam: { objective: sObjExam, subjective: sSubjExam },
               practice: { objective: sObjPrac, subjective: sSubjPrac },
               foundation: { objective: sObjFoun, subjective: sSubjFoun }
             },
-            testsCount: 0
+            testsCount: subFinalTests
           };
           topicsStatsMap[subCode] = entry;
           topicsStatsMap[`${chapNumStr}:${subNumStr}`] = entry;
@@ -90,14 +169,19 @@ async function recomputeStatsForSubject(docId) {
           aggObjFoun += sObjFoun; aggSubjFoun += sSubjFoun;
         });
 
-        // Parent topic gets aggregated counts
+        const parentTestsCount = Math.max(directTopicTests, ...subtopics.map((sub, sIdx) => {
+          const subNumStr = String(sub.number || `${topNumStr}.${sIdx + 1}`).trim();
+          const subCode = sub.subtopicCode || sub.topicCode || `${canonicalTopicPrefix}-${chapNumStr}-${subNumStr}`;
+          return topicsStatsMap[subCode]?.testsCount || 0;
+        }));
+
         const parentEntry = {
           vaultCounts: {
             exam: { objective: aggObjExam, subjective: aggSubjExam },
             practice: { objective: aggObjPrac, subjective: aggSubjPrac },
             foundation: { objective: aggObjFoun, subjective: aggSubjFoun }
           },
-          testsCount: 0
+          testsCount: parentTestsCount
         };
         topicsStatsMap[topCode] = parentEntry;
         topicsStatsMap[`${chapNumStr}:${topNumStr}`] = parentEntry;
@@ -114,13 +198,17 @@ async function recomputeStatsForSubject(docId) {
         const tObjFoun = topQs.filter(q => q.isObjective && q.vault === 'foundation').length;
         const tSubjFoun = topQs.filter(q => !q.isObjective && q.vault === 'foundation').length;
 
+        allTestsCountsUnderChapter.push(directTopicTests);
+        leafTopicsTotal++;
+        if (directTopicTests > 0) leafTopicsTested++;
+
         const entry = {
           vaultCounts: {
             exam: { objective: tObjExam, subjective: tSubjExam },
             practice: { objective: tObjPrac, subjective: tSubjPrac },
             foundation: { objective: tObjFoun, subjective: tSubjFoun }
           },
-          testsCount: 0
+          testsCount: directTopicTests
         };
         topicsStatsMap[topCode] = entry;
         topicsStatsMap[`${chapNumStr}:${topNumStr}`] = entry;
@@ -131,16 +219,21 @@ async function recomputeStatsForSubject(docId) {
       }
     });
 
+    const chapTestsCount = allTestsCountsUnderChapter.length > 0 ? Math.max(0, ...allTestsCountsUnderChapter) : 0;
+    const chapExamStatus = (leafTopicsTested > 0 && leafTopicsTested >= leafTopicsTotal)
+      ? 'all_conducted'
+      : (leafTopicsTested > 0 ? 'partial_conducted' : 'unconducted');
+
     chaptersStatsMap[chapNumStr] = {
       vaultCounts: {
         exam: { objective: chapObjExam, subjective: chapSubjExam },
         practice: { objective: chapObjPrac, subjective: chapSubjPrac },
         foundation: { objective: chapObjFoun, subjective: chapSubjFoun }
       },
-      totalTopicsCount: (chap.topics || []).length,
-      conductedTopicsCount: 0,
-      examStatus: 'unconducted',
-      testsCount: 0
+      totalTopicsCount: leafTopicsTotal,
+      conductedTopicsCount: leafTopicsTested,
+      examStatus: chapExamStatus,
+      testsCount: chapTestsCount
     };
   });
 
