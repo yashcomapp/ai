@@ -1319,7 +1319,7 @@ export class QuotientService {
     const rawPractice = practiceSnap.docs.map((doc: any) => doc.data() as any);
     const rawIntegrity = integritySnap.docs.map((doc: any) => doc.data() as any);
     const rawObservations: any[] = [];
-    const rawReviews = parentReviewsSnap.docs.map((doc: any) => doc.data() as any);
+    const rawReviews = parentReviewsSnap.docs.map((doc: any) => doc.data() as any).filter((r: any) => r.type === 'practice');
     const rawEvaluations = evaluationsSnap.docs.map((doc: any) => doc.data() as any);
     const syllabusTopicsMap = await getCachedSyllabusTopicsMap(studentClass ? [studentClass] : []);
     const assignedTopicsSet = await getConductedTopicCodesForStudent({
@@ -1485,7 +1485,7 @@ export class QuotientService {
     const rawPractice = flattenDocs(practiceSnaps).map((d: any) => d.data()).filter((p: any) => !isDemoUser(p));
     const rawIntegrity = flattenDocs(integritySnaps).map((d: any) => d.data()).filter((i: any) => !isDemoUser(i));
     const rawObservations: any[] = [];
-    const rawReviews = flattenDocs(reviewsSnaps).map((d: any) => d.data()).filter((r: any) => !isDemoUser(r));
+    const rawReviews = flattenDocs(reviewsSnaps).map((d: any) => d.data()).filter((r: any) => !isDemoUser(r) && r.type === 'practice');
     const rawEvaluations = flattenDocs(evaluationsSnaps).map((d: any) => d.data()).filter((e: any) => !isDemoUser(e));
 
     // Hydrate any referenced objective exams missing from class query (from attempts, assignments & batch assignments)

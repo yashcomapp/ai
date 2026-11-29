@@ -444,7 +444,13 @@ export class ReportService {
         });
         totalAssignedTopics = batchTopics.size;
       }
-      const topicsAttemptedCount = Number(practiceComp?.topicsAttemptedCount ?? 0);
+      let fallbackAttemptedCount = 0;
+      for (const mDoc of activeMasteryDocs.values()) {
+        if (mDoc.studentCode === studentCode && (Number(mDoc.practiceSessionsCount || mDoc.practiceCount || 0) > 0 || Number(mDoc.confidence || 0) > 0)) {
+          fallbackAttemptedCount++;
+        }
+      }
+      const topicsAttemptedCount = Number(practiceComp?.topicsAttemptedCount ?? fallbackAttemptedCount);
       const actualPendingCount = Math.max(0, totalAssignedTopics - topicsAttemptedCount);
       const unattemptedTopicsCount = actualPendingCount;
       const masteredTopicsCount = Number(topicHealth?.masteredCount ?? 0);

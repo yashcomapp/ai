@@ -17,6 +17,7 @@ import {
 import { getCachedSyllabus, getCachedTemplates, invalidateCache } from '@/lib/firebase/cache';
 import { assertCanonicalExamPayload } from '@/lib/canonicalValidation';
 import { isTopicPurelyQualitative } from '@/lib/curriculumGuard';
+import { resolveLeafTopicCodes } from '@/lib/conductedTopicsServerUtils';
 import {
   SYLLABUS_STATS_COLLECTION,
   SYLLABUS_STATS_VERSION,
@@ -1065,7 +1066,7 @@ export async function POST(req: NextRequest) {
           }
         }
       }
-      const finalTopicCodes = Array.from(new Set(canonicalTopicCodes));
+      const finalTopicCodes = Array.from(resolveLeafTopicCodes(canonicalTopicCodes));
 
       // Strict SSOT Ingress Barrier (Rule 2.T & 2.L): Practice Vault Verification
       // Enforce that every topic tested in an exam has practice questions available in its Practice Vault.
