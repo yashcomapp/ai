@@ -63,6 +63,7 @@ export async function GET(req: NextRequest) {
       const subjectCodeParam = searchParams.get('subjectCode') || '';
       const chapterNumbers = searchParams.get('chapterNumbers') ? searchParams.get('chapterNumbers')!.split(',').map(c => c.trim().replace(/^Ch\.?\s*/i, '')).filter(Boolean) : [];
       const topicNumbers = searchParams.get('topicNumbers') ? searchParams.get('topicNumbers')!.split(',') : [];
+      const topicCodesParam = searchParams.get('topicCodes') ? searchParams.get('topicCodes')!.split(',').map(c => c.trim()).filter(Boolean) : [];
       const questionType = searchParams.get('questionType') || 'objective';
       const examCategory = searchParams.get('examCategory') || 'standard';
 
@@ -215,7 +216,7 @@ export async function GET(req: NextRequest) {
             if (!chMatch) return false;
           }
 
-          const searchTopics = topicNumbers.map(t => String(t).trim()).filter(Boolean);
+          const searchTopics = Array.from(new Set([...topicNumbers, ...topicCodesParam].map(t => String(t).trim()).filter(Boolean)));
           if (searchTopics.length === 0) return typeMatch && unusedMatch && categoryMatch;
 
           const qTopNum = String(q.topicNumber || '').trim();
@@ -999,9 +1000,11 @@ export async function POST(req: NextRequest) {
 
         const cleanList = Array.from(new Set(
           rawTopicCodes.map(t => {
-            const parts = String(t).trim().split('.');
+            const str = String(t).trim();
+            const numPart = str.includes('-') ? (str.split('-').pop() || str) : str;
+            const parts = numPart.trim().split('.');
             if (parts.length >= 2) return `${parts[0]}.${parts[1]}`;
-            return String(t).trim();
+            return numPart.trim();
           }).filter(Boolean)
         ));
 

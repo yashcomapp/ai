@@ -10,7 +10,7 @@ import { smartJsonParse, robustParseAIJson, cleanStringForMatch, toCanonicalQues
 import { SyllabusSelector } from '@/components/SyllabusSelector';
 import { useSyllabusSelector } from '@/hooks/useSyllabusSelector';
 import { QuestionDisplay, RichMathText } from '@/components/QuestionDisplay';
-import { distributeCountsByWeight, buildObjectiveSchema, isSameTopic, getCanonicalBoardCode, getCanonicalSubjectCode, getCanonicalClass } from '@/lib/syllabusUtils';
+import { distributeCountsByWeight, buildObjectiveSchema, isSameTopic, getCanonicalBoardCode, getCanonicalSubjectCode, getCanonicalClass, getCanonicalTopicCode } from '@/lib/syllabusUtils';
 import { areQuestionsTooSimilar } from '@/lib/questionSimilarity';
 import { Template } from '@/types/exam.types';
 import { Question } from '@/types/question.types';
@@ -573,7 +573,9 @@ export default function AdminExamGeneratorPage() {
               const name = isObj ? (t.name || t.title || '') : String(t);
               const label = rawNum ? `${rawNum} ${name}` : name;
               const num = rawNum || label;
-              const topCode = isObj ? (t.topicCode || t.subtopicCode || '') : (parentCode ? `${parentCode}.${sIdx + 1}` : '');
+              const chSubjCode = chItem.chapter?.subjectCode || getCanonicalSubjectCode(selectedBoard, selectedClass, chItem.subject);
+              const fallbackTopCode = getCanonicalTopicCode(selectedBoard, selectedClass, chSubjCode, chItem.chapterNumber, num);
+              const topCode = isObj ? (t.topicCode || t.subtopicCode || fallbackTopCode) : (parentCode ? `${parentCode}.${sIdx + 1}` : fallbackTopCode);
               const topVaultCounts = isObj ? t.vaultCounts : undefined;
               const topObjCount = topVaultCounts 
                 ? ((topVaultCounts.exam?.objective ?? 0) + (topVaultCounts.practice?.objective ?? 0) + (topVaultCounts.foundation?.objective ?? 0))
@@ -905,13 +907,16 @@ export default function AdminExamGeneratorPage() {
         Array.from(selectedSubjects).map(s => getCanonicalSubjectCode(selectedBoard, selectedClass, s)).filter(Boolean)
       )).join(',');
       const selectedChapterNumbers = Array.from(new Set(selectedTopics.map(t => String(t.chapterNumber || '').replace(/^Ch\.?\s*/i, '')).filter(Boolean))).join(',');
+      const selectedTopicCodes = Array.from(new Set(
+        selectedTopics.map(t => t.topicCode).filter(Boolean)
+      )).join(',');
       const topicNumbers = Array.from(new Set(
-        selectedTopics.flatMap(t => [t.topicNumber, t.topicName, t.topicCode, t.topic].filter(Boolean))
+        selectedTopics.flatMap(t => [t.topicCode, t.topicNumber].filter(Boolean))
       )).join(',');
       const examCategory = currentTemplate?.examCategory || 'standard';
 
       const idToken = await firebaseUser.getIdToken();
-      const res = await fetch(`/api/admin/exams/generate?action=fetchPool&board=${selectedBoard}&classNum=${selectedClass}&subject=${encodeURIComponent(allSubjects)}&subjectCode=${encodeURIComponent(allSubjectCodes)}&chapterNumbers=${encodeURIComponent(selectedChapterNumbers)}&topicNumbers=${encodeURIComponent(topicNumbers)}&questionType=${questionType}&examCategory=${examCategory}`, {
+      const res = await fetch(`/api/admin/exams/generate?action=fetchPool&board=${selectedBoard}&classNum=${selectedClass}&subject=${encodeURIComponent(allSubjects)}&subjectCode=${encodeURIComponent(allSubjectCodes)}&chapterNumbers=${encodeURIComponent(selectedChapterNumbers)}&topicNumbers=${encodeURIComponent(topicNumbers)}&topicCodes=${encodeURIComponent(selectedTopicCodes)}&questionType=${questionType}&examCategory=${examCategory}`, {
         headers: {
           'Authorization': `Bearer ${idToken}`
         }
@@ -1331,7 +1336,7 @@ Return ONLY valid JSON. No markdown wrappers or extra commentary.`;
 
     try {
       const primarySubject = Array.from(selectedSubjects)[0] || 'General';
-      const topicCodes = selectedTopics.map(t => t.topicNumber);
+      const topicCodes = selectedTopics.map(t => t.topicCode || t.topicNumber);
       const isMixed = topicCodes.length > 1;
 
       const chapterNames = Array.from(new Set(selectedTopics.map(t => t.chapterName))).join(', ');
