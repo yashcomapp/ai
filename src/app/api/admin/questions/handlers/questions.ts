@@ -660,9 +660,16 @@ export async function POST(req: NextRequest) {
     try {
       const syllabusDoc = await adminDb.collection('syllabusTopicIndex').doc(topicCode).get();
       if (syllabusDoc.exists) {
-        finalTopicName = syllabusDoc.data()?.topicName || finalTopicName;
+        const sylData = syllabusDoc.data();
+        if (sylData?.hasSubtopics === true) {
+          return NextResponse.json({
+            message: `[HIERARCHY GUARD] Cannot assign questions to parent container topic '${topicCode}'. This topic has subtopics. As per Rule 2, questions must be assigned directly to leaf subtopics.`
+          }, { status: 400 });
+        }
+        finalTopicName = sylData?.topicName || finalTopicName;
       }
-    } catch (e) {
+    } catch (e: any) {
+      if (e?.message?.includes('[HIERARCHY GUARD]')) throw e;
       console.warn('Failed to fetch topic name for:', topicCode, e);
     }
 

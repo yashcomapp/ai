@@ -91,8 +91,27 @@ async function commitQuestionsFoolproof(questions, { dryRun = false, sourceLabel
     throw new Error(`Intra-batch Deduplication Violation (${batchCheck.errors.length}):\n  - ${batchCheck.errors.slice(0, 10).join('\n  - ')}`);
   }
 
-  // 3. Database distinctness against existing questions in the same topicCodes
+  // 3. Strict Hierarchy Invariant: Verify all topics are leaf topics (never parent containers)
   const topicCodes = Array.from(new Set(questions.map(q => q.topicCode)));
+  const parentViolations = [];
+  for (let i = 0; i < topicCodes.length; i += 30) {
+    const chunk = topicCodes.slice(i, i + 30);
+    const snap = await adminDb.collection('syllabusTopicIndex')
+      .where('topicCode', 'in', chunk)
+      .select('topicCode', 'hasSubtopics', 'isSubtopic')
+      .get();
+    snap.docs.forEach(doc => {
+      const data = doc.data();
+      if (data?.hasSubtopics === true) {
+        parentViolations.push(data.topicCode);
+      }
+    });
+  }
+  if (parentViolations.length > 0) {
+    throw new Error(`Hierarchy Violation (${parentViolations.length}): Topic(s) have subtopics and cannot hold questions directly. As per Rule 2, questions must be assigned to leaf subtopics: ${parentViolations.join(', ')}`);
+  }
+
+  // 4. Database distinctness against existing questions in the same topicCodes
   const existingByTopic = new Map();
   for (let i = 0; i < topicCodes.length; i += 10) {
     const chunk = topicCodes.slice(i, i + 10);
