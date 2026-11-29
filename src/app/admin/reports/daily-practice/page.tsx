@@ -59,7 +59,7 @@ function evaluateStudentPracticeRemark(
   if (isFullyCovered) {
     if (durationDays > 1 && s.sessionsCount >= durationDays && s.avgAccuracy >= 85) {
       return {
-        text: '✨ 100% Covered (Active)',
+        text: '👑 Syllabus Master • Outstanding',
         badgeType: 'all_done',
         bg: '#dcfce7',
         color: '#14532d',
@@ -67,7 +67,7 @@ function evaluateStudentPracticeRemark(
       };
     }
     return {
-      text: '✨ 100% Topics Covered',
+      text: '✨ Curriculum Complete • Well Done!',
       badgeType: 'all_done',
       bg: '#dcfce7',
       color: '#14532d',
@@ -77,12 +77,12 @@ function evaluateStudentPracticeRemark(
 
   // Case 2: Multi-day duration (e.g. 7d, 10d, 14d, 30d, custom span) AND full topics are NOT covered
   if (durationDays >= 2) {
-    // Severe low volume: Student barely practiced while having unpracticed topics (<= 40% of days)
+    // Severe low volume: Student barely practiced across the duration (<= 40% of days)
     const severeLowThreshold = Math.max(1, Math.floor(durationDays * 0.4));
     if (s.sessionsCount <= severeLowThreshold) {
       return {
-        text: `⚠️ Negligent (${s.sessionsCount} sess / ${durationDays}d)`,
-        badgeType: 'negligent',
+        text: '⏰ Needs Acceleration • Step Up Practice',
+        badgeType: 'needs_practice',
         bg: '#fee2e2',
         color: '#991b1b',
         border: '1.5px solid #fca5a5'
@@ -92,7 +92,7 @@ function evaluateStudentPracticeRemark(
     // Irregular pace: Student did fewer sessions than days (e.g. 5 to 9 sessions in 10 days)
     if (s.sessionsCount < durationDays) {
       return {
-        text: `⚠️ Irregular (${s.sessionsCount} sess / ${durationDays}d)`,
+        text: '🌱 Building Habit • Practice Daily',
         badgeType: 'irregular',
         bg: '#ffedd5',
         color: '#c2410c',
@@ -101,14 +101,14 @@ function evaluateStudentPracticeRemark(
     }
 
     // High volume (s.sessionsCount >= durationDays)
-    // Strictly gate remarks based on Curriculum Topic Coverage:
+    // Motivating pedagogical guidance based on Curriculum Topic Coverage:
 
-    // Subcase 2A: Critical / Severe Topic Deficit (< 50% of assigned syllabus practiced)
+    // Subcase 2A: Early Stage / Topic Focus (< 50% of assigned syllabus practiced)
     if (coveragePercent < 50) {
-      // Practicing high volume with high accuracy, but only on a minor slice of the syllabus (< 50%)
+      // High accuracy on practiced topics: celebrate sharpness while motivating them to expand horizons
       if (s.avgAccuracy >= 80) {
         return {
-          text: `⚠️ Severe Backlog • High Acc (${pendingTopics} unpracticed)`,
+          text: '🎯 High Precision • Expand Horizons',
           badgeType: 'selective',
           bg: '#fef3c7',
           color: '#b45309',
@@ -117,53 +117,15 @@ function evaluateStudentPracticeRemark(
       }
       if (s.avgAccuracy >= 60) {
         return {
-          text: `🔴 Heavy Topic Backlog (${pendingTopics} unpracticed)`,
-          badgeType: 'backlog',
-          bg: '#fee2e2',
-          color: '#991b1b',
-          border: '1.5px solid #fca5a5'
-        };
-      }
-      return {
-        text: `🔴 Critical Coverage Deficit (${pendingTopics} unpracticed)`,
-        badgeType: 'negligent',
-        bg: '#fee2e2',
-        color: '#991b1b',
-        border: '1.5px solid #fca5a5'
-      };
-    }
-
-    // Subcase 2B: Partial / Incomplete Coverage (50% to 74% coverage, 25% - 50% syllabus unpracticed)
-    if (coveragePercent < 75) {
-      if (s.avgAccuracy >= 85) {
-        return {
-          text: `🟠 Selective Practice • High Acc (${pendingTopics} unpracticed)`,
-          badgeType: 'selective',
+          text: '🌱 Growing Learner • Broaden Horizons',
+          badgeType: 'sincere',
           bg: '#ffedd5',
           color: '#c2410c',
           border: '1.5px solid #fdba74'
         };
       }
-      if (s.avgAccuracy >= 75) {
-        return {
-          text: `🟠 Partial Coverage (${pendingTopics} unpracticed)`,
-          badgeType: 'selective',
-          bg: '#fef3c7',
-          color: '#92400e',
-          border: '1.5px solid #fcd34d'
-        };
-      }
-      if (s.avgAccuracy >= 50) {
-        return {
-          text: `🟡 Moderate Acc • ${pendingTopics} Unpracticed`,
-          badgeType: 'sincere',
-          bg: '#fef9c3',
-          color: '#854d0e',
-          border: '1.5px solid #fde047'
-        };
-      }
       return {
-        text: `⚠️ Incomplete & Low Acc (${pendingTopics} unpracticed)`,
+        text: '💡 Needs Focus • Practice with Care',
         badgeType: 'needs_practice',
         bg: '#fee2e2',
         color: '#991b1b',
@@ -171,20 +133,20 @@ function evaluateStudentPracticeRemark(
       };
     }
 
-    // Subcase 2C: Substantial / Good Coverage (75% to 87% coverage, <= 25% topics pending)
-    if (coveragePercent < 88 && pendingTopics > 8) {
-      if (s.avgAccuracy >= 88 && (s.avgHonesty ?? 100) >= 85) {
+    // Subcase 2B: Solid Halfway Progress (50% to 74% coverage)
+    if (coveragePercent < 75) {
+      if (s.avgAccuracy >= 85) {
         return {
-          text: `🔷 Good Coverage • High Acc (${pendingTopics} left)`,
+          text: '🚀 Solid Momentum • Expand Coverage',
           badgeType: 'strong',
-          bg: '#e0e7ff',
-          color: '#3730a3',
-          border: '1.5px solid #a5b4fc'
+          bg: '#e0f2fe',
+          color: '#0369a1',
+          border: '1.5px solid #7dd3fc'
         };
       }
       if (s.avgAccuracy >= 75) {
         return {
-          text: `🔷 Good Progress (${pendingTopics} left)`,
+          text: '📈 Sincere Progress • Broaden Horizons',
           badgeType: 'strong',
           bg: '#e0f2fe',
           color: '#0369a1',
@@ -193,7 +155,7 @@ function evaluateStudentPracticeRemark(
       }
       if (s.avgAccuracy >= 50) {
         return {
-          text: `🟡 Broad Coverage • Moderate Acc`,
+          text: '🌱 Steady Practice • Build Accuracy',
           badgeType: 'sincere',
           bg: '#fef9c3',
           color: '#854d0e',
@@ -201,7 +163,45 @@ function evaluateStudentPracticeRemark(
         };
       }
       return {
-        text: '⚠️ Needs Accuracy Improvement',
+        text: '💡 Needs Guidance • Review Concepts',
+        badgeType: 'needs_practice',
+        bg: '#fee2e2',
+        color: '#991b1b',
+        border: '1.5px solid #fca5a5'
+      };
+    }
+
+    // Subcase 2C: Substantial / High Coverage (75% to 87% coverage)
+    if (coveragePercent < 88 && pendingTopics > 8) {
+      if (s.avgAccuracy >= 88 && (s.avgHonesty ?? 100) >= 85) {
+        return {
+          text: '🏆 Trailblazer • Final Lap to 100%',
+          badgeType: 'outstanding',
+          bg: '#e0e7ff',
+          color: '#3730a3',
+          border: '1.5px solid #a5b4fc'
+        };
+      }
+      if (s.avgAccuracy >= 75) {
+        return {
+          text: '✅ Strong Progress • Final Push',
+          badgeType: 'strong',
+          bg: '#e0f2fe',
+          color: '#0369a1',
+          border: '1.5px solid #7dd3fc'
+        };
+      }
+      if (s.avgAccuracy >= 50) {
+        return {
+          text: '📈 Broad Coverage • Polish Accuracy',
+          badgeType: 'sincere',
+          bg: '#fef9c3',
+          color: '#854d0e',
+          border: '1.5px solid #fde047'
+        };
+      }
+      return {
+        text: '💡 Good Coverage • Deepen Accuracy',
         badgeType: 'needs_practice',
         bg: '#fee2e2',
         color: '#991b1b',
@@ -221,7 +221,7 @@ function evaluateStudentPracticeRemark(
     }
     if (s.avgAccuracy >= 75) {
       return {
-        text: '✅ Strong & Sincere',
+        text: '✅ Strong & Dedicated',
         badgeType: 'strong',
         bg: '#e0f2fe',
         color: '#0369a1',
@@ -230,7 +230,7 @@ function evaluateStudentPracticeRemark(
     }
     if (s.avgAccuracy >= 50) {
       return {
-        text: '🟡 Comprehensive • Moderate Acc',
+        text: '🌱 Comprehensive • Keep Polishing',
         badgeType: 'sincere',
         bg: '#fef9c3',
         color: '#854d0e',
@@ -238,7 +238,7 @@ function evaluateStudentPracticeRemark(
       };
     }
     return {
-      text: '⚠️ Low Accuracy Across Topics',
+      text: '💡 Wide Reach • Strengthen Concepts',
       badgeType: 'needs_practice',
       bg: '#fee2e2',
       color: '#991b1b',
@@ -249,18 +249,9 @@ function evaluateStudentPracticeRemark(
   // Case 3: Single Day duration (durationDays <= 1)
   // Step 3A: Minimal Effort (Only 1 set practiced today, ~6 questions)
   if (s.sessionsCount <= 1) {
-    if (pendingTopics >= 20) {
-      return {
-        text: '⚠️ Negligent (1 set)',
-        badgeType: 'negligent',
-        bg: '#fee2e2',
-        color: '#991b1b',
-        border: '1.5px solid #fca5a5'
-      };
-    }
     if (s.avgAccuracy >= 80) {
       return {
-        text: '⚠️ Low Daily Effort (1 set)',
+        text: '🌱 Good Start • Practice More Sets',
         badgeType: 'irregular',
         bg: '#ffedd5',
         color: '#c2410c',
@@ -268,7 +259,7 @@ function evaluateStudentPracticeRemark(
       };
     }
     return {
-      text: '⚠️ Low Effort & Accuracy (1 set)',
+      text: '💡 Daily Warmup • Increase Sets',
       badgeType: 'needs_practice',
       bg: '#fee2e2',
       color: '#991b1b',
@@ -278,28 +269,9 @@ function evaluateStudentPracticeRemark(
 
   // Step 3B: Moderate Practice (2 sets practiced today, ~12 questions)
   if (s.sessionsCount === 2) {
-    if (pendingTopics >= 30) {
-      if (s.avgAccuracy >= 80) {
-        return {
-          text: '🟡 Moderate Effort • Backlog (2 sets)',
-          badgeType: 'sincere',
-          bg: '#fef9c3',
-          color: '#854d0e',
-          border: '1.5px solid #fde047'
-        };
-      }
-      return {
-        text: '⚠️ Needs Practice (2 sets)',
-        badgeType: 'needs_practice',
-        bg: '#fee2e2',
-        color: '#991b1b',
-        border: '1.5px solid #fca5a5'
-      };
-    }
-
     if (s.avgAccuracy >= 80 && (s.avgHonesty ?? 100) >= 75) {
       return {
-        text: '✅ Sincere Today (2 sets)',
+        text: '✅ Sincere & Accurate Today',
         badgeType: 'strong',
         bg: '#e0f2fe',
         color: '#0369a1',
@@ -308,7 +280,7 @@ function evaluateStudentPracticeRemark(
     }
     if (s.avgAccuracy >= 50) {
       return {
-        text: '🟡 Moderate Today (2 sets)',
+        text: '🌱 Steady Practice Today',
         badgeType: 'sincere',
         bg: '#fef9c3',
         color: '#854d0e',
@@ -316,7 +288,7 @@ function evaluateStudentPracticeRemark(
       };
     }
     return {
-      text: '⚠️ Needs Practice (2 sets)',
+      text: '💡 Practice More Sets with Focus',
       badgeType: 'needs_practice',
       bg: '#fee2e2',
       color: '#991b1b',
@@ -325,38 +297,9 @@ function evaluateStudentPracticeRemark(
   }
 
   // Step 3C: Solid / High Practice Volume (>= 3 sets practiced today)
-  if (pendingTopics >= 40) {
-    if (s.avgAccuracy >= 85 && (s.avgHonesty ?? 100) >= 70) {
-      return {
-        text: `✅ Active Today • Large Backlog (${pendingTopics} unpracticed)`,
-        badgeType: 'selective',
-        bg: '#ffedd5',
-        color: '#c2410c',
-        border: '1.5px solid #fdba74'
-      };
-    }
-    if (s.avgAccuracy >= 70) {
-      return {
-        text: `🟡 Active Today (${pendingTopics} unpracticed)`,
-        badgeType: 'sincere',
-        bg: '#fef9c3',
-        color: '#854d0e',
-        border: '1.5px solid #fde047'
-      };
-    }
-    return {
-      text: '⚠️ Low Accuracy Today',
-      badgeType: 'needs_practice',
-      bg: '#fee2e2',
-      color: '#991b1b',
-      border: '1.5px solid #fca5a5'
-    };
-  }
-
-  // High volume today with moderate or low overall backlog (< 40 pending topics)
   if (s.avgAccuracy >= 85 && (s.avgHonesty ?? 100) >= 70) {
     return {
-      text: '🌟 Highly Active Today',
+      text: '🌟 Highly Active & Dedicated Today',
       badgeType: 'outstanding',
       bg: '#dcfce7',
       color: '#14532d',
@@ -365,7 +308,7 @@ function evaluateStudentPracticeRemark(
   }
   if (s.avgAccuracy >= 75) {
     return {
-      text: '✅ Sincere Today',
+      text: '✅ Active & Sincere Today',
       badgeType: 'strong',
       bg: '#e0f2fe',
       color: '#0369a1',
@@ -374,7 +317,7 @@ function evaluateStudentPracticeRemark(
   }
   if (s.avgAccuracy >= 50) {
     return {
-      text: '🟡 Moderate Accuracy',
+      text: '🌱 High Energy • Polish Accuracy',
       badgeType: 'sincere',
       bg: '#fef9c3',
       color: '#854d0e',
@@ -382,7 +325,7 @@ function evaluateStudentPracticeRemark(
     };
   }
   return {
-    text: '⚠️ Low Accuracy',
+    text: '💡 Active Today • Focus on Precision',
     badgeType: 'needs_practice',
     bg: '#fee2e2',
     color: '#991b1b',
