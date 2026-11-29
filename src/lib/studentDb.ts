@@ -5,6 +5,7 @@ import { getCachedSyllabus, getCachedBatches, getFromCache, setInCache } from '@
 import { getCachedSyllabusTopicsMap, fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { calculateUnifiedMetrics, extractConductedTopicCodes, getRequiredConfidence, classifyAssignedTopics, isExamConductedOrPast } from '@/lib/dashboardMetrics';
+import { getConductedTopicCodesForStudent, isTopicConductedForStudent as isTopicConductedForStudentServer } from '@/lib/conductedTopicsServerUtils';
 import { deriveTopicCodeFromQuestionCode, getCanonicalSubjectName, parseTopicCode, normalizeTopicCode } from '@/lib/questionTypes';
 import { calculateSrsSchedule, SrsSchedule } from '@/lib/srsRotation';
 import { deduplicateAssignments, resolveIntegrityScore } from '@/lib/dashboardDbUtils';
@@ -573,13 +574,10 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
     const syllabusTopicsMap = await getCachedSyllabusTopicsMap(Array.from(enrolledClasses));
 
     // Calculate total unique topics on which tests/exams have been conducted/assigned via SSOT
-    const conductedTopicCodes = extractConductedTopicCodes({
-      classroomExams: classroomExamsSnap.docs.map((d: any) => d.data()),
-      homePractice: homePracticeSnap.docs.map((d: any) => d.data()),
-      assignments: allAssignmentsList.map(d => d.data()),
-      objectiveExams: objExamsMap,
-      practiceReviews: practiceReviewsList,
-      objectiveReviews: objectiveReviewsList
+    const conductedTopicCodes = await getConductedTopicCodesForStudent({
+      studentCode,
+      batchIds,
+      studentClass: String(userData.class || userData.className || '')
     });
 
     const totalCoveredTopicsCount = conductedTopicCodes.size > 0 
@@ -1258,137 +1256,41 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
   });
 
   const absentTopicCodes = new Set<string>();
-  const rawConductedTopicCodes = new Set<string>(preloadedData?.conductedTopicCodes || []);
 
-  if (rawConductedTopicCodes.size === 0 && loadedCoreData) {
-    const allAssignmentsList = [
-      ...loadedCoreData.rawAssignments.batchAssignmentsSnapshot.docs,
-      ...loadedCoreData.rawAssignments.studentAssignmentsSnapshot.docs
-    ];
-    const coreConducted = extractConductedTopicCodes({
-      classroomExams: loadedCoreData.classroomExamsSnap?.docs?.map((d: any) => d.data()) || [],
-      homePractice: loadedCoreData.homePracticeSnap?.docs?.map((d: any) => d.data()) || [],
-      assignments: allAssignmentsList.map((d: any) => d.data()),
-      objectiveExams: new Map(),
-      practiceReviews: loadedCoreData.parentReviewsSnapshot?.docs?.map((d: any) => d.data()) || [],
-      objectiveReviews: loadedCoreData.reviewsSnapshot?.docs?.map((d: any) => d.data()) || []
-    });
-    coreConducted.forEach(c => rawConductedTopicCodes.add(c));
-  }
-
-  const allAssignedExamIds = new Set<string>();
-  objAssignmentsSnap.docs.forEach((d: any) => {
-    const data = d.data();
-    const eid = data.examId;
-    if (eid && data.examType !== 'entrance') allAssignedExamIds.add(eid);
+  // Resolve conducted topic codes via SSOT
+  const conductedTopicCodes = await getConductedTopicCodesForStudent({
+    studentCode,
+    batchIds,
+    studentClass: String(userData.class || userData.className || ''),
+    bypassCache
   });
-  subAssignmentsSnap.docs.forEach((d: any) => {
-    const data = d.data();
-    const eid = data.examId;
-    if (eid) allAssignedExamIds.add(eid);
-  });
-  attemptedExamIds.forEach(eid => allAssignedExamIds.add(eid));
 
-  if (allAssignedExamIds.size > 0) {
-    const examIdsArr = Array.from(allAssignedExamIds);
+  // Identify absent topics from missed exams
+  if (absentExamIds.size > 0) {
+    const absentIds = Array.from(absentExamIds);
     const chunks = [];
-    for (let i = 0; i < examIdsArr.length; i += 30) {
-      chunks.push(examIdsArr.slice(i, i + 30));
-    }
-    const chunkResults = await Promise.all(chunks.map(chunk =>
-      Promise.all([
-        adminDb.collection('exams').where('__name__', 'in', chunk).get(),
-        adminDb.collection('subjectiveExams').where('__name__', 'in', chunk).get().catch(() => ({ docs: [] } as any))
-      ])
-    ));
-
-    chunkResults.forEach(([examsSnap, subExamsSnap]) => {
-      const todayDateStr = getDateKeyIST(now);
-      examsSnap.docs.forEach((doc: any) => {
+    for (let i = 0; i < absentIds.length; i += 30) chunks.push(absentIds.slice(i, i + 30));
+    const absentExams = await Promise.all(
+      chunks.map(chunk =>
+        Promise.all([
+          adminDb.collection('exams').where('__name__', 'in', chunk).get().catch(() => ({ docs: [] } as any)),
+          adminDb.collection('subjectiveExams').where('__name__', 'in', chunk).get().catch(() => ({ docs: [] } as any))
+        ])
+      )
+    );
+    absentExams.forEach(([eSnap, subSnap]) => {
+      [...eSnap.docs, ...subSnap.docs].forEach((doc: any) => {
         const data = doc.data();
-        const isAttempted = attemptedExamIds.has(doc.id);
-        const isAbsent = absentExamIds.has(doc.id);
-        const isConductedExam = isExamConductedOrPast(data, now, todayDateStr);
-        if (!isAttempted && !isAbsent && !isConductedExam) return; // Flow Invariant: Exclude unconducted upcoming or future exams
-
         const processTopic = (tc?: string) => {
           if (!tc || !tc.includes('-')) return;
           const norm = normalizeTopicCode(tc);
-          if (norm) {
-            rawConductedTopicCodes.add(norm);
-            if (isAbsent || !isAttempted) absentTopicCodes.add(norm);
-          }
-        };
-
-        if (data.questionCodes && Array.isArray(data.questionCodes)) {
-          data.questionCodes.forEach((qc: string) => {
-            processTopic(deriveTopicCodeFromQuestionCode(qc));
-          });
-        }
-        if (data.topicCode && /^(CBSE|MH)-\d+-[A-Za-z0-9]+-\d+-[\d\.]+$/.test(data.topicCode.trim())) {
-          processTopic(data.topicCode.trim());
-        }
-      });
-      subExamsSnap.docs.forEach((doc: any) => {
-        const data = doc.data();
-        const isAttempted = attemptedExamIds.has(doc.id);
-        const isAbsent = absentExamIds.has(doc.id);
-        const isConductedExam = isExamConductedOrPast(data, now, todayDateStr);
-        if (!isAttempted && !isAbsent && !isConductedExam) return; // Flow Invariant: Exclude unconducted upcoming or future exams
-
-        const processTopic = (tc?: string) => {
-          if (!tc || !tc.includes('-')) return;
-          const norm = normalizeTopicCode(tc);
-          if (norm) {
-            rawConductedTopicCodes.add(norm);
-            if (isAbsent || !isAttempted) absentTopicCodes.add(norm);
-          }
+          if (norm) absentTopicCodes.add(norm);
         };
         if (data.topicCode) processTopic(data.topicCode);
         (data.topicCodes || data.topics || []).forEach((tc: string) => processTopic(tc));
       });
     });
   }
-
-  // Also harvest topics from mastery if originated from a conducted exam
-  masterySnaps.docs.forEach((d: any) => {
-    const mData = d.data();
-    const tc = mData.topicCode;
-    if (tc && tc.includes('-') && (mData.lastExamCode || mData.lastExamId || mData.examId)) {
-      const norm = normalizeTopicCode(tc);
-      if (norm) rawConductedTopicCodes.add(norm);
-    }
-  });
-
-  // Include explicit teacher-assigned practice targets
-  if (studentCode) {
-    try {
-      const assignedPracticesSnap = await adminDb.collection('assignedPractices')
-        .where('studentCode', '==', studentCode)
-        .where('status', '==', 'pending')
-        .get();
-      assignedPracticesSnap.docs.forEach((d: any) => {
-        const tc = d.data().topicCode;
-        if (tc) {
-          const norm = normalizeTopicCode(tc);
-          if (norm) rawConductedTopicCodes.add(norm);
-        }
-      });
-    } catch (e) {
-      // silent fallback
-    }
-  }
-
-  // Canonical filtering matching Single Source of Truth
-  const conductedTopicCodes = new Set<string>();
-  rawConductedTopicCodes.forEach(code => {
-    if (code) {
-      const norm = normalizeTopicCode(code.trim());
-      if (norm && /^(CBSE|MH)-\d+-[A-Za-z0-9]+-\d+-[\d\.]+$/.test(norm)) {
-        conductedTopicCodes.add(norm);
-      }
-    }
-  });
 
   // 3. Fetch standard syllabus topic index docs for all enrolled student classes (In-Memory Cached from 16 root docs)
   const classesArr = Array.from(allClasses).sort();
@@ -1543,10 +1445,9 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
 }
 
 /**
- * Single Source of Truth (SSOT) gatekeeper for exam-based topic practice.
- * Enforces the core invariant: "Flow of our system is exam based topic assignment."
+ * Practice Permission Gatekeeper (Rule SSOT):
  * Students can ONLY access practice on topics where an exam has actually been conducted
- * (attempted exam, or past absent/missed exam) or explicitly assigned by a teacher.
+ * or explicitly assigned by a teacher.
  */
 export async function isTopicConductedForStudent(
   userData: any,
@@ -1561,51 +1462,5 @@ export async function isTopicConductedForStudent(
     return { conducted: false, reason: 'limited_mode' };
   }
 
-  const normTopic = normalizeTopicCode(rawTopicCode.trim());
-  if (!normTopic) {
-    return { conducted: false, reason: 'invalid_topic_code' };
-  }
-
-  const studentCode = userData?.studentCode;
-
-  // 1. Check if teacher explicitly assigned practice for this topic via assignedPractices
-  if (studentCode) {
-    try {
-      const assignedDoc = await adminDb.collection('assignedPractices').doc(`${studentCode}_${normTopic}`).get();
-      if (assignedDoc.exists && assignedDoc.data()?.status === 'pending') {
-        return { conducted: true, reason: 'teacher_assigned' };
-      }
-    } catch (e) {
-      // silent fallback
-    }
-  }
-
-  // 2. Fetch the student's authorized learning path topics (uses 60s in-memory cache)
-  try {
-    const learningData = await getStudentLearningData(userData, undefined, bypassCache);
-    const allStudentTopics = [
-      ...(learningData.needsAttention || []),
-      ...(learningData.continuePractice || []),
-      ...(learningData.revision || []),
-      ...(learningData.mastered || [])
-    ];
-
-    const isMatch = allStudentTopics.some((t: any) => {
-      const tCode = normalizeTopicCode(t.topicCode || '');
-      return tCode === normTopic || tCode.startsWith(normTopic + '.') || normTopic.startsWith(tCode + '.');
-    });
-
-    if (isMatch) {
-      return { conducted: true, reason: 'exam_conducted' };
-    }
-
-    // 3. If not found in cache, retry once with bypassCache=true in case an exam was completed moments ago
-    if (!bypassCache) {
-      return isTopicConductedForStudent(userData, rawTopicCode, true);
-    }
-  } catch (err) {
-    console.error('Error verifying conducted topic for student:', err);
-  }
-
-  return { conducted: false, reason: 'exam_not_conducted' };
+  return isTopicConductedForStudentServer(userData, rawTopicCode, bypassCache);
 }

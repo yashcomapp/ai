@@ -162,8 +162,8 @@ export function extractConductedTopicCodes(input: ExtractConductedTopicCodesInpu
     }
   };
 
-  // Strictly from assigned/conducted exams, homework, and practice sessions
-  // (Do not include masteryList directly to prevent stale legacy mastery records from inflating the assigned syllabus)
+  // Strictly from assigned/conducted exams, homework, and classroom tests
+  // (Do not include practiceReviews or masteryList directly to prevent personal self-practice or stale legacy records from inflating the assigned syllabus)
   (input.classroomExams || []).forEach(processItem);
   (input.homePractice || []).forEach(processItem);
   (input.assignments || []).forEach(processItem);
@@ -176,7 +176,6 @@ export function extractConductedTopicCodes(input: ExtractConductedTopicCodesInpu
     }
   }
 
-  (input.practiceReviews || []).forEach(processItem);
   (input.objectiveReviews || []).forEach(processItem);
 
   return conducted;

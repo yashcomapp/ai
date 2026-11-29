@@ -16,6 +16,7 @@ import { calculateSrsSchedule } from '@/lib/srsRotation';
 import { calculateUnifiedMetrics, extractConductedTopicCodes, MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
 import { getCachedSyllabusTopicsMap } from '@/lib/syllabusServerUtils';
 import { getAssignmentsForBatches } from '@/services/exam.service';
+import { getConductedTopicCodesForBatches, getConductedTopicCodesForStudent } from '@/lib/conductedTopicsServerUtils';
 
 export { MASTERY_THRESHOLDS };
 
@@ -943,7 +944,8 @@ export class QuotientService {
     prebuiltObjIndex?: ExamIndex,
     prebuiltSubjIndex?: ExamIndex,
     srsEnabled?: boolean,
-    syllabusTopicsMap?: Map<string, any>
+    syllabusTopicsMap?: Map<string, any>,
+    prebuiltAssignedTopics?: Set<string>
   ): QuotientResult {
     const todayDateStr = getDateKeyIST();
     const startDate = duration ? this.getStartDateForDuration(duration) : null;
@@ -1017,15 +1019,16 @@ export class QuotientService {
       : rawPractice;
 
     // Single Source of Truth Topic Extraction
-    const conductedTopicCodes = extractConductedTopicCodes({
-      masteryList: filteredPractice,
-      classroomExams: conductedSubjectiveExams,
-      homePractice: conductedSubjectiveExams,
-      assignments: filteredAssignments,
-      objectiveExams: conductedObjectiveExams,
-      practiceReviews: filteredReviews,
-      objectiveReviews: filteredAttempts
-    });
+    const conductedTopicCodes = prebuiltAssignedTopics && prebuiltAssignedTopics.size > 0
+      ? prebuiltAssignedTopics
+      : extractConductedTopicCodes({
+          masteryList: filteredPractice,
+          classroomExams: conductedSubjectiveExams,
+          homePractice: conductedSubjectiveExams,
+          assignments: filteredAssignments,
+          objectiveExams: conductedObjectiveExams,
+          objectiveReviews: filteredAttempts
+        });
 
     const assignedTopics = Array.from(conductedTopicCodes);
     const conductedExams = [...conductedObjectiveExams, ...conductedSubjectiveExams];
@@ -1319,6 +1322,11 @@ export class QuotientService {
     const rawReviews = parentReviewsSnap.docs.map((doc: any) => doc.data() as any);
     const rawEvaluations = evaluationsSnap.docs.map((doc: any) => doc.data() as any);
     const syllabusTopicsMap = await getCachedSyllabusTopicsMap(studentClass ? [studentClass] : []);
+    const assignedTopicsSet = await getConductedTopicCodesForStudent({
+      studentCode,
+      batchIds: bIds,
+      studentClass
+    });
 
     return this.computeStudentQuotientScore(
       studentCode,
@@ -1337,7 +1345,8 @@ export class QuotientService {
       undefined,
       undefined,
       srsEnabled,
-      syllabusTopicsMap
+      syllabusTopicsMap,
+      assignedTopicsSet
     );
   }
 
@@ -1442,7 +1451,8 @@ export class QuotientService {
       evaluationsSnaps,
       examsSnap,
       subjectiveExamsSnap,
-      baResult
+      baResult,
+      batchConductedTopicsMap
     ] = await Promise.all([
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('examAttempts').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'score', 'maxMarks', 'percentage', 'completedAt', 'submittedAt', 'createdAt', 'status', 'examType').get().catch(() => null as any))),
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('assignments').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'status', 'assignedAt', 'createdAt', 'targetBatches', 'targetStudents', 'examType').get().catch(() => null as any))),
@@ -1454,7 +1464,8 @@ export class QuotientService {
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('evaluations').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'score', 'maxMarks', 'percentage', 'status', 'submittedAt', 'evaluatedAt', 'createdAt').get().catch(() => null as any))),
       objExamsPromise,
       subjExamsPromise,
-      baPromise
+      baPromise,
+      getConductedTopicCodesForBatches(Array.from(allBatchIds))
     ]);
 
     const examsMap = new Map<string, any>();
@@ -1571,6 +1582,14 @@ export class QuotientService {
       const sReviews = parentReviewsMap[code] || [];
       const sEvaluations = evaluationsMap[code] || [];
 
+      const assignedTopicsSet = new Set<string>();
+      bIds.forEach(bId => {
+        const bTopics = batchConductedTopicsMap.get(bId);
+        if (bTopics) {
+          bTopics.forEach(t => assignedTopicsSet.add(t));
+        }
+      });
+
       resultsMap[code] = this.computeStudentQuotientScore(
         code,
         duration,
@@ -1588,7 +1607,8 @@ export class QuotientService {
         prebuiltObjIndex,
         prebuiltSubjIndex,
         studentSrsMap.get(code),
-        batchSyllabusTopicsMap
+        batchSyllabusTopicsMap,
+        assignedTopicsSet
       );
     });
 

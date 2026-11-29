@@ -11,6 +11,7 @@ import { QuotientResult } from '@/types/quotient.types';
 import { chunkArray } from '@/lib/firestoreUtils';
 import { getCachedBatches } from '@/lib/firebase/cache';
 import { ChunkedBatch } from '@/lib/firebase/batch';
+import { getConductedTopicCodesForBatches } from '@/lib/conductedTopicsServerUtils';
 
 export class ReportService {
 
@@ -376,16 +377,24 @@ export class ReportService {
 
     // Resolve Topic Assignment & Completion Metrics via SSOT
     const studentCodes = activeStudents.map(s => s.studentCode);
-    const bulkLqCacheKey = `bulk-learning-quotients-v2-report-all`;
-    let quotientsMap = !forceRefresh ? await ReportCacheManager.getReport<Record<string, any>>(bulkLqCacheKey) : null;
-    if (!quotientsMap && studentCodes.length > 0) {
-      try {
-        quotientsMap = await QuotientService.calculateBulkQuotients(studentCodes, 'all');
-        await ReportCacheManager.setReport(bulkLqCacheKey, quotientsMap, 1800);
-      } catch (err) {
-        console.warn('[ReportService.getDailyPracticeReport] Error fetching quotientsMap:', err);
-      }
-    }
+    const activeBatchIds = Array.from(new Set(activeStudents.flatMap(s => s.batchIds || []).filter(Boolean)));
+    const [batchConductedTopicsMap, quotientsMapResult] = await Promise.all([
+      getConductedTopicCodesForBatches(activeBatchIds),
+      (async () => {
+        const bulkLqCacheKey = `bulk-learning-quotients-v2-report-all`;
+        let qMap = !forceRefresh ? await ReportCacheManager.getReport<Record<string, any>>(bulkLqCacheKey) : null;
+        if (!qMap && studentCodes.length > 0) {
+          try {
+            qMap = await QuotientService.calculateBulkQuotients(studentCodes, 'all');
+            await ReportCacheManager.setReport(bulkLqCacheKey, qMap, 1800);
+          } catch (err) {
+            console.warn('[ReportService.getDailyPracticeReport] Error fetching quotientsMap:', err);
+          }
+        }
+        return qMap;
+      })()
+    ]);
+    const quotientsMap = quotientsMapResult;
 
     const studentSummaries = activeStudents.map(student => {
       const studentCode = student.studentCode;
@@ -426,7 +435,15 @@ export class ReportService {
       const topicHealth = lqData?.components?.find((c: any) => c.parameterId === 'topicHealth')?.details;
       const practiceComp = lqData?.components?.find((c: any) => c.parameterId === 'practice')?.details;
 
-      const totalAssignedTopics = Number(topicHealth?.totalTopics ?? practiceComp?.totalAssignedTopics ?? 0);
+      let totalAssignedTopics = Number(topicHealth?.totalTopics ?? practiceComp?.totalAssignedTopics ?? 0);
+      if (totalAssignedTopics === 0 && Array.isArray(student.batchIds) && student.batchIds.length > 0) {
+        const batchTopics = new Set<string>();
+        student.batchIds.forEach((bId: string) => {
+          const bSet = batchConductedTopicsMap.get(bId);
+          if (bSet) bSet.forEach(t => batchTopics.add(t));
+        });
+        totalAssignedTopics = batchTopics.size;
+      }
       const topicsAttemptedCount = Number(practiceComp?.topicsAttemptedCount ?? 0);
       const actualPendingCount = Math.max(0, totalAssignedTopics - topicsAttemptedCount);
       const unattemptedTopicsCount = actualPendingCount;

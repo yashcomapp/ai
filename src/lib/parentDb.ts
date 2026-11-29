@@ -3,6 +3,7 @@ import { deriveTopicCodeFromQuestionCode } from '@/lib/questionTypes';
 import { getDateKeyIST, formatDateDMY } from '@/lib/dateUtils';
 import { chunkArray } from '@/lib/firestoreUtils';
 import { calculateUnifiedMetrics, extractConductedTopicCodes } from '@/lib/dashboardMetrics';
+import { getConductedTopicCodesForStudent } from '@/lib/conductedTopicsServerUtils';
 import { getCachedSyllabusTopicsMap, fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { calculateProctoringIntegrityScore } from '@/lib/proctoring';
 import { getFromCache, setInCache, getCachedBatches } from '@/lib/firebase/cache';
@@ -480,13 +481,10 @@ export async function getParentDashboardData(
   });
 
   // 5. Compile line chart data showing exam marks & integrity over time
-  const conductedTopicCodes = extractConductedTopicCodes({
-    classroomExams: classroomExamsSnap.docs.map((d: any) => d.data()),
-    homePractice: homePracticeSnap.docs.map((d: any) => d.data()),
-    assignments: allAssignmentsList.map(d => d.data()),
-    objectiveExams: objectiveExamsMap,
-    practiceReviews: parentReviews,
-    objectiveReviews: examResults
+  const conductedTopicCodes = await getConductedTopicCodesForStudent({
+    studentCode: targetStudentCode,
+    batchIds: childBatchIds,
+    studentClass: String(childUser?.class || childUser?.className || childUser?.classNum || '')
   });
 
   const totalCoveredTopics = conductedTopicCodes.size > 0 ? conductedTopicCodes.size : (masterySnapshot.docs.length > 0 ? masterySnapshot.docs.length : 1);

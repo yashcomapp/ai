@@ -1,0 +1,324 @@
+import { adminDb } from '@/lib/firebase/admin';
+import { getFromCache, setInCache } from '@/lib/firebase/cache';
+import { getDateKeyIST } from '@/lib/dateUtils';
+import { normalizeTopicCode } from '@/lib/questionTypes';
+import { isExamConductedOrPast } from '@/lib/dashboardMetrics';
+
+/**
+ * Validates whether a topic code is in canonical standard format:
+ * ${boardCode}-${class}-${subjectCode}-${chapterNumber}-${topicNumber}
+ */
+function isCanonicalTopicCode(code?: string): boolean {
+  if (!code || typeof code !== 'string') return false;
+  return /^(CBSE|MH)-\d+-[A-Za-z0-9]+-\d+-[\d\.]+$/.test(code.trim());
+}
+
+/**
+ * Derives the canonical topic code from a 7-part question code:
+ * ${boardCode}-${class}-${subjectCode}-${chapterNumber}-${topicNumber}-${typeCode}-${sequence}
+ */
+function deriveTopicCodeFromQuestionCode(qc?: string): string {
+  if (!qc || typeof qc !== 'string') return '';
+  const parts = qc.split('-');
+  if (parts.length >= 6) {
+    return parts.slice(0, 5).join('-');
+  }
+  return '';
+}
+
+/**
+ * Resolves atomic leaf topic codes by deduplicating and pruning parent container codes.
+ * E.g., if both 'CBSE-8-CURI-5-5.1' and 'CBSE-8-CURI-5-5.1.1' exist, the leaf '5.1.1' is retained.
+ */
+export function resolveLeafTopicCodes(codes: Iterable<string>): Set<string> {
+  const valid = Array.from(codes)
+    .map(c => normalizeTopicCode(String(c || '').trim()))
+    .filter(isCanonicalTopicCode);
+  
+  const leaves = valid.filter(c => !valid.some(other => other !== c && other.startsWith(c + '.')));
+  return new Set(Array.from(new Set(leaves)).sort());
+}
+
+/**
+ * SINGLE SOURCE OF TRUTH (SSOT): Batch Conducted Topics Resolver.
+ * Resolves the canonical set of unique curriculum leaf topic codes released through conducted exams
+ * for each given batch ID. Results are cached in-memory for 60 seconds (Rule W).
+ */
+export async function getConductedTopicCodesForBatches(
+  batchIds: string[],
+  options: { bypassCache?: boolean } = {}
+): Promise<Map<string, Set<string>>> {
+  const result = new Map<string, Set<string>>();
+  const cleanBatchIds = Array.from(new Set((batchIds || []).filter(Boolean)));
+  if (cleanBatchIds.length === 0) return result;
+
+  const uncachedBatchIds: string[] = [];
+  cleanBatchIds.forEach(bId => {
+    const cacheKey = `batch_conducted_topics_v3_${bId}`;
+    if (!options.bypassCache) {
+      const cached = getFromCache<string[]>(cacheKey);
+      if (cached && Array.isArray(cached)) {
+        result.set(bId, new Set(cached));
+        return;
+      }
+    }
+    uncachedBatchIds.push(bId);
+  });
+
+  if (uncachedBatchIds.length === 0) {
+    return result;
+  }
+
+  const now = new Date();
+  const todayIST = getDateKeyIST(now);
+
+  // Process uncached batches in parallel
+  await Promise.all(
+    uncachedBatchIds.map(async bId => {
+      // 1. Fetch batch assignments and subjective exams for this batch
+      const [baTargetSnap, baDirectSnap, subjTestSnap, subjHomeSnap] = await Promise.all([
+        adminDb.collection('batchAssignments').where('targetBatches', 'array-contains', bId).get().catch(() => ({ docs: [] } as any)),
+        adminDb.collection('batchAssignments').where('batchId', '==', bId).get().catch(() => ({ docs: [] } as any)),
+        adminDb.collection('subjectiveExams').where('type', '==', 'classroom_test').where('batchId', '==', bId).get().catch(() => ({ docs: [] } as any)),
+        adminDb.collection('subjectiveExams').where('type', '==', 'home_practice').where('batchId', '==', bId).get().catch(() => ({ docs: [] } as any))
+      ]);
+
+      const assignmentMap = new Map<string, any>();
+      [...baTargetSnap.docs, ...baDirectSnap.docs].forEach((d: any) => {
+        assignmentMap.set(d.id, d.data());
+      });
+
+      const examIds = new Set<string>();
+      const assignmentMeta = new Map<string, any>();
+
+      assignmentMap.forEach(a => {
+        if (a.examId) {
+          examIds.add(a.examId);
+          if (!assignmentMeta.has(a.examId)) {
+            assignmentMeta.set(a.examId, {
+              startAt: a.startAt,
+              endAt: a.endAt,
+              scheduledDate: a.scheduledDate,
+              openMode: a.openMode,
+              status: a.status
+            });
+          }
+        }
+      });
+
+      const rawTopicCodes = new Set<string>();
+      const addCode = (code?: string) => {
+        if (code && typeof code === 'string') {
+          const norm = normalizeTopicCode(code.trim());
+          if (isCanonicalTopicCode(norm)) rawTopicCodes.add(norm);
+        }
+      };
+
+      // 2. Hydrate and evaluate objective exams
+      if (examIds.size > 0) {
+        const examIdArr = Array.from(examIds);
+        const chunks: string[][] = [];
+        for (let i = 0; i < examIdArr.length; i += 30) {
+          chunks.push(examIdArr.slice(i, i + 30));
+        }
+
+        const examSnaps = await Promise.all(
+          chunks.map(chunk =>
+            adminDb.collection('exams').where('__name__', 'in', chunk).get().catch(() => ({ docs: [] } as any))
+          )
+        );
+
+        examSnaps.forEach((snap: any) => {
+          snap.docs.forEach((doc: any) => {
+            const examData = { id: doc.id, ...doc.data() };
+            const meta = assignmentMeta.get(doc.id);
+            if (meta) {
+              if (meta.startAt && !examData.startAt) examData.startAt = meta.startAt;
+              if (meta.endAt && !examData.endAt) examData.endAt = meta.endAt;
+              if (meta.scheduledDate && !examData.scheduledDate) examData.scheduledDate = meta.scheduledDate;
+            }
+
+            if (isExamConductedOrPast(examData, now, todayIST)) {
+              addCode(examData.topicCode);
+              addCode(examData.resolvedTopicCode);
+              if (Array.isArray(examData.topicCodes)) examData.topicCodes.forEach(addCode);
+              if (Array.isArray(examData.topics)) examData.topics.forEach(addCode);
+              if (Array.isArray(examData.questionCodes)) {
+                examData.questionCodes.forEach((qc: string) => addCode(deriveTopicCodeFromQuestionCode(qc)));
+              }
+            }
+          });
+        });
+      }
+
+      // 3. Evaluate subjective exams
+      [...subjTestSnap.docs, ...subjHomeSnap.docs].forEach((doc: any) => {
+        const examData = { id: doc.id, ...doc.data() };
+        if (isExamConductedOrPast(examData, now, todayIST)) {
+          addCode(examData.topicCode);
+          addCode(examData.resolvedTopicCode);
+          if (Array.isArray(examData.topicCodes)) examData.topicCodes.forEach(addCode);
+          if (Array.isArray(examData.topics)) examData.topics.forEach(addCode);
+        }
+      });
+
+      const leafTopics = resolveLeafTopicCodes(rawTopicCodes);
+      result.set(bId, leafTopics);
+
+      // Cache for 60 seconds
+      setInCache(`batch_conducted_topics_v3_${bId}`, Array.from(leafTopics), 60000);
+    })
+  );
+
+  return result;
+}
+
+/**
+ * SINGLE SOURCE OF TRUTH (SSOT): Student Conducted Topics Resolver.
+ * Resolves the complete canonical set of conducted curriculum topics assigned to a student.
+ * Guarantees that every student enrolled in the same batch shares the exact same curriculum denominator.
+ */
+export async function getConductedTopicCodesForStudent(params: {
+  studentCode: string;
+  batchIds: string[];
+  studentClass?: string;
+  bypassCache?: boolean;
+}): Promise<Set<string>> {
+  const { studentCode, batchIds = [], bypassCache = false } = params;
+  if (!studentCode && batchIds.length === 0) return new Set();
+
+  const cacheKey = `student_conducted_topics_v3_${studentCode || 'unknown'}_${batchIds.sort().join('_')}`;
+  if (!bypassCache) {
+    const cached = getFromCache<string[]>(cacheKey);
+    if (cached && Array.isArray(cached)) {
+      return new Set(cached);
+    }
+  }
+
+  // 1. Get batch-level conducted topics
+  const batchConductedMap = await getConductedTopicCodesForBatches(batchIds, { bypassCache });
+  const combinedTopics = new Set<string>();
+
+  batchIds.forEach(bId => {
+    const bTopics = batchConductedMap.get(bId);
+    if (bTopics) {
+      bTopics.forEach(t => combinedTopics.add(t));
+    }
+  });
+
+  // 2. Union direct student-specific assignments or attempts if any
+  if (studentCode) {
+    try {
+      const [directAssignmentsSnap, attemptsSnap, assignedPracticesSnap] = await Promise.all([
+        adminDb.collection('batchAssignments')
+          .where('targetStudents', 'array-contains', studentCode)
+          .get()
+          .catch(() => ({ docs: [] } as any)),
+        adminDb.collection('examAttempts')
+          .where('studentCode', '==', studentCode)
+          .select('examId')
+          .get()
+          .catch(() => ({ docs: [] } as any)),
+        adminDb.collection('assignedPractices')
+          .where('studentCode', '==', studentCode)
+          .where('status', '==', 'pending')
+          .get()
+          .catch(() => ({ docs: [] } as any))
+      ]);
+
+      const addCode = (code?: string) => {
+        if (code && typeof code === 'string') {
+          const norm = normalizeTopicCode(code.trim());
+          if (isCanonicalTopicCode(norm)) combinedTopics.add(norm);
+        }
+      };
+
+      // Assigned practices
+      assignedPracticesSnap.docs.forEach((d: any) => {
+        const tc = d.data().topicCode;
+        if (tc) addCode(tc);
+      });
+
+      // Direct student exam assignments that are conducted
+      const directExamIds = new Set<string>();
+      directAssignmentsSnap.docs.forEach((d: any) => {
+        const aData = d.data();
+        if (aData.examId) directExamIds.add(aData.examId);
+      });
+
+      if (directExamIds.size > 0) {
+        const idArr = Array.from(directExamIds);
+        const chunks: string[][] = [];
+        for (let i = 0; i < idArr.length; i += 30) chunks.push(idArr.slice(i, i + 30));
+        const directExams = await Promise.all(
+          chunks.map(chunk => adminDb.collection('exams').where('__name__', 'in', chunk).get().catch(() => ({ docs: [] } as any)))
+        );
+        const now = new Date();
+        const todayIST = getDateKeyIST(now);
+
+        directExams.forEach((snap: any) => {
+          snap.docs.forEach((doc: any) => {
+            const data = doc.data();
+            if (isExamConductedOrPast(data, now, todayIST)) {
+              addCode(data.topicCode);
+              addCode(data.resolvedTopicCode);
+              if (Array.isArray(data.topicCodes)) data.topicCodes.forEach(addCode);
+              if (Array.isArray(data.topics)) data.topics.forEach(addCode);
+              if (Array.isArray(data.questionCodes)) {
+                data.questionCodes.forEach((qc: string) => addCode(deriveTopicCodeFromQuestionCode(qc)));
+              }
+            }
+          });
+        });
+      }
+    } catch (e) {
+      console.warn('[getConductedTopicCodesForStudent] Non-fatal student-specific resolution error:', e);
+    }
+  }
+
+  const finalLeafTopics = resolveLeafTopicCodes(combinedTopics);
+  setInCache(cacheKey, Array.from(finalLeafTopics), 60000);
+  return finalLeafTopics;
+}
+
+/**
+ * SINGLE SOURCE OF TRUTH (SSOT): Practice Permission Gatekeeper.
+ * Validates whether practice on a given topic is unlocked for a student.
+ * Practice strictly unlocks ONLY once an exam on that topic has been conducted for the student's batch.
+ */
+export async function isTopicConductedForStudent(
+  userData: any,
+  rawTopicCode: string,
+  bypassCache: boolean = false
+): Promise<{ conducted: boolean; reason: string }> {
+  if (!rawTopicCode || !userData) {
+    return { conducted: false, reason: 'missing_params' };
+  }
+
+  const normTopic = normalizeTopicCode(rawTopicCode.trim());
+  if (!normTopic) {
+    return { conducted: false, reason: 'invalid_topic_code' };
+  }
+
+  const studentCode = userData.studentCode || '';
+  const batchIds = (userData.batchIds || (userData.batchId ? [userData.batchId] : [])).filter(Boolean);
+  const studentClass = userData.class || userData.className || '';
+
+  const conductedTopics = await getConductedTopicCodesForStudent({
+    studentCode,
+    batchIds,
+    studentClass,
+    bypassCache
+  });
+
+  // Check exact match, parent container match, or subtopic match
+  const isMatch = Array.from(conductedTopics).some(tCode => {
+    return tCode === normTopic || tCode.startsWith(normTopic + '.') || normTopic.startsWith(tCode + '.');
+  });
+
+  if (isMatch) {
+    return { conducted: true, reason: 'exam_conducted' };
+  }
+
+  return { conducted: false, reason: 'exam_not_conducted' };
+}
