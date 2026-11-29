@@ -59,7 +59,7 @@ function evaluateStudentPracticeRemark(
   if (isFullyCovered) {
     if (durationDays > 1 && s.sessionsCount >= durationDays && s.avgAccuracy >= 85) {
       return {
-        text: '👑 Syllabus Master • Outstanding',
+        text: '👑 100% सिलेबस पूरा • अव्वल तैयारी',
         badgeType: 'all_done',
         bg: '#dcfce7',
         color: '#14532d',
@@ -67,7 +67,7 @@ function evaluateStudentPracticeRemark(
       };
     }
     return {
-      text: '✨ Curriculum Complete • Well Done!',
+      text: '👑 पूरा सिलेबस कंप्लीट • बधाई!',
       badgeType: 'all_done',
       bg: '#dcfce7',
       color: '#14532d',
@@ -75,13 +75,13 @@ function evaluateStudentPracticeRemark(
     };
   }
 
-  // Case 2: Multi-day duration (e.g. 7d, 10d, 14d, 30d, custom span) AND full topics are NOT covered
+  // Case 2: Multi-day duration (e.g. 7d, 10d, 14d, 30d, custom span)
   if (durationDays >= 2) {
     // Severe low volume: Student barely practiced across the duration (<= 40% of days)
     const severeLowThreshold = Math.max(1, Math.floor(durationDays * 0.4));
     if (s.sessionsCount <= severeLowThreshold) {
       return {
-        text: '⏰ Needs Acceleration • Step Up Practice',
+        text: '⏰ अभ्यास लगभग बंद, तुरंत ध्यान दें',
         badgeType: 'needs_practice',
         bg: '#fee2e2',
         color: '#991b1b',
@@ -89,10 +89,10 @@ function evaluateStudentPracticeRemark(
       };
     }
 
-    // Irregular pace: Student did fewer sessions than days (e.g. 5 to 9 sessions in 10 days)
+    // Irregular pace: Student did fewer sessions than days
     if (s.sessionsCount < durationDays) {
       return {
-        text: '🌱 Building Habit • Practice Daily',
+        text: '🌱 कभी-कभार अभ्यास, नियमित होना जरूरी',
         badgeType: 'irregular',
         bg: '#ffedd5',
         color: '#c2410c',
@@ -101,144 +101,119 @@ function evaluateStudentPracticeRemark(
     }
 
     // High volume (s.sessionsCount >= durationDays)
-    // Motivating pedagogical guidance based on Curriculum Topic Coverage:
-
-    // Subcase 2A: Early Stage / Topic Focus (< 50% of assigned syllabus practiced)
-    if (coveragePercent < 50) {
-      // High accuracy on practiced topics: celebrate sharpness while motivating them to expand horizons
-      if (s.avgAccuracy >= 80) {
-        return {
-          text: '🎯 High Precision • Expand Horizons',
-          badgeType: 'selective',
-          bg: '#fef3c7',
-          color: '#b45309',
-          border: '1.5px solid #f59e0b'
-        };
-      }
-      if (s.avgAccuracy >= 60) {
-        return {
-          text: '🌱 Growing Learner • Broaden Horizons',
-          badgeType: 'sincere',
-          bg: '#ffedd5',
-          color: '#c2410c',
-          border: '1.5px solid #fdba74'
-        };
-      }
-      return {
-        text: '💡 Needs Focus • Practice with Care',
-        badgeType: 'needs_practice',
-        bg: '#fee2e2',
-        color: '#991b1b',
-        border: '1.5px solid #fca5a5'
-      };
-    }
-
-    // Subcase 2B: Solid Halfway Progress (50% to 74% coverage)
-    if (coveragePercent < 75) {
-      if (s.avgAccuracy >= 85) {
-        return {
-          text: '🚀 Solid Momentum • Expand Coverage',
-          badgeType: 'strong',
-          bg: '#e0f2fe',
-          color: '#0369a1',
-          border: '1.5px solid #7dd3fc'
-        };
-      }
-      if (s.avgAccuracy >= 75) {
-        return {
-          text: '📈 Sincere Progress • Broaden Horizons',
-          badgeType: 'strong',
-          bg: '#e0f2fe',
-          color: '#0369a1',
-          border: '1.5px solid #7dd3fc'
-        };
-      }
-      if (s.avgAccuracy >= 50) {
-        return {
-          text: '🌱 Steady Practice • Build Accuracy',
-          badgeType: 'sincere',
-          bg: '#fef9c3',
-          color: '#854d0e',
-          border: '1.5px solid #fde047'
-        };
-      }
-      return {
-        text: '💡 Needs Guidance • Review Concepts',
-        badgeType: 'needs_practice',
-        bg: '#fee2e2',
-        color: '#991b1b',
-        border: '1.5px solid #fca5a5'
-      };
-    }
-
-    // Subcase 2C: Substantial / High Coverage (75% to 87% coverage)
-    if (coveragePercent < 88 && pendingTopics > 8) {
+    // Tier 1: Near-Full Syllabus Coverage (>= 85% coverage or <= 8 topics pending)
+    if (coveragePercent >= 85 || pendingTopics <= 8) {
       if (s.avgAccuracy >= 88 && (s.avgHonesty ?? 100) >= 85) {
         return {
-          text: '🏆 Trailblazer • Final Lap to 100%',
+          text: '🏆 शानदार तैयारी, पूरा सिलेबस होने वाला है',
           badgeType: 'outstanding',
-          bg: '#e0e7ff',
-          color: '#3730a3',
-          border: '1.5px solid #a5b4fc'
+          bg: '#dcfce7',
+          color: '#14532d',
+          border: '1.5px solid #86efac'
         };
       }
       if (s.avgAccuracy >= 75) {
         return {
-          text: '✅ Strong Progress • Final Push',
+          text: '✅ अच्छा सिलेबस कवर किया, अभ्यास जारी रखें',
           badgeType: 'strong',
           bg: '#e0f2fe',
           color: '#0369a1',
           border: '1.5px solid #7dd3fc'
         };
       }
-      if (s.avgAccuracy >= 50) {
-        return {
-          text: '📈 Broad Coverage • Polish Accuracy',
-          badgeType: 'sincere',
-          bg: '#fef9c3',
-          color: '#854d0e',
-          border: '1.5px solid #fde047'
-        };
-      }
       return {
-        text: '💡 Good Coverage • Deepen Accuracy',
-        badgeType: 'needs_practice',
-        bg: '#fee2e2',
-        color: '#991b1b',
-        border: '1.5px solid #fca5a5'
-      };
-    }
-
-    // Subcase 2D: Near-Complete / Comprehensive Coverage (>= 88% coverage OR <= 8 topics pending)
-    if (s.avgAccuracy >= 90 && (s.avgHonesty ?? 100) >= 85) {
-      return {
-        text: '🌟 Outstanding & Sincere',
-        badgeType: 'outstanding',
-        bg: '#dcfce7',
-        color: '#14532d',
-        border: '1.5px solid #86efac'
-      };
-    }
-    if (s.avgAccuracy >= 75) {
-      return {
-        text: '✅ Strong & Dedicated',
-        badgeType: 'strong',
-        bg: '#e0f2fe',
-        color: '#0369a1',
-        border: '1.5px solid #7dd3fc'
-      };
-    }
-    if (s.avgAccuracy >= 50) {
-      return {
-        text: '🌱 Comprehensive • Keep Polishing',
+        text: '💡 सिलेबस अच्छा कवर किया, Accuracy बढ़ाएं',
         badgeType: 'sincere',
         bg: '#fef9c3',
         color: '#854d0e',
         border: '1.5px solid #fde047'
       };
     }
+
+    // Tier 2: Class Leaders in Volume & Coverage (>= 60% coverage AND high accuracy >= 85%)
+    // Riya (77 topics, 88%), Vedant (81 topics, 88%)
+    if (coveragePercent >= 60 && s.avgAccuracy >= 85) {
+      return {
+        text: '🌟 क्लास में सबसे आगे, पूरा सिलेबस लक्ष्य',
+        badgeType: 'outstanding',
+        bg: '#dcfce7',
+        color: '#14532d',
+        border: '1.5px solid #86efac'
+      };
+    }
+
+    // Tier 3: Good Effort & Volume, but Moderate Accuracy (60% to 79% accuracy)
+    // Anushka (79 topics, 78%), Shravani (76 topics, 72%)
+    if (coveragePercent >= 50 && s.avgAccuracy < 80 && s.avgAccuracy >= 65) {
+      return {
+        text: '🌱 मेहनत अच्छी, अब Accuracy बढ़ानी है',
+        badgeType: 'sincere',
+        bg: '#fef9c3',
+        color: '#854d0e',
+        border: '1.5px solid #fde047'
+      };
+    }
+
+    // Tier 4: Crossed 50% Coverage with High Accuracy (50% to 59% coverage, >= 85% accuracy)
+    // Radhika (68 topics / 53%, 91% accuracy)
+    if (coveragePercent >= 50 && s.avgAccuracy >= 85) {
+      return {
+        text: '🚀 Accuracy अच्छी, पर सिलेबस में पीछे',
+        badgeType: 'strong',
+        bg: '#e0f2fe',
+        color: '#0369a1',
+        border: '1.5px solid #7dd3fc'
+      };
+    }
+
+    // Tier 5: Extraordinary Accuracy on limited topics (>= 95% accuracy, < 50% coverage)
+    // Adhira (61 topics / 48%, 99% accuracy)
+    if (coveragePercent < 50 && s.avgAccuracy >= 95) {
+      return {
+        text: '🎯 पकड़ मजबूत, पर आधा सिलेबस अभी बाकी',
+        badgeType: 'selective',
+        bg: '#fef3c7',
+        color: '#b45309',
+        border: '1.5px solid #f59e0b'
+      };
+    }
+
+    // Tier 6: Selective / Cherry-picked Topics (< 50% coverage, 80% to 94% accuracy)
+    // Shreya (87%), Aarya (83%), Mahi (83%), Swaraj (90%)
+    if (coveragePercent < 50 && s.avgAccuracy >= 80) {
+      return {
+        text: '⚠️ सीमित चैप्टर्स किए, बाकी सिलेबस भी करें',
+        badgeType: 'selective',
+        bg: '#ffedd5',
+        color: '#c2410c',
+        border: '1.5px solid #fdba74'
+      };
+    }
+
+    // Tier 7: Lagging on both fronts (< 50% coverage, < 75% accuracy)
+    // Kartavya (48% coverage, 64% accuracy), Shreyash (32% coverage, 71% accuracy)
+    if (coveragePercent < 50 && s.avgAccuracy < 75) {
+      return {
+        text: '⚠️ काफी पीछे, नियमित अभ्यास की सख्त जरूरत',
+        badgeType: 'backlog',
+        bg: '#fee2e2',
+        color: '#991b1b',
+        border: '1.5px solid #fca5a5'
+      };
+    }
+
+    // Default multi-day fallback
+    if (s.avgAccuracy >= 75) {
+      return {
+        text: '🌱 अभ्यास जारी रखें, सिलेबस पूरा करें',
+        badgeType: 'strong',
+        bg: '#e0f2fe',
+        color: '#0369a1',
+        border: '1.5px solid #7dd3fc'
+      };
+    }
     return {
-      text: '💡 Wide Reach • Strengthen Concepts',
+      text: '⚠️ अभ्यास बढ़ाएं, Accuracy में सुधार चाहिए',
       badgeType: 'needs_practice',
       bg: '#fee2e2',
       color: '#991b1b',
@@ -251,7 +226,7 @@ function evaluateStudentPracticeRemark(
   if (s.sessionsCount <= 1) {
     if (s.avgAccuracy >= 80) {
       return {
-        text: '🌱 Good Start • Practice More Sets',
+        text: '🌱 आज शुरुआत हुई, और सेट्स करें',
         badgeType: 'irregular',
         bg: '#ffedd5',
         color: '#c2410c',
@@ -259,7 +234,7 @@ function evaluateStudentPracticeRemark(
       };
     }
     return {
-      text: '💡 Daily Warmup • Increase Sets',
+      text: '💡 आज का अभ्यास कम, और समय दें',
       badgeType: 'needs_practice',
       bg: '#fee2e2',
       color: '#991b1b',
@@ -271,7 +246,7 @@ function evaluateStudentPracticeRemark(
   if (s.sessionsCount === 2) {
     if (s.avgAccuracy >= 80 && (s.avgHonesty ?? 100) >= 75) {
       return {
-        text: '✅ Sincere & Accurate Today',
+        text: '✅ आज अच्छा अभ्यास, गति बनाए रखें',
         badgeType: 'strong',
         bg: '#e0f2fe',
         color: '#0369a1',
@@ -280,7 +255,7 @@ function evaluateStudentPracticeRemark(
     }
     if (s.avgAccuracy >= 50) {
       return {
-        text: '🌱 Steady Practice Today',
+        text: '🌱 आज 2 सेट्स किए, Accuracy सुधारें',
         badgeType: 'sincere',
         bg: '#fef9c3',
         color: '#854d0e',
@@ -288,7 +263,7 @@ function evaluateStudentPracticeRemark(
       };
     }
     return {
-      text: '💡 Practice More Sets with Focus',
+      text: '💡 आज का अभ्यास कम, ध्यानपूर्वक करें',
       badgeType: 'needs_practice',
       bg: '#fee2e2',
       color: '#991b1b',
@@ -299,7 +274,7 @@ function evaluateStudentPracticeRemark(
   // Step 3C: Solid / High Practice Volume (>= 3 sets practiced today)
   if (s.avgAccuracy >= 85 && (s.avgHonesty ?? 100) >= 70) {
     return {
-      text: '🌟 Highly Active & Dedicated Today',
+      text: '🌟 आज भरपूर अभ्यास, शानदार प्रदर्शन',
       badgeType: 'outstanding',
       bg: '#dcfce7',
       color: '#14532d',
@@ -308,7 +283,7 @@ function evaluateStudentPracticeRemark(
   }
   if (s.avgAccuracy >= 75) {
     return {
-      text: '✅ Active & Sincere Today',
+      text: '✅ आज अच्छा समय दिया, अभ्यास जारी रखें',
       badgeType: 'strong',
       bg: '#e0f2fe',
       color: '#0369a1',
@@ -317,7 +292,7 @@ function evaluateStudentPracticeRemark(
   }
   if (s.avgAccuracy >= 50) {
     return {
-      text: '🌱 High Energy • Polish Accuracy',
+      text: '🌱 आज मेहनत अच्छी, Accuracy पर ध्यान दें',
       badgeType: 'sincere',
       bg: '#fef9c3',
       color: '#854d0e',
@@ -325,7 +300,7 @@ function evaluateStudentPracticeRemark(
     };
   }
   return {
-    text: '💡 Active Today • Focus on Precision',
+    text: '💡 आज अभ्यास किया, पर गलतियां ज्यादा हुईं',
     badgeType: 'needs_practice',
     bg: '#fee2e2',
     color: '#991b1b',
