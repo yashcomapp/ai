@@ -1523,9 +1523,19 @@ Return ONLY valid JSON. No markdown wrappers or extra commentary.`;
             onDeselectAllChapters={handleDeselectAllChapters}
             availableTopics={filteredTopics}
             selectedTopics={selectedTopics}
+            enforcePracticeVaultCheck={true}
             onToggleTopic={handleToggleTopic}
-            onSelectAllTopics={() => handleSelectAllTopics(filteredTopics)}
+            onSelectAllTopics={() => {
+              const validTopics = filteredTopics.filter(t => {
+                if ((t as any).hasSubtopics) return true;
+                const vc = (t as any).vaultCounts;
+                const pCount = vc?.practice ? ((vc.practice.objective || 0) + (vc.practice.subjective || 0)) : (typeof (t as any).practiceCount === 'number' ? (t as any).practiceCount : 0);
+                return pCount > 0;
+              });
+              handleSelectAllTopics(validTopics);
+            }}
             onDeselectAllTopics={() => handleDeselectAllTopics(filteredTopics)}
+            onCreateQBTopic={handleOpenCreateQBForTopic}
             onCreateQBChapter={handleOpenCreateQBForChapter}
           />
 

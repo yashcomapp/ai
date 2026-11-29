@@ -23,6 +23,7 @@ interface SyllabusSelectorProps<T extends { topic: string; subject?: string }> {
   
   topicPlaceholder?: string;
   singleTopicSelect?: boolean;
+  enforcePracticeVaultCheck?: boolean;
   
   onCreateQBTopic?: (topic: T) => void;
   onCreateQBChapter?: (chapter: Chapter) => void;
@@ -44,6 +45,7 @@ export function SyllabusSelector<T extends { topic: string; subject?: string }>(
   onDeselectAllTopics,
   topicPlaceholder = 'Select at least one chapter first.',
   singleTopicSelect = false,
+  enforcePracticeVaultCheck = false,
   onCreateQBTopic,
   onCreateQBChapter
 }: SyllabusSelectorProps<T>) {
@@ -339,6 +341,14 @@ export function SyllabusSelector<T extends { topic: string; subject?: string }>(
                   }) : [];
                   const areAllSubtopicsSelected = hasSubtopics && childSubtopics.length > 0 && childSubtopics.every(cs => selectedTopics.some(s => isSameTopic(s, cs)));
                   const isPartiallySelected = hasSubtopics && !areAllSubtopicsSelected && childSubtopics.some(cs => selectedTopics.some(s => isSameTopic(s, cs)));
+
+                  // Strict SSOT: Practice Vault Health Check
+                  const vc = (top as any).vaultCounts;
+                  const practiceCount = vc?.practice 
+                    ? ((vc.practice.objective || 0) + (vc.practice.subjective || 0)) 
+                    : (typeof (top as any).practiceCount === 'number' ? (top as any).practiceCount : 0);
+                  const isPracticeBlocked = !!enforcePracticeVaultCheck && !hasSubtopics && practiceCount === 0;
+
                   return (
                     <label
                       key={idx}
@@ -347,35 +357,95 @@ export function SyllabusSelector<T extends { topic: string; subject?: string }>(
                         alignItems: 'center',
                         gap: '5px',
                         padding: '3px 7px',
-                        background: hasSubtopics 
-                          ? 'var(--bg-soft)' 
-                          : (isChecked ? 'rgba(59, 130, 246, 0.1)' : 'var(--surface)'),
-                        border: (hasSubtopics ? (areAllSubtopicsSelected || isPartiallySelected) : isChecked)
-                          ? '1.5px solid var(--accent)'
-                          : ((((top as any).testsCount ?? 0) > 0) ? '1px solid rgba(16, 185, 129, 0.35)' : (hasSubtopics ? '1px dashed var(--border-light)' : '1px solid var(--border-light)')),
+                        background: isPracticeBlocked
+                          ? 'rgba(239, 68, 68, 0.04)'
+                          : (hasSubtopics 
+                            ? 'var(--bg-soft)' 
+                            : (isChecked ? 'rgba(59, 130, 246, 0.1)' : 'var(--surface)')),
+                        border: isPracticeBlocked
+                          ? '1px dashed rgba(239, 68, 68, 0.45)'
+                          : ((hasSubtopics ? (areAllSubtopicsSelected || isPartiallySelected) : isChecked)
+                            ? '1.5px solid var(--accent)'
+                            : ((((top as any).testsCount ?? 0) > 0) ? '1px solid rgba(16, 185, 129, 0.35)' : (hasSubtopics ? '1px dashed var(--border-light)' : '1px solid var(--border-light)'))),
                         borderRadius: 'var(--radius-sm)',
-                        cursor: 'pointer',
+                        cursor: isPracticeBlocked ? 'not-allowed' : 'pointer',
                         fontSize: '11.5px',
-                        color: (hasSubtopics ? (areAllSubtopicsSelected || isPartiallySelected) : isChecked) ? 'var(--accent)' : 'var(--text)',
+                        color: isPracticeBlocked
+                          ? 'var(--text-muted)'
+                          : ((hasSubtopics ? (areAllSubtopicsSelected || isPartiallySelected) : isChecked) ? 'var(--accent)' : 'var(--text)'),
                         fontWeight: hasSubtopics ? 700 : (isChecked ? 700 : 400),
-                        opacity: 1,
+                        opacity: isPracticeBlocked ? 0.65 : 1,
                         whiteSpace: 'nowrap',
                         transition: 'all 0.15s ease'
                       }}
-                      title={hasSubtopics ? 'Click to select / deselect all subtopics under this topic' : undefined}
+                      title={isPracticeBlocked 
+                        ? '⚠️ Cannot select for exam generation: Practice Vault is empty (0 practice questions). Populate practice questions in Question Bank before testing this topic.' 
+                        : (hasSubtopics ? 'Click to select / deselect all subtopics under this topic' : undefined)}
                     >
                       <input
                         type={singleTopicSelect ? "radio" : "checkbox"}
                         name={singleTopicSelect ? "qb_single_topic_selection" : undefined}
                         checked={hasSubtopics ? areAllSubtopicsSelected : isChecked}
+                        disabled={isPracticeBlocked}
                         ref={el => { if (el) el.indeterminate = isPartiallySelected; }}
-                        onChange={() => onToggleTopic(top)}
+                        onChange={() => {
+                          if (isPracticeBlocked) return;
+                          onToggleTopic(top);
+                        }}
                       />
-                      <span>{top.topic}</span>
+                      <span style={{ textDecoration: isPracticeBlocked ? 'line-through' : 'none' }}>{top.topic}</span>
                       {hasSubtopics && (
                         <span style={{ fontSize: '9px', fontWeight: 600, color: 'var(--accent)', background: 'rgba(59, 130, 246, 0.12)', padding: '1px 5px', borderRadius: '4px', marginLeft: '2px' }}>
                           (Has Subtopics)
                         </span>
+                      )}
+                      {isPracticeBlocked && (
+                        <span
+                          style={{
+                            fontSize: '9px',
+                            fontWeight: 800,
+                            padding: '1px 5px',
+                            borderRadius: '4px',
+                            background: 'rgba(239, 68, 68, 0.15)',
+                            color: '#f87171',
+                            border: '1px solid rgba(239, 68, 68, 0.35)',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '2px'
+                          }}
+                          title="Practice Vault has 0 questions. You must populate practice questions before selecting this topic for exams."
+                        >
+                          <span>⚠️</span>
+                          <span>0 Practice Qs</span>
+                        </span>
+                      )}
+                      {isPracticeBlocked && onCreateQBTopic && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            onCreateQBTopic(top);
+                          }}
+                          style={{
+                            marginLeft: '2px',
+                            fontSize: '9px',
+                            fontWeight: 800,
+                            padding: '1px 5px',
+                            borderRadius: '4px',
+                            background: 'rgba(59, 130, 246, 0.15)',
+                            color: 'var(--accent)',
+                            border: '1px solid rgba(59, 130, 246, 0.35)',
+                            cursor: 'pointer',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '2px'
+                          }}
+                          title={`Open Create Question Bank to generate Practice Vault for ${top.topic}`}
+                        >
+                          <span>✨</span>
+                          <span>+QB</span>
+                        </button>
                       )}
                       <span
                         style={{
