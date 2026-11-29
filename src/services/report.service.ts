@@ -377,7 +377,7 @@ export class ReportService {
     // Resolve Topic Assignment & Completion Metrics via SSOT
     const studentCodes = activeStudents.map(s => s.studentCode);
     const bulkLqCacheKey = `bulk-learning-quotients-v2-report-all`;
-    let quotientsMap = await ReportCacheManager.getReport<Record<string, any>>(bulkLqCacheKey);
+    let quotientsMap = !forceRefresh ? await ReportCacheManager.getReport<Record<string, any>>(bulkLqCacheKey) : null;
     if (!quotientsMap && studentCodes.length > 0) {
       try {
         quotientsMap = await QuotientService.calculateBulkQuotients(studentCodes, 'all');

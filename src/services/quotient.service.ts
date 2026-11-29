@@ -1509,6 +1509,9 @@ export class QuotientService {
         const tStudents = new Set([...(ex.targetStudents || []), ...(bData.targetStudents || [])]);
         ex.targetBatches = Array.from(tBatches);
         ex.targetStudents = Array.from(tStudents);
+        if (bData.startAt && !ex.startAt) ex.startAt = bData.startAt;
+        if (bData.endAt && !ex.endAt) ex.endAt = bData.endAt;
+        if (bData.scheduledDate && !ex.scheduledDate) ex.scheduledDate = bData.scheduledDate;
       }
     });
 

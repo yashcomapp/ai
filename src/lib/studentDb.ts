@@ -4,7 +4,7 @@ import * as admin from 'firebase-admin';
 import { getCachedSyllabus, getCachedBatches, getFromCache, setInCache } from '@/lib/firebase/cache';
 import { getCachedSyllabusTopicsMap, fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { getDateKeyIST } from '@/lib/dateUtils';
-import { calculateUnifiedMetrics, extractConductedTopicCodes, getRequiredConfidence, classifyAssignedTopics } from '@/lib/dashboardMetrics';
+import { calculateUnifiedMetrics, extractConductedTopicCodes, getRequiredConfidence, classifyAssignedTopics, isExamConductedOrPast } from '@/lib/dashboardMetrics';
 import { deriveTopicCodeFromQuestionCode, getCanonicalSubjectName, parseTopicCode, normalizeTopicCode } from '@/lib/questionTypes';
 import { calculateSrsSchedule, SrsSchedule } from '@/lib/srsRotation';
 import { deduplicateAssignments, resolveIntegrityScore } from '@/lib/dashboardDbUtils';
@@ -1303,18 +1303,20 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
     ));
 
     chunkResults.forEach(([examsSnap, subExamsSnap]) => {
+      const todayDateStr = getDateKeyIST(now);
       examsSnap.docs.forEach((doc: any) => {
+        const data = doc.data();
         const isAttempted = attemptedExamIds.has(doc.id);
         const isAbsent = absentExamIds.has(doc.id);
-        if (!isAttempted && !isAbsent) return; // Flow Invariant: Exclude unconducted upcoming or future exams
+        const isConductedExam = isExamConductedOrPast(data, now, todayDateStr);
+        if (!isAttempted && !isAbsent && !isConductedExam) return; // Flow Invariant: Exclude unconducted upcoming or future exams
 
-        const data = doc.data();
         const processTopic = (tc?: string) => {
           if (!tc || !tc.includes('-')) return;
           const norm = normalizeTopicCode(tc);
           if (norm) {
             rawConductedTopicCodes.add(norm);
-            if (isAbsent) absentTopicCodes.add(norm);
+            if (isAbsent || !isAttempted) absentTopicCodes.add(norm);
           }
         };
 
@@ -1328,17 +1330,18 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
         }
       });
       subExamsSnap.docs.forEach((doc: any) => {
+        const data = doc.data();
         const isAttempted = attemptedExamIds.has(doc.id);
         const isAbsent = absentExamIds.has(doc.id);
-        if (!isAttempted && !isAbsent) return; // Flow Invariant: Exclude unconducted upcoming or future exams
+        const isConductedExam = isExamConductedOrPast(data, now, todayDateStr);
+        if (!isAttempted && !isAbsent && !isConductedExam) return; // Flow Invariant: Exclude unconducted upcoming or future exams
 
-        const data = doc.data();
         const processTopic = (tc?: string) => {
           if (!tc || !tc.includes('-')) return;
           const norm = normalizeTopicCode(tc);
           if (norm) {
             rawConductedTopicCodes.add(norm);
-            if (isAbsent) absentTopicCodes.add(norm);
+            if (isAbsent || !isAttempted) absentTopicCodes.add(norm);
           }
         };
         if (data.topicCode) processTopic(data.topicCode);

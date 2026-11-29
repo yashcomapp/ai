@@ -66,7 +66,7 @@ function isCanonicalTopicCode(code?: string): boolean {
  * Validates whether an exam/assignment has actually been conducted or completed in the past.
  * Strictly prevents upcoming or future scheduled exams from prematurely unlocking topics.
  */
-function isExamConductedOrPast(item: any, now: Date, todayIST: string): boolean {
+export function isExamConductedOrPast(item: any, now: Date, todayIST: string): boolean {
   if (!item) return false;
   // If it's already an evaluated attempt, review, or has score/percentage, it is conducted by definition
   if (item.completedAt || item.percentage != null || item.score != null) {
@@ -86,18 +86,36 @@ function isExamConductedOrPast(item: any, now: Date, todayIST: string): boolean 
     if (!isNaN(avail.getTime()) && now > avail) return true;
   }
   if (item.scheduledDate && typeof item.scheduledDate === 'string') {
-    if (item.scheduledDate < todayIST) return true;
+    if (item.scheduledDate <= todayIST) return true;
+    if (item.scheduledDate > todayIST) return false;
   }
   // Check if it is strictly scheduled in the future
   if (item.startAt) {
     const startAt = item.startAt?.toDate ? item.startAt.toDate() : new Date(item.startAt);
-    if (!isNaN(startAt.getTime()) && now < startAt) return false;
+    if (!isNaN(startAt.getTime())) {
+      if (now < startAt) return false;
+      // If startAt has arrived or elapsed
+      if (item.endAt) {
+        const endAt = item.endAt?.toDate ? item.endAt.toDate() : new Date(item.endAt);
+        if (!isNaN(endAt.getTime()) && now > endAt) return true;
+      } else {
+        return true;
+      }
+    }
   }
-  if (item.scheduledDate && typeof item.scheduledDate === 'string') {
-    if (item.scheduledDate > todayIST) return false;
+  // Check createdAt date or ID date suffix (e.g. -120926 -> 2026-09-12)
+  if (item.createdAt) {
+    const created = item.createdAt?.toDate ? item.createdAt.toDate() : new Date(item.createdAt);
+    if (!isNaN(created.getTime()) && getDateKeyIST(created) <= todayIST) return true;
   }
-  // If it's an assignment without past completion or past endAt, do not assume conducted
-  if (item.examId && (item.targetBatches || item.targetStudents || item.openMode)) {
+  const idStr = String(item.id || item.examId || '');
+  const idMatch = idStr.match(/(\d{2})(\d{2})(\d{2})$/);
+  if (idMatch) {
+    const examDate = `20${idMatch[3]}-${idMatch[2]}-${idMatch[1]}`;
+    if (examDate <= todayIST) return true;
+  }
+  // If it's an assignment record without past completion or past endAt, do not assume conducted
+  if (item.openMode && (item.targetBatches || item.targetStudents)) {
     return false;
   }
   return true;
