@@ -1077,6 +1077,42 @@ export async function POST(req: NextRequest) {
       }
       const finalTopicCodes = Array.from(new Set(canonicalTopicCodes));
 
+      // Strict SSOT Ingress Barrier (Rule 2.T & 2.L): Practice Vault Verification
+      // Enforce that every topic tested in an exam has practice questions available in its Practice Vault.
+      // If any topic has 0 practice questions, saving the exam is blocked to prevent assigning unpracticable topics to students.
+      if (finalTopicCodes.length > 0) {
+        const practiceCountsByTopic = new Map<string, number>();
+        finalTopicCodes.forEach(tc => practiceCountsByTopic.set(tc, 0));
+
+        const topicChunks: string[][] = [];
+        for (let i = 0; i < finalTopicCodes.length; i += 30) {
+          topicChunks.push(finalTopicCodes.slice(i, i + 30));
+        }
+
+        await Promise.all(
+          topicChunks.map(async (chunk) => {
+            const pSnap = await adminDb.collection('questions')
+              .where('topicCode', 'in', chunk)
+              .where('vault', '==', 'practice')
+              .select('topicCode')
+              .get();
+            pSnap.docs.forEach((doc) => {
+              const tc = doc.data().topicCode;
+              if (tc && practiceCountsByTopic.has(tc)) {
+                practiceCountsByTopic.set(tc, (practiceCountsByTopic.get(tc) || 0) + 1);
+              }
+            });
+          })
+        );
+
+        const zeroPracticeTopics = finalTopicCodes.filter(tc => (practiceCountsByTopic.get(tc) || 0) === 0);
+        if (zeroPracticeTopics.length > 0) {
+          return NextResponse.json({
+            message: `[SSOT GUARD ERROR] Cannot save exam: ${zeroPracticeTopics.length} topic(s) have 0 questions in their Practice Vault (${zeroPracticeTopics.slice(0, 3).join(', ')}${zeroPracticeTopics.length > 3 ? '...' : ''}). As per Rule 2.T, all topics must have practice questions populated before exams can be created or assigned to students.`
+          }, { status: 400 });
+        }
+      }
+
       const examData: any = {
         examId,
         id: examId,

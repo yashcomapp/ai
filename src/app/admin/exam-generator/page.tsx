@@ -1393,7 +1393,8 @@ Return ONLY valid JSON. No markdown wrappers or extra commentary.`;
       });
 
       if (!res.ok) {
-        throw new Error('Failed to save exam.');
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || 'Failed to save exam.');
       }
       const data = await res.json();
       CLIENT_CHAPTERS_CACHE.clear();
