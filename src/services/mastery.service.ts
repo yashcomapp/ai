@@ -285,6 +285,7 @@ export class MasteryService {
     if (!studentCode || !questionReviews || questionReviews.length === 0) {
       return { updatedCount: 0, isClass10: false };
     }
+    assertCanonicalStudentCode(studentCode);
 
     // 1. Resolve student class if not provided
     let resolvedClass = studentClass;
@@ -313,6 +314,8 @@ export class MasteryService {
     if (!isClass10Target || topicCodes.length === 0) {
       return { updatedCount: 0, isClass10: isClass10Target };
     }
+
+    topicCodes.forEach(tCode => assertCanonicalTopicCode(tCode));
 
     // 3. Update studentTopicMastery for each topic
     if (tx) {
@@ -374,6 +377,7 @@ export class MasteryService {
   }): Promise<{ deletedCount: number; updatedCount: number }> {
     const { studentCode, excludedExamId, candidateTopicCodes } = params;
     if (!studentCode) return { deletedCount: 0, updatedCount: 0 };
+    assertCanonicalStudentCode(studentCode);
 
     let deletedCount = 0;
     let updatedCount = 0;
