@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import { useMathRender } from '@/hooks/useMathRender';
 import { preprocessMathText, robustParseAIJson, validateQuestion, highlightModelAnswerKeywords } from '@/lib/questionTypes';
-import { getBoardCurriculumPromptMeta, getCanonicalBoardCode } from '@/lib/syllabusUtils';
+import { getBoardCurriculumPromptMeta, getCanonicalBoardCode, getCanonicalSubjectCode, getCanonicalClass, getCanonicalTopicCode } from '@/lib/syllabusUtils';
 import { toISTDateTimeLocalInput, getDateKeyIST } from '@/lib/dateUtils';
 import { fetchCachedSyllabusSubject } from '@/hooks/useAdminReferenceData';
 import InPlaceAiGenerator from '@/components/admin/classroom-test/InPlaceAiGenerator';
@@ -925,7 +925,18 @@ OUTPUT FORMAT: Return ONLY a valid JSON array of objects with schema:
           subjectName: subj,
           chapterNumber: String(chNum),
           chapterName: chName,
-          topicNumber: q.topicNumber || resolveTopicNumber(resolvedTopicName, chNum, subj),
+          topicNumber: (() => {
+            return q.topicNumber || resolveTopicNumber(resolvedTopicName, chNum, subj);
+          })(),
+          topicCode: (() => {
+            const bCode = getCanonicalBoardCode(selectedBoard);
+            const cleanCls = getCanonicalClass(selectedClass);
+            const sCode = getCanonicalSubjectCode(bCode, cleanCls, subj);
+            const tNum = q.topicNumber || resolveTopicNumber(resolvedTopicName, chNum, subj);
+            return (q.topicCode && String(q.topicCode).split('-').length >= 5) 
+              ? String(q.topicCode).trim() 
+              : getCanonicalTopicCode(bCode, cleanCls, sCode, String(chNum), tNum);
+          })(),
           topicName: resolvedTopicName,
           isTheorem
         };

@@ -3,6 +3,8 @@
  */
 export function isSameTopic(a: any, b: any): boolean {
   if (!a || !b) return false;
+  if (a.board && b.board && getCanonicalBoardCode(a.board) !== getCanonicalBoardCode(b.board)) return false;
+  if (a.class && b.class && getCanonicalClass(a.class) !== getCanonicalClass(b.class)) return false;
   if (a.subject && b.subject && a.subject !== b.subject) return false;
   if (a.chapterNumber && b.chapterNumber && String(a.chapterNumber) !== String(b.chapterNumber)) return false;
 
@@ -111,9 +113,13 @@ export function matchTopicCode(examTopicCodes: any, cleanCode: string, number: s
     if (c === cleanCodeLower) return true;
     if (c === numStr) return true;
 
-    // Cross-subject conflict prevention: if both codes specify a subject part, they must be compatible
+    // Cross-board, cross-class, cross-subject & cross-chapter conflict prevention
     const cParts = c.split(/[-_]/);
     const targetParts = cleanCodeLower.split(/[-_]/);
+    if (cParts.length >= 2 && targetParts.length >= 2) {
+      if (cParts[0] !== targetParts[0]) return false; // Board mismatch
+      if (cParts[1] !== targetParts[1]) return false; // Class mismatch
+    }
     if (cParts.length >= 3 && targetParts.length >= 3) {
       const cSubj = cParts[2];
       const targetSubj = targetParts[2];
@@ -123,6 +129,9 @@ export function matchTopicCode(examTopicCodes: any, cleanCode: string, number: s
       if (!isSubjCompatible) {
         return false;
       }
+    }
+    if (cParts.length >= 4 && targetParts.length >= 4) {
+      if (cParts[3] !== targetParts[3]) return false; // Chapter mismatch
     }
     
     const compareC = c.replace(/[-_]/g, '.');

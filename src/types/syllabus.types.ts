@@ -67,6 +67,7 @@ export interface SyllabusSelectionTopicItem {
   chapterNumber: string;
   topic: string;
   topicNumber: string;
+  topicCode?: string;
   objectiveCount?: number;
   subjectiveCount?: number;
   targetQuestions?: number;

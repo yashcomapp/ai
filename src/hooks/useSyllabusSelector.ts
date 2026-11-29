@@ -54,10 +54,12 @@ export function useSyllabusSelector<T extends { topic: string; subject?: string;
     if ((topicItem as any).hasSubtopics) {
       const topNum = String((topicItem as any).topicNumber || '').trim();
       const chNum = String((topicItem as any).chapterNumber || '').trim();
+      const subj = (topicItem as any).subject;
       const childSubtopics = availableTopics.filter(t => {
+        const tSubj = (t as any).subject;
         const tCh = String((t as any).chapterNumber || '').trim();
         const tNum = String((t as any).topicNumber || '').trim();
-        return tCh === chNum && tNum.startsWith(`${topNum}.`);
+        return (!subj || !tSubj || tSubj === subj) && tCh === chNum && tNum.startsWith(`${topNum}.`);
       });
 
       if (childSubtopics.length > 0) {

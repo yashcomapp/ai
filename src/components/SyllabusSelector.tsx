@@ -334,10 +334,12 @@ export function SyllabusSelector<T extends { topic: string; subject?: string }>(
                   const hasSubtopics = !!(top as any).hasSubtopics;
                   const isChecked = isTopicChecked(top);
                   const childSubtopics = hasSubtopics ? availableTopics.filter(t => {
+                    const topSubj = (top as any).subject;
+                    const tSubj = (t as any).subject;
                     const tCh = String((t as any).chapterNumber || '').trim();
                     const tNum = String((t as any).topicNumber || '').trim();
                     const topNum = String((top as any).topicNumber || '').trim();
-                    return tCh === String((top as any).chapterNumber || '').trim() && tNum.startsWith(`${topNum}.`);
+                    return (!topSubj || !tSubj || tSubj === topSubj) && tCh === String((top as any).chapterNumber || '').trim() && tNum.startsWith(`${topNum}.`);
                   }) : [];
                   const areAllSubtopicsSelected = hasSubtopics && childSubtopics.length > 0 && childSubtopics.every(cs => selectedTopics.some(s => isSameTopic(s, cs)));
                   const isPartiallySelected = hasSubtopics && !areAllSubtopicsSelected && childSubtopics.some(cs => selectedTopics.some(s => isSameTopic(s, cs)));

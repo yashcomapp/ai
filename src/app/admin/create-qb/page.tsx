@@ -522,13 +522,23 @@ function CreateQBContent() {
                 ? t.subtopics.reduce((acc: number, s: any) => acc + (Number(typeof s === 'object' ? s.targetQuestions : 0) || 80), 0)
                 : 0;
 
+              const tNum = (fullName.match(/^\s*([0-9]+(?:\.[0-9]+)+)/) || [, ''])[1] || String(t.number || '');
+              const bCode = getCanonicalBoardCode(selectedBoard);
+              const cleanCls = getCanonicalClass(selectedClass);
+              const sCode = getCanonicalSubjectCode(bCode, cleanCls, item.subject);
+              const chNum = String(item.chapter.number || '');
+              const topCode = (t && typeof t === 'object' && (t.topicCode || t.subtopicCode)) 
+                ? String(t.topicCode || t.subtopicCode).trim() 
+                : getCanonicalTopicCode(bCode, cleanCls, sCode, chNum, tNum);
+
               allTopics.push({
                 chapterIdx: chIdx,
                 subject: item.subject,
                 chapterName: item.chapter.name || '',
-                chapterNumber: String(item.chapter.number || ''),
+                chapterNumber: chNum,
                 topic: fullName,
-                topicNumber: (fullName.match(/^\s*([0-9]+(?:\.[0-9]+)+)/) || [, ''])[1] || String(t.number || ''),
+                topicNumber: tNum,
+                topicCode: topCode,
                 objectiveCount: t.objectiveCount || 0,
                 subjectiveCount: t.subjectiveCount || 0,
                 targetQuestions: hasSubs ? subsTargetSum : (t.targetQuestions || 80),
@@ -550,8 +560,8 @@ function CreateQBContent() {
     setSelectedTopics(prev => prev.filter(p => allTopics.some(a => a.topic === p.topic)));
   }, [selectedChapters, currentChapters]);
 
-  // Topic key compiler
-  const topicKey = (t: TopicItem) => `${t.subject}_ch${t.chapterNumber}_${t.topic}`;
+  // Topic key compiler (SSOT: Prioritizes canonical topicCode)
+  const topicKey = (t: TopicItem) => t.topicCode || `${t.subject}_ch${t.chapterNumber}_${t.topic}`;
 
   // Topic weightage & custom counts handlers
   const handleTopicWeightChange = (topic: TopicItem, val: number | string) => {
@@ -738,11 +748,13 @@ function CreateQBContent() {
         chapterName: t.chapterName || '',
         chapterNumber: t.chapterNumber || '',
         topic: t.topic || '',
-        topicNumber: t.topicNumber || ''
+        topicNumber: t.topicNumber || '',
+        topicCode: t.topicCode || ''
       };
       const count = countsMap ? countsMap[topicKey(t)] : (t.targetQuestions || defaultPerTopicCount || 80);
       const countLine = (count !== null && count !== undefined) ? `\nMandatory questions to generate for this topic: ${count}` : '';
-      return `contextId: ${cid}\nSubject: ${t.subject || ''}\nChapter: ${t.chapterName || ''}\nChapter Number: ${t.chapterNumber || ''}\nTopic: ${t.topic || ''}\nTopic Number: ${t.topicNumber || ''}${countLine}`;
+      const topicCodeLine = t.topicCode ? `\nTopic Code: ${t.topicCode}` : '';
+      return `contextId: ${cid}\nSubject: ${t.subject || ''}\nChapter: ${t.chapterName || ''}\nChapter Number: ${t.chapterNumber || ''}\nTopic: ${t.topic || ''}\nTopic Number: ${t.topicNumber || ''}${topicCodeLine}${countLine}`;
     }).join('\n\n');
   };
 
@@ -1356,20 +1368,31 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
 
 
 
-  const resolveTopicNumber = (topicNameFromAI: string, fallbackNum: string = '1.1'): string => {
+  const resolveTopicNumber = (
+    topicNameFromAI: string, 
+    fallbackNum: string = '1.1',
+    targetSubject?: string,
+    targetChapter?: string
+  ): string => {
     if (!topicNameFromAI) return fallbackNum;
     const aiNameClean = String(topicNameFromAI).trim().toLowerCase();
     
+    const candidatePool = currentAllTopics.filter(t => 
+      (!targetSubject || t.subject === targetSubject) &&
+      (!targetChapter || String(t.chapterNumber) === String(targetChapter))
+    );
+    const searchPool = candidatePool.length > 0 ? candidatePool : currentAllTopics;
+
     // 1. Try to extract prefix pattern like "6.1" or "6.2" or "6.1.2"
     const prefixMatch = aiNameClean.match(/^\s*(\d+(?:\.\d+)+)/);
     if (prefixMatch) {
       const extractedNum = prefixMatch[1];
-      const matchedByNum = currentAllTopics.find(t => String(t.topicNumber) === extractedNum);
+      const matchedByNum = searchPool.find(t => String(t.topicNumber) === extractedNum);
       if (matchedByNum) return matchedByNum.topicNumber;
     }
 
     // 2. Perform fuzzy string comparisons
-    const matched = currentAllTopics.find(t => {
+    const matched = searchPool.find(t => {
       const name1 = String(t.topic || '').trim().toLowerCase();
       if (name1 === aiNameClean) return true;
       
@@ -1385,7 +1408,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     if (matched) return matched.topicNumber;
 
     // 3. Fallback: Check if any topic name is a substring of the AI topic name or vice versa
-    const substringMatch = currentAllTopics.find(t => {
+    const substringMatch = searchPool.find(t => {
       const nameClean = String(t.topic || '').trim().toLowerCase().replace(/^\s*\d+(?:\.\d+)*\s*/, '').trim();
       const aiNameNoNum = aiNameClean.replace(/^\s*\d+(?:\.\d+)*\s*/, '').trim();
       if (nameClean.length > 3 && aiNameNoNum.length > 3) {
@@ -1401,10 +1424,18 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     const fallback = selectedTopics[0] || {};
     const cid = q.contextId || 'CTX-001';
     const ctx = (window as any).questionContextLookup?.[cid] || {};
+    const targetSubject = ctx.subject || fallback.subject || getSelectedSubjectsList()[0] || '';
+    const targetChapterNum = String(ctx.chapterNumber || fallback.chapterNumber || '1');
+    const targetChapterName = ctx.chapterName || fallback.chapterName || '';
     const resolvedTopicName = q.topic || q.topicName || q.topicOrigin || ctx.topic || fallback.topic || '';
-    const resolvedTopicNumber = q.topicNumber || ctx.topicNumber || resolveTopicNumber(resolvedTopicName, fallback.topicNumber || '1.1');
-    const matchedTopic = currentAllTopics.find(t => String(t.topicNumber) === String(resolvedTopicNumber));
+    const resolvedTopicNumber = q.topicNumber || ctx.topicNumber || resolveTopicNumber(resolvedTopicName, fallback.topicNumber || '1.1', targetSubject, targetChapterNum);
+    const matchedTopic = currentAllTopics.find(t => 
+      String(t.topicNumber) === String(resolvedTopicNumber) &&
+      (!targetSubject || t.subject === targetSubject) &&
+      (!targetChapterNum || String(t.chapterNumber) === String(targetChapterNum))
+    ) || currentAllTopics.find(t => String(t.topicNumber) === String(resolvedTopicNumber));
     const finalTopicName = matchedTopic ? matchedTopic.topic : resolvedTopicName;
+    const finalTopicCode = matchedTopic?.topicCode || ctx.topicCode || '';
 
     let rawType = q.type || 'OSC';
     if (rawType === 'numerical5') rawType = 'numerical';
@@ -1478,11 +1509,12 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     return {
       board: selectedBoard,
       class: selectedClass,
-      subject: ctx.subject || getSelectedSubjectsList()[0] || '',
-      chapter: ctx.chapterName || fallback.chapterName || '',
-      chapterNumber: String(ctx.chapterNumber || fallback.chapterNumber || '1'),
+      subject: targetSubject,
+      chapter: targetChapterName,
+      chapterNumber: targetChapterNum,
       topic: finalTopicName,
       topicNumber: String(resolvedTopicNumber),
+      topicCode: finalTopicCode,
       type: finalType,
       text: stripCitations(q.text || ''),
       options: cleanOptions,
@@ -1506,6 +1538,11 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
 
   const transformSubjectiveQuestion = (q: any) => {
     const fallback = selectedTopics[0] || {};
+    const cid = q.contextId || 'CTX-001';
+    const ctx = (window as any).questionContextLookup?.[cid] || {};
+    const targetSubject = ctx.subject || q.subject || fallback.subject || getSelectedSubjectsList()[0] || '';
+    const targetChapterNum = String(ctx.chapterNumber || q.chapterNumber || fallback.chapterNumber || '1');
+    const targetChapterName = ctx.chapterName || q.chapterName || fallback.chapterName || '';
     const marks = Number(q.marks) || (['subjective_define', 'subjective_laws'].includes(q.type) ? 1 : (q.type === 'subjective_long' || q.type === 'numerical_long' ? 4 : 2));
     const defaultType = marks === 1 ? 'subjective_define' : (marks === 4 ? 'subjective_long' : 'subjective_short');
     const rawSol = q.solution || (Array.isArray(q.answerLines) ? q.answerLines.map((l: any) => l.text || l).join('\n') : '');
@@ -1520,19 +1557,25 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       });
     }
 
-    const resolvedTopicName = q.topicName || q.topic || q.topicOrigin || fallback.topic || '';
-    const resolvedTopicNumber = q.topicNumber || resolveTopicNumber(resolvedTopicName, fallback.topicNumber || '1.1');
-    const matchedTopic = currentAllTopics.find(t => String(t.topicNumber) === String(resolvedTopicNumber));
+    const resolvedTopicName = q.topicName || q.topic || q.topicOrigin || ctx.topic || fallback.topic || '';
+    const resolvedTopicNumber = q.topicNumber || ctx.topicNumber || resolveTopicNumber(resolvedTopicName, fallback.topicNumber || '1.1', targetSubject, targetChapterNum);
+    const matchedTopic = currentAllTopics.find(t => 
+      String(t.topicNumber) === String(resolvedTopicNumber) &&
+      (!targetSubject || t.subject === targetSubject) &&
+      (!targetChapterNum || String(t.chapterNumber) === String(targetChapterNum))
+    ) || currentAllTopics.find(t => String(t.topicNumber) === String(resolvedTopicNumber));
     const finalTopicName = matchedTopic ? matchedTopic.topic : resolvedTopicName;
+    const finalTopicCode = matchedTopic?.topicCode || ctx.topicCode || '';
 
     return {
       board: selectedBoard,
       class: selectedClass,
-      subject: q.subject || getSelectedSubjectsList()[0] || '',
-      chapter: q.chapterName || fallback.chapterName || '',
-      chapterNumber: String(q.chapterNumber || fallback.chapterNumber || '1'),
+      subject: targetSubject,
+      chapter: targetChapterName,
+      chapterNumber: targetChapterNum,
       topic: finalTopicName,
       topicNumber: String(resolvedTopicNumber),
+      topicCode: finalTopicCode,
       type: q.type || defaultType,
       text: stripCitations(q.text || ''),
       marks: marks,
@@ -1571,7 +1614,9 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
         const sCode = getCanonicalSubjectCode(bCode, cleanClass, sName);
         const tNum = String(q.topicNumber || '1.1').trim();
         const chNum = extractChapterFromTopic(tNum, q.chapterNumber);
-        const canonicalTopicCode = getCanonicalTopicCode(bCode, cleanClass, sCode, chNum, tNum);
+        const canonicalTopicCode = (q.topicCode && String(q.topicCode).split('-').length >= 5) 
+          ? String(q.topicCode).trim() 
+          : getCanonicalTopicCode(bCode, cleanClass, sCode, chNum, tNum);
 
         return {
           qtype: toCanonicalQuestionType(q.type || 'OSC'),
