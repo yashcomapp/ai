@@ -178,7 +178,10 @@ export function extractConductedTopicCodes(input: ExtractConductedTopicCodesInpu
 
   (input.objectiveReviews || []).forEach(processItem);
 
-  return conducted;
+  // Prune parent container codes if child subtopics are present to guarantee atomic leaf consistency
+  const valid = Array.from(conducted);
+  const leaves = valid.filter(c => !valid.some(other => other !== c && other.startsWith(c + '.')));
+  return new Set(Array.from(new Set(leaves)).sort());
 }
 
 /**

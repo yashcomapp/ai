@@ -230,25 +230,20 @@ export async function GET(req: NextRequest) {
           const normQSubCode = normalizeCode(qSubCode);
           const normQCode = normalizeCode(qCode);
 
+          const qDerivedTopic = qCode ? qCode.split('-').slice(0, 5).join('-') : '';
+
           const topicMatch = searchTopics.some(tNum => {
-            const tLower = tNum.toLowerCase();
             const normTNum = normalizeCode(tNum);
-            if (qTopNum === tNum || qSubNum === tNum || normQTopCode === normTNum || normQSubCode === normTNum) return true;
+            // 1. Exact canonical topic code or subtopic code match
+            if (normQTopCode === normTNum || normQSubCode === normTNum) return true;
+            // 2. Exact topic number match
+            if (qTopNum === tNum || qSubNum === tNum) return true;
+            // 3. Exact question code prefix match
+            if (normQCode.startsWith(`${normTNum}-`)) return true;
+            // 4. Boundary-aware suffix match (e.g. topicCode ends with -7.1.1)
             if (normQTopCode.endsWith(`-${normTNum}`) || normQSubCode.endsWith(`-${normTNum}`)) return true;
-            if (normQTopCode.includes(`-${normTNum}-`) || normQSubCode.includes(`-${normTNum}-`)) return true;
-            if (normQCode.includes(`-${normTNum}-`) || normQCode.includes(`-${normTNum}.`)) return true;
-
-            // Subtopic code suffix / exact match
-            if (normQSubCode && (normQSubCode === normTNum || normQSubCode.endsWith(`-${normTNum}`) || normQSubCode.endsWith(`.${normTNum}`))) return true;
-
-            // Parent/child prefix matching (e.g. searching 11.1 matches 11.1.1, or 11.1.1 matches 11.1)
-            if (qTopNum && (qTopNum.startsWith(`${tNum}.`) || tNum.startsWith(`${qTopNum}.`))) return true;
-            if (normQTopCode && (normQTopCode.startsWith(`${normTNum}.`) || normQTopCode.startsWith(`${normTNum}-`) || normTNum.startsWith(`${normQTopCode}.`) || normTNum.startsWith(`${normQTopCode}-`))) return true;
-
-            // Name / Title / ConceptTag match
-            if (qTopicName && (qTopicName === tLower || cleanStringForMatch(qTopicName) === cleanStringForMatch(tLower))) return true;
-            if (qSubtopicName && (qSubtopicName === tLower || cleanStringForMatch(qSubtopicName) === cleanStringForMatch(tLower))) return true;
-            if (qConceptTag && (qConceptTag === tLower || cleanStringForMatch(qConceptTag) === cleanStringForMatch(tLower))) return true;
+            // 5. Question code derived topic match
+            if (qDerivedTopic && (qDerivedTopic === normTNum || normalizeCode(qDerivedTopic) === normTNum)) return true;
 
             return false;
           });

@@ -199,7 +199,7 @@ export function validateTopicCode(topicCode?: string | null): ValidationResult &
   };
 }
 
-function assertCanonicalTopicCode(topicCode?: string | null): ParsedCanonicalTopic {
+export function assertCanonicalTopicCode(topicCode?: string | null): ParsedCanonicalTopic {
   const result = validateTopicCode(topicCode);
   if (!result.valid || !result.parsed) {
     throw new Error(`[CANONICAL BARRIER VIOLATION] ${result.error}`);
@@ -274,7 +274,7 @@ export function validateQuestionCode(questionCode?: string | null): ValidationRe
   };
 }
 
-function assertCanonicalQuestionCode(questionCode?: string | null): ParsedCanonicalQuestion {
+export function assertCanonicalQuestionCode(questionCode?: string | null): ParsedCanonicalQuestion {
   const result = validateQuestionCode(questionCode);
   if (!result.valid || !result.parsed) {
     throw new Error(`[CANONICAL BARRIER VIOLATION] ${result.error}`);
@@ -337,12 +337,16 @@ export function assertCanonicalQuestionPayload(questionData: any): void {
     throw new Error('[CANONICAL BARRIER VIOLATION] Question payload must be a non-null object.');
   }
 
-  if (questionData.questionCode) {
-    assertCanonicalQuestionCode(questionData.questionCode);
+  if (!questionData.topicCode) {
+    throw new Error('[CANONICAL BARRIER VIOLATION] Question payload must have a valid canonical topicCode.');
   }
+  const parsedTopic = assertCanonicalTopicCode(questionData.topicCode);
 
-  if (questionData.topicCode) {
-    assertCanonicalTopicCode(questionData.topicCode);
+  if (questionData.questionCode) {
+    const parsedQ = assertCanonicalQuestionCode(questionData.questionCode);
+    if (parsedQ.topicCode !== parsedTopic.canonicalTopicCode) {
+      throw new Error(`[CANONICAL BARRIER VIOLATION] questionCode topic prefix "${parsedQ.topicCode}" does not match question topicCode "${parsedTopic.canonicalTopicCode}".`);
+    }
   }
 
   const bCode = (questionData.boardCode || questionData.board) ? getCanonicalBoardCode(questionData.boardCode || questionData.board) : '';

@@ -362,7 +362,7 @@ export async function POST(req: NextRequest) {
         const typeCode = toCanonicalQuestionType(qtype);
         const topicPart = String(item.topicNumber || '1.1').trim();
         const chapterPart = extractChapterFromTopic(topicPart, item.chapterNumber);
-        const topicCode = getCanonicalTopicCode(boardCode, cleanClass, subjectCode, chapterPart, topicPart);
+        const topicCode = item.topicCode ? String(item.topicCode).trim() : getCanonicalTopicCode(boardCode, cleanClass, subjectCode, chapterPart, topicPart);
         const counterId = `${topicCode}-${typeCode}`;
 
         const isNew = !item.id && !item.questionCode;
@@ -442,18 +442,25 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      // 3. Pre-fetch syllabus topic names
+      // 3. Pre-fetch syllabus topic names and enforce strict hierarchy & existence guards
       const uniqueTopicCodes = Array.from(new Set(processedItems.map(p => p.topicCode)));
       const topicNameMap: Record<string, string> = {};
       if (uniqueTopicCodes.length > 0) {
-        try {
-          const refs = uniqueTopicCodes.map(tc => adminDb.collection('syllabusTopicIndex').doc(tc));
-          const snaps = await adminDb.getAll(...refs);
-          snaps.forEach(snap => {
-            if (snap.exists) topicNameMap[snap.id] = snap.data()?.topicName || '';
-          });
-        } catch (e) {
-          console.warn('Failed to pre-fetch syllabus topic names:', e);
+        const refs = uniqueTopicCodes.map(tc => adminDb.collection('syllabusTopicIndex').doc(tc));
+        const snaps = await adminDb.getAll(...refs);
+        for (const snap of snaps) {
+          if (!snap.exists) {
+            return NextResponse.json({
+              message: `[HIERARCHY GUARD] Topic code '${snap.id}' does not exist in syllabusTopicIndex.`
+            }, { status: 400 });
+          }
+          const data = snap.data();
+          if (data?.hasSubtopics === true) {
+            return NextResponse.json({
+              message: `[HIERARCHY GUARD] Cannot assign questions to parent container topic '${snap.id}'. This topic has subtopics. Questions must be assigned directly to leaf subtopics.`
+            }, { status: 400 });
+          }
+          topicNameMap[snap.id] = data?.topicName || '';
         }
       }
 
@@ -659,15 +666,18 @@ export async function POST(req: NextRequest) {
 
     try {
       const syllabusDoc = await adminDb.collection('syllabusTopicIndex').doc(topicCode).get();
-      if (syllabusDoc.exists) {
-        const sylData = syllabusDoc.data();
-        if (sylData?.hasSubtopics === true) {
-          return NextResponse.json({
-            message: `[HIERARCHY GUARD] Cannot assign questions to parent container topic '${topicCode}'. This topic has subtopics. As per Rule 2, questions must be assigned directly to leaf subtopics.`
-          }, { status: 400 });
-        }
-        finalTopicName = sylData?.topicName || finalTopicName;
+      if (!syllabusDoc.exists) {
+        return NextResponse.json({
+          message: `[HIERARCHY GUARD] Topic code '${topicCode}' does not exist in syllabusTopicIndex.`
+        }, { status: 400 });
       }
+      const sylData = syllabusDoc.data();
+      if (sylData?.hasSubtopics === true) {
+        return NextResponse.json({
+          message: `[HIERARCHY GUARD] Cannot assign questions to parent container topic '${topicCode}'. This topic has subtopics. Questions must be assigned directly to leaf subtopics.`
+        }, { status: 400 });
+      }
+      finalTopicName = sylData?.topicName || finalTopicName;
     } catch (e: any) {
       if (e?.message?.includes('[HIERARCHY GUARD]')) throw e;
       console.warn('Failed to fetch topic name for:', topicCode, e);

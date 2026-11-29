@@ -6,14 +6,20 @@ export function isSameTopic(a: any, b: any): boolean {
   if (a.subject && b.subject && a.subject !== b.subject) return false;
   if (a.chapterNumber && b.chapterNumber && String(a.chapterNumber) !== String(b.chapterNumber)) return false;
 
-  // 1. Topic code exact match
-  if (a.topicCode && b.topicCode && a.topicCode === b.topicCode) return true;
+  // 1. Topic code exact match - authoritatively determine equality if both have topicCode
+  if (a.topicCode && b.topicCode) {
+    return a.topicCode === b.topicCode;
+  }
 
   // 2. Topic number exact match
-  if (a.topicNumber && b.topicNumber && a.topicNumber === b.topicNumber) return true;
+  if (a.topicNumber && b.topicNumber) {
+    return String(a.topicNumber).trim() === String(b.topicNumber).trim();
+  }
 
   // 3. Topic label exact match
-  if (a.topic && b.topic && a.topic === b.topic) return true;
+  if (a.topic && b.topic) {
+    return String(a.topic).trim() === String(b.topic).trim();
+  }
 
   // 4. Normalized topic name match (ignoring leading digits like "8.1.1 Reactivity..." vs "Reactivity...")
   const normA = (a.topicName || a.topic || '').replace(/^[\d.]+\s*/, '').trim().toLowerCase();
@@ -226,7 +232,7 @@ export function getCanonicalSubjectCode(board: any, classNum: any, subjectNameOr
 
   if (bCode === 'CBSE') {
     if (cls === '8') {
-      if (s.includes('mgp2') || s.includes('part2') || s.includes('p2') || s.includes('2')) return 'MGP2';
+      if (s.includes('mgp2') || s.includes('part2') || s.includes('p2') || /\b(part\s*2|p2|2nd)\b/i.test(String(subjectNameOrCode))) return 'MGP2';
       if (s.includes('curi') || s.includes('sci')) return 'CURI';
       return 'MGP1';
     }
@@ -247,15 +253,15 @@ export function getCanonicalSubjectCode(board: any, classNum: any, subjectNameOr
   }
   if (cls === '9') {
     if (s.includes('sci') || s.includes('scit')) return 'SCIT';
-    if (s.includes('geometry') || s.includes('mth2') || s.includes('part2') || s.includes('2')) return 'MTH2';
+    if (s.includes('geometry') || s.includes('mth2') || s.includes('part2') || /\b(part\s*2|mth2|geometry)\b/i.test(String(subjectNameOrCode))) return 'MTH2';
     return 'MTH1';
   }
   if (cls === '10') {
     if (s.includes('sci') || s.includes('technology') || s.includes('scit')) {
-      if (s.includes('2') || s.includes('part2') || s.includes('scit2')) return 'SCIT2';
+      if (s.includes('scit2') || s.includes('part2') || /\b(part\s*2|scit2|part\s*ii|2nd)\b/i.test(String(subjectNameOrCode))) return 'SCIT2';
       return 'SCIT1';
     }
-    if (s.includes('geometry') || s.includes('mth2') || s.includes('part2') || s.includes('2')) return 'MTH2';
+    if (s.includes('geometry') || s.includes('mth2') || s.includes('part2') || /\b(part\s*2|mth2|geometry)\b/i.test(String(subjectNameOrCode))) return 'MTH2';
     return 'MTH1';
   }
 
