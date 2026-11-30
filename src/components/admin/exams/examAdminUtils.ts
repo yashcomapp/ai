@@ -1,5 +1,6 @@
 import { Exam, Assignment, ExamScheduleStatus } from './types';
 import { getDateKeyIST, parseDateInput } from '@/lib/dateUtils';
+import { getBatchClassNumber } from '@/lib/batchUtils';
 
 export { parseDateInput };
 
@@ -114,6 +115,21 @@ export function getExamClass(exam: any, assignments?: Assignment[], batches?: an
     }
   }
 
+  // 4b. Single topicCode on exam
+  if (exam.topicCode) {
+    const tcMatch = String(exam.topicCode).match(/(?:CBSE|MH|ICSE|STATE)[-_](\d+)/i);
+    if (tcMatch) return tcMatch[1];
+  }
+
+  // 4c. Question codes or questions on exam (e.g. ['MH-10-MTH1-5-5.1-OSC-001'])
+  const qCodes = Array.isArray(exam.questionCodes) ? exam.questionCodes : (Array.isArray(exam.questionIds) ? exam.questionIds : []);
+  if (qCodes.length > 0) {
+    for (const qc of qCodes) {
+      const qcMatch = String(qc).match(/(?:CBSE|MH|ICSE|STATE)[-_](\d+)/i);
+      if (qcMatch) return qcMatch[1];
+    }
+  }
+
   // 5. Look up assigned batches if batches list provided
   if (batchList && batchList.length > 0) {
     const targetBatchIds: string[] = [];
@@ -153,6 +169,60 @@ export function getExamClass(exam: any, assignments?: Assignment[], batches?: an
   }
 
   return 'General';
+}
+
+/**
+ * Computes default matching batch IDs for an exam based on class and board disambiguation.
+ * Used to auto-select target batches in assignment modals (6 AM slot standard parity).
+ */
+export function getDefaultBatchesForExam(exam: any, availableBatches: any[], availableAssignments?: any[]): string[] {
+  if (!exam || !Array.isArray(availableBatches) || availableBatches.length === 0) {
+    return [];
+  }
+
+  const examClassStr = getExamClass(exam, availableAssignments, availableBatches);
+  const examClassNum = parseInt(examClassStr, 10);
+  if (isNaN(examClassNum) || examClassNum <= 0) {
+    return [];
+  }
+
+  const classBatches = availableBatches.filter(b => getBatchClassNumber(b) === examClassNum);
+  if (classBatches.length === 0) {
+    return [];
+  }
+
+  if (classBatches.length === 1) {
+    return [classBatches[0].id];
+  }
+
+  // Disambiguate when multiple batches exist for the same class (e.g. CBSE vs MH / State Board)
+  const rawBoard = String(
+    (exam as any).boardCode ||
+    (exam as any).board ||
+    (exam.name || '').match(/\b(CBSE|MH|ICSE|STATE)\b/i)?.[1] ||
+    (Array.isArray(exam.topicCodes) ? exam.topicCodes.join(' ').match(/\b(CBSE|MH)\b/i)?.[1] : '') ||
+    ''
+  ).toUpperCase();
+
+  const isMH = rawBoard === 'MH' || rawBoard === 'STATE';
+  const isCBSE = rawBoard === 'CBSE';
+
+  const boardMatches = classBatches.filter(b => {
+    const bBoard = String((b as any).boardCode || b.board || (b as any).curriculum || '').toUpperCase();
+    const bName = String(b.name || '');
+
+    if (isMH) {
+      if (bBoard === 'MH' || bBoard === 'STATE' || bBoard === 'MAHARASHTRA') return true;
+      return /\b(MH|MAHARASHTRA|STATE|SSC)\b/i.test(bName);
+    }
+    if (isCBSE) {
+      if (bBoard === 'CBSE' || bBoard === 'NCERT') return true;
+      return /\b(CBSE|NCERT|FOUNDATION)\b/i.test(bName);
+    }
+    return false;
+  });
+
+  return (boardMatches.length > 0 ? boardMatches : classBatches).map(b => b.id);
 }
 
 export function getClassBadgeStyle(cls: string): { bg: string; color: string; border: string } {

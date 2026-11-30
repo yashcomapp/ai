@@ -25,7 +25,8 @@ import {
   getExamSortTimestamp,
   isTodayOrTomorrow,
   getExamScheduleStatus,
-  getGroupedClasses
+  getGroupedClasses,
+  getDefaultBatchesForExam
 } from '@/components/admin/exams/examAdminUtils';
 import type { ExamScheduleStatus } from '@/components/admin/exams/types';
 
@@ -38,6 +39,8 @@ export default function AdminExamsPage() {
   const assignExamId = searchParams?.get('assign') || null;
   const assignSubjExamId = searchParams?.get('assignSubj') || null;
   const handledAssignRef = React.useRef<string | null>(null);
+  const batchesRef = React.useRef<Batch[]>([]);
+  const assignmentsRef = React.useRef<Assignment[]>([]);
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -370,11 +373,15 @@ export default function AdminExamsPage() {
       const data = await res.json();
       const fetchedExams: Exam[] = data.exams || [];
       const fetchedSubjExams: Exam[] = data.subjectiveExams || [];
+      const sortedBatches = sortBatchesAscending(data.batches || []);
+      const fetchedAssignments: Assignment[] = data.assignments || [];
+      batchesRef.current = sortedBatches;
+      assignmentsRef.current = fetchedAssignments;
       setExams(fetchedExams);
       setSubjectiveExams(fetchedSubjExams);
-      setBatches(sortBatchesAscending(data.batches || []));
+      setBatches(sortedBatches);
       setStudents(data.students || []);
-      setAssignments(data.assignments || []);
+      setAssignments(fetchedAssignments);
       setAttemptCounts(data.attemptCounts || {});
 
       // Auto-open assign modal if redirected with assign or assignSubj param
@@ -383,14 +390,14 @@ export default function AdminExamsPage() {
         if (target) {
           handledAssignRef.current = assignExamId;
           setActiveTab('objective');
-          handleOpenAssign(target, 'objective');
+          handleOpenAssign(target, 'objective', sortedBatches, fetchedAssignments);
         }
       } else if (assignSubjExamId && handledAssignRef.current !== assignSubjExamId) {
         const target = fetchedSubjExams.find(e => e.id === assignSubjExamId || e.name === assignSubjExamId);
         if (target) {
           handledAssignRef.current = assignSubjExamId;
           setActiveTab('subjective');
-          handleOpenAssign(target, 'subjective');
+          handleOpenAssign(target, 'subjective', sortedBatches, fetchedAssignments);
         }
       }
     } catch (err: any) {
@@ -437,18 +444,18 @@ export default function AdminExamsPage() {
         if (target) {
           handledAssignRef.current = assignExamId;
           setActiveTab('objective');
-          handleOpenAssign(target, 'objective');
+          handleOpenAssign(target, 'objective', batches, assignments);
         }
       } else if (assignSubjExamId && handledAssignRef.current !== assignSubjExamId && subjectiveExams.length > 0) {
         const target = subjectiveExams.find(e => e.id === assignSubjExamId || e.name === assignSubjExamId);
         if (target) {
           handledAssignRef.current = assignSubjExamId;
           setActiveTab('subjective');
-          handleOpenAssign(target, 'subjective');
+          handleOpenAssign(target, 'subjective', batches, assignments);
         }
       }
     }
-  }, [assignExamId, assignSubjExamId, exams, subjectiveExams, loading]);
+  }, [assignExamId, assignSubjExamId, exams, subjectiveExams, batches, assignments, loading]);
 
 
 
