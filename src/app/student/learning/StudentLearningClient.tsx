@@ -176,8 +176,9 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
     list.forEach(t => {
       const maxP = getMaxTopicPractices(t);
       const pCount = t.practiceCount || 0;
+      const isSprint = Boolean((t as any).isSprintEligible);
       if (pCount === 0) zero++;
-      else if (pCount >= maxP) locked++;
+      else if (pCount >= maxP && !isSprint) locked++;
       else inProgress++;
     });
     return { zero, inProgress, locked, total: list.length };
@@ -191,8 +192,9 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
     list.forEach(t => {
       const maxP = getMaxTopicPractices(t);
       const pCount = t.practiceCount || 0;
+      const isSprint = Boolean((t as any).isSprintEligible);
       if (pCount === 0) zero++;
-      else if (pCount >= maxP) locked++;
+      else if (pCount >= maxP && !isSprint) locked++;
       else inProgress++;
     });
     return { zero, inProgress, locked, total: list.length };
@@ -266,9 +268,10 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
           list = list.filter(t => {
             const maxP = getMaxTopicPractices(t);
             const pCount = t.practiceCount || 0;
+            const isSprint = Boolean((t as any).isSprintEligible);
             if (practiceSubFilter === 'zero') return pCount === 0;
-            if (practiceSubFilter === 'in_progress') return pCount > 0 && pCount < maxP;
-            if (practiceSubFilter === 'locked') return pCount >= maxP;
+            if (practiceSubFilter === 'in_progress') return (pCount > 0 && pCount < maxP) || isSprint;
+            if (practiceSubFilter === 'locked') return pCount >= maxP && !isSprint;
             return true;
           });
         }
@@ -849,7 +852,9 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                       const practiceCount = topic.practiceCount || 0;
                                       const maxPractices = 2; // Unified SSOT: exactly 2 practice sets assigned
                                       const reqMasteryQs = 12; // 2 sets * 6 questions = 12 Qs to Master
-                                      const isLimitReached = practiceCount >= maxPractices;
+                                      const isSprintEligible = Boolean((topic as any).isSprintEligible);
+                                      const isMeritGrace = Boolean((topic as any).isExamMeritGrace);
+                                      const isLimitReached = !isSprintEligible && practiceCount >= maxPractices;
                                       const isMasteredState = state === 'mastered';
                                       const targetUrl = `/student/topic?topicCode=${encodeURIComponent(topic.topicCode)}&category=${topic.state}`;
 
@@ -862,12 +867,12 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                       if (isMasteredState) {
                                         statusBadgeColor = 'var(--success)';
                                         statusBadgeBg = 'rgba(16, 185, 129, 0.12)';
-                                        statusLabel = 'Mastered';
+                                        statusLabel = isMeritGrace ? 'Mastered (Merit Grace)' : 'Mastered';
                                         masteryBarColor = 'var(--success)';
                                       } else if (state === 'practicing' || state === 'continuePractice' || state === 'revision') {
-                                        statusBadgeColor = 'var(--warning)';
-                                        statusBadgeBg = 'rgba(245, 158, 11, 0.12)';
-                                        statusLabel = 'Practicing';
+                                        statusBadgeColor = isSprintEligible ? '#8b5cf6' : 'var(--warning)';
+                                        statusBadgeBg = isSprintEligible ? 'rgba(139, 92, 246, 0.12)' : 'rgba(245, 158, 11, 0.12)';
+                                        statusLabel = isSprintEligible ? '🌟 Bonus Sprint Unlocked' : 'Practicing';
                                         masteryBarColor = mastery >= 80 ? 'var(--warning)' : 'var(--danger)';
                                       } else {
                                         statusBadgeColor = 'var(--danger)';
@@ -889,17 +894,27 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                           expIcon = '⚠️';
                                           expColor = 'var(--danger)';
                                           expText = 'Missed scheduled exam. Complete practice questions to recover concept understanding.';
-                                        } else if (attempts === 0) {
+                                        } else if (attempts === 0 || practiceCount === 0) {
                                           expIcon = '⚪';
                                           expColor = 'var(--text-muted)';
-                                          expText = `Never practiced yet (0/${maxPractices} sets). Start 1st practice to assess concept baseline.`;
+                                          expText = mastery > 0
+                                            ? `Exam Baseline (${mastery}%). Start Practice Set 1 (6 Qs) to assess concept understanding.`
+                                            : `Never practiced yet (0/${maxPractices} sets). Start 1st practice to assess concept baseline.`;
                                         } else {
                                           expIcon = '🚨';
                                           expColor = 'var(--danger)';
                                           expText = `${practiceCount}/${maxPractices} practices done (${mastery}% accuracy). ${Math.max(0, maxPractices - practiceCount)} practice set(s) left — focus on weak areas.`;
                                         }
                                       } else if (state === 'practicing' || state === 'continuePractice' || state === 'revision') {
-                                        if (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && attempts < reqMasteryQs) {
+                                        if (isSprintEligible) {
+                                          expIcon = '🎯';
+                                          expColor = '#8b5cf6';
+                                          expText = `🌟 MERIT BONUS UNLOCKED! Consistent effort (${mastery}% accuracy) earned you an exclusive 3-Question Sprint to clinch Mastered!`;
+                                        } else if (practiceCount === 0 && mastery >= 90) {
+                                          expIcon = '📝';
+                                          expColor = 'var(--accent)';
+                                          expText = `Exam Baseline: ${mastery}% • Complete 2 Practice Sets to certify Topic Mastery.`;
+                                        } else if (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && attempts < reqMasteryQs) {
                                           const needed = Math.max(1, reqMasteryQs - attempts);
                                           expIcon = '📖';
                                           expColor = 'var(--accent)';
@@ -914,18 +929,28 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                           expText = `${practiceCount}/${maxPractices} practices done (${mastery}% accuracy). Complete Practice Set ${practiceCount + 1} (6 Qs) to aim for 90%+ Mastered.`;
                                         }
                                       } else if (state === 'mastered') {
-                                        expIcon = '⭐';
-                                        expColor = 'var(--success)';
-                                        expText = `Mastered (${mastery}% accuracy across ${attempts} verified questions). Concept complete.`;
+                                        if (isMeritGrace) {
+                                          expIcon = '🌟';
+                                          expColor = 'var(--success)';
+                                          expText = `Certified Mastered via Exam Merit Grace (Strong proctored exam performance + consistent practice).`;
+                                        } else {
+                                          expIcon = '⭐';
+                                          expColor = 'var(--success)';
+                                          expText = `Mastered (${mastery}% accuracy across ${attempts} verified questions). Concept complete.`;
+                                        }
                                       } else {
                                         expIcon = '⚪';
                                         expColor = 'var(--text-muted)';
                                         expText = `${mastery}% accuracy across ${attempts} verified questions.`;
                                       }
 
-                                      let btnLabel = isLimitReached && !isMasteredState
-                                        ? `🔒 Quota Used (${practiceCount}/${maxPractices})`
-                                        : (practiceCount === 0 ? 'Start 1st Practice →' : `Practice Set ${practiceCount + 1} →`);
+                                      let btnLabel = isMasteredState
+                                        ? '⭐ Mastered'
+                                        : (isSprintEligible
+                                            ? '⚡ Start 3-Question Precision Sprint (Set 3) →'
+                                            : (isLimitReached
+                                                ? `🔒 Quota Used (${practiceCount}/${maxPractices})`
+                                                : (practiceCount === 0 ? 'Start 1st Practice →' : `Practice Set ${practiceCount + 1} →`)));
 
                                       return (
                                         <div
@@ -934,9 +959,9 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                             if (!isMasteredState && !isLimitReached) router.push(targetUrl);
                                           }}
                                           style={{
-                                            background: 'var(--surface)',
+                                            background: isSprintEligible ? 'rgba(139, 92, 246, 0.04)' : 'var(--surface)',
                                             borderRadius: '8px',
-                                            border: '1px solid var(--border-light)',
+                                            border: isSprintEligible ? '1px solid rgba(139, 92, 246, 0.4)' : '1px solid var(--border-light)',
                                             padding: '12px 14px',
                                             display: 'flex',
                                             flexDirection: 'column',

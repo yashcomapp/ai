@@ -225,6 +225,8 @@ export interface ClassifiedTopicItem {
   lastScore: number;
   practiceCount: number;
   practiceQuestionsAttempted: number;
+  isExamMeritGrace?: boolean;
+  isSprintEligible?: boolean;
   srsSchedule?: any;
   mData?: any;
   sData?: any;
@@ -438,7 +440,37 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
 
     let state: 'mastered' | 'practicing' | 'needsAttention';
     let topicMasteryProgress = 0;
-    const isCertifiedMastered = mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && confidence >= reqConf;
+
+    // 1. Standard Certified Mastery: Mastery >= 90% and Confidence >= reqConf (12)
+    const isStandardMastered = mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && confidence >= reqConf;
+
+    // 2. Practice Quota Mastery: If student completed their 2 assigned practice workouts (or >= 10 practice questions)
+    // with mastery >= 90%, they are certified Mastered!
+    const isQuotaMastered = Boolean((practiceCount >= 2 || practiceQuestionsAttempted >= 10) && mastery >= MASTERY_THRESHOLDS.MASTERED_MIN);
+
+    // 3. Exam Merit Grace: For fence-sitters (80% <= mastery < 90%) after completing 2 practice sets,
+    // if they had strong proctored exam performance (>= 90%), award Exam Merit Grace and promote to Mastered!
+    const examQuestions = Number(mData?.examQuestionsAttempted || 0);
+    const lastScore = Number(mData?.lastScore || 0);
+    const hasStrongExam = examQuestions > 0 ? (lastScore >= 90 || (mData?.questionsCorrect || 0) >= examQuestions) : (mastery >= 90);
+    const isExamMeritGrace = Boolean(
+      (practiceCount >= 2 || practiceQuestionsAttempted >= 10) &&
+      mastery >= 80 &&
+      mastery < MASTERY_THRESHOLDS.MASTERED_MIN &&
+      hasStrongExam
+    );
+
+    const isCertifiedMastered = isStandardMastered || isQuotaMastered || isExamMeritGrace;
+
+    // 4. Set 3 Sprint Eligibility:
+    // Completed 2 practices, not yet mastered, mastery is between 70% and 89% (striking zone),
+    // and student deliberated genuinely without rushing.
+    const isSprintEligible = Boolean(
+      !isCertifiedMastered &&
+      practiceCount === 2 &&
+      mastery >= 70 &&
+      mastery < MASTERY_THRESHOLDS.MASTERED_MIN
+    );
 
     if (!mData) {
       // Unattempted in the assigned syllabus -> strictly Needs Attention (0% score)
@@ -447,7 +479,11 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
       unattemptedCount++;
     } else if (isCertifiedMastered) {
       state = 'mastered';
-      topicMasteryProgress = mastery;
+      topicMasteryProgress = Math.max(mastery, 90);
+    } else if (isAbsentExam && !hasPracticed) {
+      // Unattempted missed exam without any practice -> strictly Needs Attention
+      state = 'needsAttention';
+      topicMasteryProgress = 0;
     } else if (mastery >= MASTERY_THRESHOLDS.PRACTICING_MIN) {
       state = 'practicing';
       const confRatio = Math.min(1.0, Math.max(0.05, confidence / reqConf));
@@ -478,6 +514,8 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
       state,
       isUnattempted: !mData,
       isAbsentExam,
+      isExamMeritGrace,
+      isSprintEligible,
       topicMasteryProgress,
       priorityScore,
       attempts,

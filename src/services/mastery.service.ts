@@ -174,7 +174,24 @@ export class MasteryService {
       }
     }
 
-    data.confidence = Math.min(data.questionsAttempted, 100);
+    // Quality-Weighted Cognitive Confidence:
+    // Confidence is neither a bare headcount of questions nor hardcoded to 12.
+    // It scales by the cognitive depth (Difficulty * Bloom * Type) of questions solved.
+    // 1 Quality Confidence Unit = 3 cognitive quality points earned.
+    // Reaching ~36 quality points (achievable across 2 rigorous practice sets) yields full confidence (12 units = 100%).
+    const qualityPointsEarned = data.weightedPointsEarned || 0;
+    const qualityConfidenceUnits = Math.round(qualityPointsEarned / 3);
+    
+    // Automatic Quota Fulfillment: Completing full practice quota (>= 2 sets) with high mastery (>= 90%)
+    // guarantees certified confidence (at least 12 units).
+    const isQuotaMastered = Boolean(
+      ((data.dailyPracticeSessionsCount || 0) >= 2 || (data.practiceCount || 0) >= 2 || (data.practiceQuestionsAttempted || 0) >= 10) &&
+      data.mastery >= 90
+    );
+
+    data.confidence = isQuotaMastered 
+      ? Math.max(12, qualityConfidenceUnits, data.questionsAttempted)
+      : Math.min(100, Math.max(qualityConfidenceUnits, data.questionsAttempted));
 
     // Update question seen history (excluding disputed questions)
     let questionHistory: QuestionHistoryItem[] = data.questionHistory || [];

@@ -448,9 +448,24 @@ export class PracticeService {
           // 5/6 (83.3% correct): Substantial positive progression (+8% to +12%)
           const gain = Math.max(8, Math.round((sessionAccuracy - existingMastery) * 0.5));
           acceleratedMastery = Math.min(95, Math.max(updatedData.mastery, existingMastery + gain));
+          if (practiceNumber >= 2 && (existingMastery >= 80 || sessionAccuracy >= 83)) {
+            // Sincere completion of 2 workouts with high accuracy clinches mastery
+            acceleratedMastery = Math.max(acceleratedMastery, MASTERY_THRESHOLDS.MASTERED_MIN);
+          }
+        }
+
+        // Set 3 Precision Sprint Mastery Clinch:
+        // If this is a 3-question adaptive sprint and student got >= 2/3 (>= 66%), clinch Mastered!
+        const isSprintSession = evaluations.length === 3;
+        if (isSprintSession && correctCount >= 2 && !isRushedSession) {
+          acceleratedMastery = Math.max(acceleratedMastery, MASTERY_THRESHOLDS.MASTERED_MIN);
         }
 
         updatedData.mastery = Math.min(100, Math.max(existingMastery, acceleratedMastery));
+
+        if (updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN) {
+          updatedData.confidence = Math.max(updatedData.confidence || 0, 12);
+        }
 
         // Re-calibrate weighted points so earned / possible accurately reflects the accelerated mastery
         if (updatedData.weightedPointsPossible > 0) {

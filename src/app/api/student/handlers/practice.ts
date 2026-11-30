@@ -138,7 +138,37 @@ export async function GET(req: NextRequest) {
       // silent fallback
     }
 
-    const isPracticeLimitReached = !isTeacherAssigned && !isRevisionMode && (completedPractices >= 2 || practiceQuestionsAttempted >= 12);
+    // Earned Set 3 Precision Sprint Gate:
+    // If completedPractices === 2, check if student is in the striking zone (70% - 89%)
+    // and demonstrated sincere deliberation (average time >= 25s per question). If so, unlock Set 3 (strictly 3 adaptive questions).
+    const isSprintCandidate = !isTeacherAssigned && !isRevisionMode && completedPractices === 2 && mastery >= 70 && mastery < 90;
+    let isSprintUnlocked = false;
+    if (isSprintCandidate) {
+      try {
+        const prevReviewsSnap = await adminDb.collection('parentReviews')
+          .where('studentCode', '==', studentCode)
+          .where('topicCode', '==', topicCode)
+          .where('type', '==', 'practice')
+          .get();
+        
+        let totalDuration = 0;
+        let totalQs = 0;
+        prevReviewsSnap.forEach(d => {
+          const rev = d.data();
+          totalDuration += Number(rev.durationSpent || 0);
+          totalQs += Number(rev.questionsCount || (rev.questions || rev.questionDetails || []).length || 6);
+        });
+        const avgDurationPerQ = totalQs > 0 ? (totalDuration / totalQs) : 30;
+        if (avgDurationPerQ >= 25) {
+          isSprintUnlocked = true;
+        }
+      } catch (e) {
+        isSprintUnlocked = true;
+      }
+    }
+
+    const isPracticeLimitReached = !isTeacherAssigned && !isRevisionMode && 
+      (isSprintUnlocked ? completedPractices >= 3 : (completedPractices >= 2 || practiceQuestionsAttempted >= 15));
 
     // 0. Exam Reflection Gate: If student has an uncompleted exam reflection, gate practice until reflected!
     const pendingExamSnap = await adminDb.collection('reviews')
@@ -293,7 +323,10 @@ export async function GET(req: NextRequest) {
       createdAt: new Date()
     });
 
-    const finalSize = isRevisionMode ? (size || getSrsMicroSetSize(topicClassification)) : (size || 6);
+    const isSprintWorkout = isSprintUnlocked && completedPractices === 2;
+    const finalSize = isRevisionMode 
+      ? (size || getSrsMicroSetSize(topicClassification)) 
+      : (isSprintWorkout ? 3 : (size || 6));
 
     // 1.2 Fetch all questions for this topic (STRICTLY Canonical Objective Types: OSC, OMC, OAR, OTF, ONE, OFB)
     const rawTopicQuestions = await getQuestionsByTopic(topicCode);
@@ -717,6 +750,7 @@ export async function GET(req: NextRequest) {
       totalTopicPool: allQuestions.length,
       questions: sanitizedQuestions,
       fullyMastered: isFullyMastered,
+      isSprint: isSprintWorkout,
       requestedSize: finalSize,
       masteryAtStart: mastery,
       totalAttemptedCount: questionsAttempted,
