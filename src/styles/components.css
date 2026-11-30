@@ -2233,11 +2233,57 @@ button, a, .brand, .tab, .btn, [role="button"], .settings-toggle, .theme-toggle,
     height: auto;
     display: block;
     margin: 10px auto;
-    background: var(--surface-2, rgba(255, 255, 255, 0.02));
-    border: 1px solid var(--border-light, rgba(255, 255, 255, 0.05));
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
     border-radius: var(--radius-md, 8px);
-    padding: 8px;
-    box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.05));
+    padding: 10px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    box-sizing: border-box;
+}
+
+/* If the SVG author explicitly defined a dark blueprint background, preserve dark styling */
+.math-container .zoomable-diagram-wrapper svg[style*="#0f172a"],
+.math-container > svg[style*="#0f172a"],
+.question-figure svg[style*="#0f172a"] {
+    background: #0f172a !important;
+    border-color: #334155 !important;
+}
+
+/* Ensure zoom diagram wrapper and badge are crisp and clearly visible */
+.zoomable-diagram-wrapper {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    cursor: zoom-in;
+    margin: 8px 0;
+    border-radius: 8px;
+    vertical-align: middle;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.zoomable-diagram-wrapper:hover {
+    transform: translateY(-1px);
+}
+
+.zoomable-diagram-wrapper .zoom-diagram-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    z-index: 2;
+    background: rgba(15, 23, 42, 0.85);
+    color: #38bdf8;
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    pointer-events: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    letter-spacing: 0.3px;
 }
 
 /* Strictly protect KaTeX internal SVGs (e.g. square roots, radicals, arrows) from diagram styling */

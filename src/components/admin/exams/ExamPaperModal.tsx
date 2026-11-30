@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { Exam } from '@/types/exam.types';
-import { RichMathText } from '@/components/QuestionDisplay';
+import { RichMathText, DiagramZoomModal, DiagramMedia } from '@/components/QuestionDisplay';
 import { preprocessMathText } from '@/lib/questionTypes';
 
 interface ExamPaperModalProps {
@@ -28,6 +28,7 @@ export default function ExamPaperModal({
   const [error, setError] = useState<string | null>(null);
   const [balancing, setBalancing] = useState(false);
   const [balanceMessage, setBalanceMessage] = useState<string | null>(null);
+  const [zoomedDiagram, setZoomedDiagram] = useState<DiagramMedia | null>(null);
 
   const fetchExamPaper = useCallback(async (isRetry = false) => {
     if (!exam) return;
@@ -361,7 +362,11 @@ export default function ExamPaperModal({
 
                     {/* Question Stem */}
                     <div style={{ fontSize: '14px', lineHeight: '1.6', marginBottom: '14px' }}>
-                      <RichMathText content={preprocessMathText(q.text || q.questionText || '')} inline={false} />
+                      <RichMathText
+                        content={preprocessMathText(q.text || q.questionText || '')}
+                        inline={false}
+                        onDiagramClick={(svgHtml) => setZoomedDiagram({ type: 'svg', content: svgHtml, title: `${q.questionCode || 'Question'} Figure` })}
+                      />
                     </div>
 
                     {/* Options (for Objective) */}
@@ -413,7 +418,11 @@ export default function ExamPaperModal({
                         color: '#cbd5e1'
                       }}>
                         <div style={{ fontWeight: 600, color: '#38bdf8', marginBottom: '4px' }}>💡 Solution:</div>
-                        <RichMathText content={preprocessMathText(q.solution || q.explanation)} inline={false} />
+                        <RichMathText
+                          content={preprocessMathText(q.solution || q.explanation)}
+                          inline={false}
+                          onDiagramClick={(svgHtml) => setZoomedDiagram({ type: 'svg', content: svgHtml, title: `${q.questionCode || 'Solution'} Figure` })}
+                        />
                       </div>
                     )}
                   </div>
@@ -470,6 +479,13 @@ export default function ExamPaperModal({
           </div>
         </div>
       </div>
+
+      {/* Interactive Diagram & Image Zoom Lightbox Modal */}
+      <DiagramZoomModal
+        isOpen={!!zoomedDiagram}
+        onClose={() => setZoomedDiagram(null)}
+        media={zoomedDiagram}
+      />
     </div>
   );
 }

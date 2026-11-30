@@ -148,9 +148,6 @@ export function preprocessMathText(text: any): string {
   str = str.replace(/([\^_]\{)\s*\\?\(\s*(\\?[a-zA-Z0-9]+)\s*\\?\)\s*(\})/g, '$1$2$3');
   str = str.replace(/\\?\(\s*\\circ\s*\\?\)/g, '\\circ');
 
-  // Pre-normalize degrees like 20^{\circ}, 20^\circ, 20° into clean inline math
-  str = str.replace(/(?<!\\)(?<!\()(\b\d+(?:\.\d+)?\s*\^\s*\{?\\?circ\}?)/g, '\\($1\\)');
-
   // Normalize display math $$...$$ to \[...\]
   str = str.replace(/(?<!\\)\$\$([\s\S]+?)\$\$/g, '\\[$1\\]');
 
@@ -189,6 +186,9 @@ export function preprocessMathText(text: any): string {
   });
 
   // 3. Perform conversions only on the text outside math and SVG blocks
+  // Pre-normalize raw degrees outside math blocks like 20^{\circ}, 20^\circ, 20° into clean inline math
+  str = str.replace(/(?<!\\)(?<!\()(\b\d+(?:\.\d+)?\s*\^\s*\{?\\?circ\}?)/g, '\\($1\\)');
+
   // Safely replace ([ ... ]) with \([ ... ]\) to restore math delimiters for options without corrupting solutions
   str = str.replace(/(?<!\\)\(\[([^\]]+)\]\)/g, '\\([$1]\\)');
 
@@ -321,7 +321,15 @@ export function formatRichText(text: any): string {
 
   // 2. Restore preserved pristine SVG blocks (wrapped in zoomable wrapper for interactive diagram inspection)
   preservedSvgs.forEach((svg, idx) => {
-    const wrappedSvg = `<div class="zoomable-diagram-wrapper" style="position: relative; display: inline-block; max-width: 100%; cursor: zoom-in; margin: 8px 0; border-radius: 8px; vertical-align: middle;" title="Click or tap to zoom figure"><span class="zoom-diagram-badge" style="position: absolute; top: 6px; right: 6px; z-index: 2; background: rgba(15,23,42,0.8); color: #ffffff; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; pointer-events: none; display: inline-flex; align-items: center; gap: 4px; backdrop-filter: blur(4px); box-shadow: 0 1px 3px rgba(0,0,0,0.3); letter-spacing: 0.3px;">🔍 Zoom</span>${svg}</div>`;
+    let styledSvg = svg;
+    if (!/background\s*:/i.test(styledSvg)) {
+      if (/style\s*=\s*["']/i.test(styledSvg)) {
+        styledSvg = styledSvg.replace(/style\s*=\s*(["'])/i, 'style=$1background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; ');
+      } else {
+        styledSvg = styledSvg.replace(/<svg\b/i, '<svg style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; display: block; margin: 8px auto;" ');
+      }
+    }
+    const wrappedSvg = `<div class="zoomable-diagram-wrapper" style="position: relative; display: inline-block; max-width: 100%; cursor: zoom-in; margin: 8px 0; border-radius: 8px; vertical-align: middle;" title="Click or tap to zoom figure"><span class="zoom-diagram-badge" style="position: absolute; top: 6px; right: 6px; z-index: 2; background: rgba(15,23,42,0.8); color: #ffffff; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; pointer-events: none; display: inline-flex; align-items: center; gap: 4px; backdrop-filter: blur(4px); box-shadow: 0 1px 3px rgba(0,0,0,0.3); letter-spacing: 0.3px;">🔍 Zoom</span>${styledSvg}</div>`;
     str = str.replace(`§§SVGTAG${idx}§§`, wrappedSvg);
   });
 

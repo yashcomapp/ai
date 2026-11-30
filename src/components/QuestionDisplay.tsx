@@ -152,13 +152,13 @@ export interface DiagramMedia {
   title?: string;
 }
 
-interface DiagramZoomModalProps {
+export interface DiagramZoomModalProps {
   isOpen: boolean;
   onClose: () => void;
   media: DiagramMedia | null;
 }
 
-const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
+export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
   isOpen,
   onClose,
   media
@@ -168,14 +168,16 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [touchDistance, setTouchDistance] = useState<number | null>(null);
+  const [highContrast, setHighContrast] = useState(false);
 
-  // Reset zoom and pan whenever modal opens or media changes
+  // Reset zoom, pan, and contrast whenever modal opens or media changes
   useEffect(() => {
     if (isOpen) {
       setScale(1);
       setPan({ x: 0, y: 0 });
       setIsDragging(false);
       setTouchDistance(null);
+      setHighContrast(false);
       const originalOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
       return () => {
@@ -184,7 +186,7 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
     }
   }, [isOpen, media]);
 
-  // Keyboard shortcut handler (Escape to close, +/-/0 to zoom)
+  // Keyboard shortcut handler (Escape to close, +/-/0 to zoom, c to toggle contrast)
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -196,11 +198,31 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
       } else if (e.key === '0') {
         setScale(1);
         setPan({ x: 0, y: 0 });
+      } else if (e.key === 'c' || e.key === 'C') {
+        setHighContrast(prev => !prev);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
+
+  // Detect whether this SVG is inherently dark blueprint styled (#0f172a)
+  const isDarkBlueprint = useMemo(() => {
+    if (!media || media.type !== 'svg') return false;
+    return media.content.includes('#0f172a') || media.content.includes('background: #0f172a');
+  }, [media]);
+
+  // Prepare vector SVG markup for infinite-resolution vector zooming
+  const preparedSvgHtml = useMemo(() => {
+    if (!media || media.type !== 'svg') return '';
+    let svg = media.content;
+    const svgMatch = svg.match(/<svg[\s\S]*?<\/svg>/i);
+    if (svgMatch) svg = svgMatch[0];
+
+    // Strip static fixed positioning/margins that might clip inside the zoom canvas
+    svg = svg.replace(/<svg\b/i, '<svg style="width: 100%; height: auto; max-width: 82vw; max-height: 66vh; display: block; margin: 0 auto; overflow: visible;" ');
+    return svg;
+  }, [media]);
 
   if (!isOpen || !media) return null;
 
@@ -265,7 +287,7 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
         e.touches[0].clientY - e.touches[1].clientY
       );
       const factor = dist / touchDistance;
-      setScale(s => Math.max(0.6, Math.min(5, Math.round((s * factor) * 10) / 10)));
+      setScale(s => Math.max(0.6, Math.min(5, Math.round(s * factor * 10) / 10)));
       setTouchDistance(dist);
     }
   };
@@ -274,6 +296,14 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
     setIsDragging(false);
     setTouchDistance(null);
   };
+
+  const canvasBackground = isDarkBlueprint
+    ? (highContrast ? '#ffffff' : '#0f172a')
+    : (highContrast ? '#0f172a' : '#ffffff');
+
+  const canvasBorder = isDarkBlueprint
+    ? (highContrast ? '1px solid #cbd5e1' : '1px solid #334155')
+    : (highContrast ? '1px solid #334155' : '1px solid #cbd5e1');
 
   return (
     <div
@@ -285,8 +315,8 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
         position: 'fixed',
         inset: 0,
         zIndex: 999999,
-        background: 'rgba(10, 15, 29, 0.92)',
-        backdropFilter: 'blur(8px)',
+        background: 'rgba(10, 15, 29, 0.94)',
+        backdropFilter: 'blur(10px)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -300,7 +330,7 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
         onClick={e => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: '900px',
+          maxWidth: '960px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
@@ -309,8 +339,9 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
           padding: '10px 16px',
           background: 'rgba(255, 255, 255, 0.08)',
           borderRadius: '12px',
-          border: '1px solid rgba(255, 255, 255, 0.12)',
-          color: '#ffffff'
+          border: '1px solid rgba(255, 255, 255, 0.14)',
+          color: '#ffffff',
+          boxShadow: '0 4px 16px rgba(0,0,0,0.4)'
         }}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -319,8 +350,8 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
             <div style={{ fontWeight: 700, fontSize: '14px', letterSpacing: '0.2px' }}>
               {media.title || 'Figure Inspection'}
             </div>
-            <div style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.6)' }}>
-              Zoom & pan to inspect fine markings & angles
+            <div style={{ fontSize: '11px', color: 'rgba(255, 255, 255, 0.65)' }}>
+              Crisp vector zoom & pan • Inspect labels, angles & markings
             </div>
           </div>
         </div>
@@ -407,6 +438,28 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
             ↺ Reset
           </button>
 
+          {/* High Contrast / Invert Colors Toggle */}
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setHighContrast(prev => !prev); }}
+            style={{
+              background: highContrast ? 'rgba(56, 189, 248, 0.3)' : 'rgba(255, 255, 255, 0.12)',
+              border: highContrast ? '1px solid #38bdf8' : '1px solid rgba(255, 255, 255, 0.18)',
+              color: highContrast ? '#38bdf8' : '#ffffff',
+              borderRadius: '6px',
+              padding: '6px 12px',
+              fontSize: '12px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '4px'
+            }}
+            title="Toggle High-Contrast / Invert Canvas (C)"
+          >
+            🌓 Contrast
+          </button>
+
           <button
             type="button"
             onClick={onClose}
@@ -442,7 +495,7 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
         style={{
           flex: 1,
           width: '100%',
-          maxWidth: '1000px',
+          maxWidth: '1050px',
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
@@ -460,24 +513,31 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
             display: 'inline-flex',
             alignItems: 'center',
             justifyContent: 'center',
-            background: '#ffffff',
-            borderRadius: '14px',
+            background: canvasBackground,
+            border: canvasBorder,
+            borderRadius: '16px',
             padding: '24px',
-            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.7)',
+            boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.85)',
             maxWidth: '92vw',
-            maxHeight: '75vh'
+            maxHeight: '76vh',
+            transitionProperty: 'background, border-color'
           }}
         >
           {media.type === 'svg' ? (
-            <img
-              src={media.content.startsWith('data:') ? media.content : `data:image/svg+xml;utf8,${encodeURIComponent(media.content)}`}
-              alt={media.title || 'Enlarged figure'}
+            <div
+              className="zoomable-svg-inner"
               style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                minWidth: 'min(480px, 80vw)',
+                minHeight: 'min(280px, 46vh)',
                 maxWidth: '85vw',
                 maxHeight: '70vh',
-                objectFit: 'contain'
+                filter: highContrast ? 'invert(1) hue-rotate(180deg)' : 'none',
+                transition: 'filter 0.2s ease'
               }}
-              draggable={false}
+              dangerouslySetInnerHTML={{ __html: preparedSvgHtml }}
             />
           ) : (
             <img
@@ -487,7 +547,9 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
                 maxWidth: '85vw',
                 maxHeight: '70vh',
                 objectFit: 'contain',
-                borderRadius: '8px'
+                borderRadius: '8px',
+                filter: highContrast ? 'invert(1) hue-rotate(180deg)' : 'none',
+                transition: 'filter 0.2s ease'
               }}
               draggable={false}
             />
@@ -500,17 +562,19 @@ const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
         onClick={e => e.stopPropagation()}
         style={{
           fontSize: '12px',
-          color: 'rgba(255, 255, 255, 0.65)',
-          background: 'rgba(255, 255, 255, 0.05)',
-          padding: '6px 16px',
+          color: 'rgba(255, 255, 255, 0.75)',
+          background: 'rgba(255, 255, 255, 0.08)',
+          border: '1px solid rgba(255, 255, 255, 0.12)',
+          padding: '6px 18px',
           borderRadius: '20px',
           display: 'flex',
           alignItems: 'center',
-          gap: '6px'
+          gap: '8px',
+          boxShadow: '0 2px 8px rgba(0,0,0,0.3)'
         }}
       >
         <span>💡</span>
-        <span>Pinch or use <strong>+</strong> / <strong>−</strong> to zoom • Drag to pan • Tap <strong>✕</strong> or backdrop to close</span>
+        <span>Pinch or use <strong>+</strong> / <strong>−</strong> to zoom • Drag to pan • Toggle <strong>🌓 Contrast</strong> • Tap <strong>✕</strong> or backdrop to close</span>
       </div>
     </div>
   );
