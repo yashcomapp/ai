@@ -512,36 +512,26 @@ export default function AdminExamsPage() {
 
 
   // Create Assignment Action
-  const handleOpenAssign = (exam: Exam, type: 'objective' | 'subjective') => {
+  const handleOpenAssign = (
+    exam: Exam,
+    type: 'objective' | 'subjective',
+    passedBatches?: Batch[],
+    passedAssignments?: Assignment[]
+  ) => {
+    const activeBatches = (passedBatches && passedBatches.length > 0)
+      ? passedBatches
+      : (batchesRef.current.length > 0 ? batchesRef.current : batches);
+    const activeAssignments = (passedAssignments && passedAssignments.length > 0)
+      ? passedAssignments
+      : (assignmentsRef.current.length > 0 ? assignmentsRef.current : assignments);
+
     const normDuration = getNormExamDuration(exam, type);
     const isClassroomSubj = type === 'subjective' && exam.mode === 'classroom';
     const initialDuration = isClassroomSubj ? (normDuration || 60) : normDuration;
     const morningTimes = getMorningTestTimes(initialDuration);
 
     // Default-select batch(es) matching the exam's class (and board if disambiguated)
-    const examClassStr = getExamClass(exam, assignments, batches);
-    const examClassNum = parseInt(examClassStr, 10);
-    let defaultBatchIds: string[] = [];
-    if (!isNaN(examClassNum) && examClassNum > 0) {
-      const classBatches = batches.filter(b => getBatchClassNumber(b) === examClassNum);
-      if (classBatches.length > 1) {
-        const rawBoard = String(
-          (exam as any).board ||
-          (exam.name || '').match(/\b(CBSE|MH)\b/i)?.[1] ||
-          (Array.isArray(exam.topicCodes) ? exam.topicCodes.join(' ').match(/\b(CBSE|MH)\b/i)?.[1] : '') ||
-          ''
-        ).toUpperCase();
-        if (rawBoard === 'CBSE' || rawBoard === 'MH') {
-          const boardRegex = rawBoard === 'MH' ? /\b(MH|MAHARASHTRA)\b/i : /\bCBSE\b/i;
-          const boardMatches = classBatches.filter(b => boardRegex.test(String(b.board || '')) || boardRegex.test(String(b.name || '')));
-          defaultBatchIds = (boardMatches.length > 0 ? boardMatches : classBatches).map(b => b.id);
-        } else {
-          defaultBatchIds = classBatches.map(b => b.id);
-        }
-      } else {
-        defaultBatchIds = classBatches.map(b => b.id);
-      }
-    }
+    const defaultBatchIds = getDefaultBatchesForExam(exam, activeBatches, activeAssignments);
 
     setAssignModal({
       show: true,
@@ -566,6 +556,28 @@ export default function AdminExamsPage() {
       isEveningTest: false
     });
   };
+
+  // Safeguard: if assign modal is open without any selected batches (e.g. opened before batches finished loading),
+  // auto-select matching batch(es) as soon as batches become available.
+  useEffect(() => {
+    if (!assignModal.show || !assignModal.examId || assignModal.selectedBatches.size > 0 || batches.length === 0) {
+      return;
+    }
+    const currentExam = (assignModal.type === 'objective' ? exams : subjectiveExams).find(
+      e => e.id === assignModal.examId || e.name === assignModal.examName
+    );
+    if (!currentExam) return;
+
+    const defaultBatchIds = getDefaultBatchesForExam(currentExam, batches, assignments);
+    if (defaultBatchIds.length > 0) {
+      setAssignModal(prev => {
+        if (prev.show && prev.selectedBatches.size === 0 && prev.examId === currentExam.id) {
+          return { ...prev, selectedBatches: new Set(defaultBatchIds) };
+        }
+        return prev;
+      });
+    }
+  }, [assignModal.show, assignModal.examId, assignModal.selectedBatches.size, batches, assignments, exams, subjectiveExams]);
 
   const handleToggleBatchAssign = (batchId: string) => {
     setAssignModal(prev => {
