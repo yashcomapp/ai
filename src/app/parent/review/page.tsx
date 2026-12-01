@@ -326,14 +326,11 @@ export default function ParentReviewPanel() {
             }
           }
         } else if (!tabParam && !data.isAutonomousChild) {
-          // If objective has 0 pending but practice has pending, automatically switch to practice tab
+          // If objective has 0 pending but subjective has pending, automatically switch to subjective tab
           const objPendingCount = obj.filter((r: any) => isReviewPending(r)).length;
-          const pracPendingCount = prac.filter((r: any) => isReviewPending(r)).length;
           const subjPendingCount = subj.filter((r: any) => isReviewPending(r)).length;
 
-          if (objPendingCount === 0 && pracPendingCount > 0) {
-            setActiveTab('practice');
-          } else if (objPendingCount === 0 && subjPendingCount > 0) {
+          if (objPendingCount === 0 && subjPendingCount > 0) {
             setActiveTab('subjective');
           }
         }
@@ -815,7 +812,7 @@ export default function ParentReviewPanel() {
             </button>
             {!isAutonomousChild && (
               <button className={`tab-btn ${activeTab === 'practice' ? 'active' : ''}`} onClick={() => setActiveTab('practice')}>
-                Prac / दैनिक अभ्यास <span className="tab-count">{practiceReviews.filter(r => isReviewPending(r)).length}</span>
+                Prac / दैनिक अभ्यास
               </button>
             )}
           </div>

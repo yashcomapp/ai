@@ -300,7 +300,6 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
 
   const allReviews = [
     ...objectiveReviews,
-    ...practiceReviews,
     ...subjectiveReviews
   ];
 

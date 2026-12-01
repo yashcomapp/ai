@@ -289,7 +289,7 @@ export async function GET(req: NextRequest) {
         reviewData.totalMarks = total;
         reviewData.percentage = percentage;
         reviewData.examType = 'practice';
-        reviewData.status = reviewData.parentStatus || 'pending';
+        reviewData.status = 'approved';
 
         // Calculate duration spent dynamically from startedAt and createdAt/updatedAt
         const start = reviewData.startedAt?.toDate ? reviewData.startedAt.toDate() : (reviewData.startedAt ? new Date(reviewData.startedAt) : null);

@@ -228,10 +228,6 @@ export async function getStudentResultsData(
 
     const rawTimestamp = start ? start.getTime() : (end ? end.getTime() : 0);
 
-    const isPracticeApproved = data.parentStatus === 'approved' || 
-                               data.status === 'approved' || 
-                               evaluationsSnap.docs.some(e => e.data().attemptId === doc.id || e.data().legacyId === doc.id);
-
     const tCode = data.topicCode || '';
     let sData = syllabusMap.get(tCode);
     if (!sData && tCode) {
@@ -268,7 +264,7 @@ export async function getStudentResultsData(
       durationSpent: calculatedDuration,
       submittedAt: resolvedSubmittedAt?.toDate ? resolvedSubmittedAt.toDate().toISOString() : resolvedSubmittedAt || null,
       rawTimestamp,
-      status: isPracticeApproved ? 'approved' : (data.parentStatus || data.status || 'pending'),
+      status: 'approved',
       subject: resolvedSubjectName,
       chapter: resolvedChapterName,
       topicName: resolvedTopicName,

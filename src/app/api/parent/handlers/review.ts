@@ -378,8 +378,8 @@ export async function GET(req: NextRequest) {
       })
       .map(doc => {
       const data = doc.data();
-      const status = isAutonomous ? 'approved' : (data.parentStatus || (evalMap.has(doc.id) ? 'approved' : 'pending'));
-      const resolvedActor = data.reviewedByActor || evalMap.get(doc.id)?.reviewedByActor || (status === 'approved' ? (isAutonomous ? 'autonomous' : 'parent') : null);
+      const status = 'approved';
+      const resolvedActor = data.reviewedByActor || evalMap.get(doc.id)?.reviewedByActor || (isAutonomous ? 'autonomous' : 'auto_approved');
       
       let sData = syllabusMap.get(data.topicCode || '');
       const parsed = data.topicCode ? parseTopicCode(data.topicCode) : null;
