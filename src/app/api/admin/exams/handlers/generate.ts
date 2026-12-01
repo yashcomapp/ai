@@ -32,16 +32,20 @@ import {
 const INITIAL_METADATA_TTL = 300000; // 5 minutes
 let INITIAL_METADATA_CACHE: { data: any; timestamp: number } | null = null;
 
-const SYLLABUS_DOC_TTL = 30000; // 30 seconds cache for calculated counts (prevents stale exam coverage drift)
+const SYLLABUS_DOC_TTL = 120000; // 2 minutes cache for calculated counts (invalidated on exam write)
 const SYLLABUS_DOC_CACHE = new Map<string, { data: any; timestamp: number }>();
 
-const POOL_CACHE_TTL = 60000; // 60 seconds cache for candidate question pools
+const POOL_CACHE_TTL = 300000; // 5 minutes cache for candidate question pools (invalidated on exam write)
 const POOL_CACHE = new Map<string, { data: any; timestamp: number }>();
+
+const USED_IN_EXAMS_TTL = 120000; // 2 minutes cache for used question codes per class
+const USED_IN_EXAMS_CACHE = new Map<string, { data: Set<string>; timestamp: number }>();
 
 function clearGenerateCaches() {
   INITIAL_METADATA_CACHE = null;
   SYLLABUS_DOC_CACHE.clear();
   POOL_CACHE.clear();
+  USED_IN_EXAMS_CACHE.clear();
 }
 
 export async function GET(req: NextRequest) {
@@ -108,57 +112,78 @@ export async function GET(req: NextRequest) {
         questionsQuery = questionsQuery.where('chapterNumber', 'in', chapterVariations);
       }
 
-      // Query scoped questions collection + query existing exams to cross-check used questions
-      const [questionsSnap, existingObjExamsSnap, existingSubjExamsSnap] = await Promise.all([
-        questionsQuery.get(),
-        adminDb.collection('exams')
-          .where('class', 'in', classVariations)
-          .select('questionCodes', 'questionIds')
-          .get(),
-        adminDb.collection('subjectiveExams')
-          .where('class', 'in', classVariations)
-          .select('questionCodes', 'questionIds')
+      // Fast-path: when specific topicCodes (<=30) are selected, query directly by topicCode instead of scanning entire chapters/subject
+      let questionsDocs: FirebaseFirestore.QueryDocumentSnapshot[] = [];
+      if (topicCodesParam.length > 0 && topicCodesParam.length <= 30) {
+        const topicSnap = await adminDb.collection('questions')
+          .where('topicCode', 'in', topicCodesParam)
           .get()
-      ]);
-
-      let questionsDocs = questionsSnap.docs;
-      // Fallback: if scoped chapter query returned 0, try without chapter filter in case questions stored chapter in alternate format
-      if (questionsDocs.length === 0 && chapterVariations.length > 0) {
-        let fallbackQuery: FirebaseFirestore.Query = adminDb.collection('questions')
-          .where('class', 'in', classVariations);
-        if (canonicalBoard) fallbackQuery = fallbackQuery.where('boardCode', '==', canonicalBoard);
-        if (canonicalSubjectCodes.length === 1) fallbackQuery = fallbackQuery.where('subjectCode', '==', canonicalSubjectCodes[0]);
-        else if (canonicalSubjectCodes.length > 1 && canonicalSubjectCodes.length <= 10) fallbackQuery = fallbackQuery.where('subjectCode', 'in', canonicalSubjectCodes);
-        const fallbackSnap = await fallbackQuery.get().catch(() => null);
-        if (fallbackSnap && !fallbackSnap.empty) {
-          questionsDocs = fallbackSnap.docs;
+          .catch(() => null);
+        if (topicSnap && !topicSnap.empty) {
+          questionsDocs = topicSnap.docs;
         }
       }
 
-      // Collect all question codes/IDs that have been used in any existing exam
-      const usedInExamsSet = new Set<string>();
-      existingObjExamsSnap.docs.forEach(doc => {
-        const edata = doc.data();
-        const codes = edata.questionCodes || edata.questionIds || [];
-        codes.forEach((c: string) => { if (c) usedInExamsSet.add(String(c).trim()); });
-        if (Array.isArray(edata.questions)) {
-          edata.questions.forEach((q: any) => {
-            if (q?.id) usedInExamsSet.add(String(q.id).trim());
-            if (q?.questionCode) usedInExamsSet.add(String(q.questionCode).trim());
-          });
+      if (questionsDocs.length === 0) {
+        const questionsSnap = await questionsQuery.get();
+        questionsDocs = questionsSnap.docs;
+        // Fallback: if scoped chapter query returned 0, try without chapter filter in case questions stored chapter in alternate format
+        if (questionsDocs.length === 0 && chapterVariations.length > 0) {
+          let fallbackQuery: FirebaseFirestore.Query = adminDb.collection('questions')
+            .where('class', 'in', classVariations);
+          if (canonicalBoard) fallbackQuery = fallbackQuery.where('boardCode', '==', canonicalBoard);
+          if (canonicalSubjectCodes.length === 1) fallbackQuery = fallbackQuery.where('subjectCode', '==', canonicalSubjectCodes[0]);
+          else if (canonicalSubjectCodes.length > 1 && canonicalSubjectCodes.length <= 10) fallbackQuery = fallbackQuery.where('subjectCode', 'in', canonicalSubjectCodes);
+          const fallbackSnap = await fallbackQuery.get().catch(() => null);
+          if (fallbackSnap && !fallbackSnap.empty) {
+            questionsDocs = fallbackSnap.docs;
+          }
         }
-      });
-      existingSubjExamsSnap.docs.forEach(doc => {
-        const edata = doc.data();
-        const codes = edata.questionIds || edata.questionCodes || [];
-        codes.forEach((c: string) => { if (c) usedInExamsSet.add(String(c).trim()); });
-        if (Array.isArray(edata.questions)) {
-          edata.questions.forEach((q: any) => {
-            if (q?.id) usedInExamsSet.add(String(q.id).trim());
-            if (q?.questionCode) usedInExamsSet.add(String(q.questionCode).trim());
-          });
-        }
-      });
+      }
+
+      // Collect all question codes/IDs that have been used in any existing exam (cached per class for 2 mins)
+      const usedCacheKey = classVariations.map(String).sort().join(',');
+      const cachedUsed = USED_IN_EXAMS_CACHE.get(usedCacheKey);
+      let usedInExamsSet: Set<string>;
+      if (cachedUsed && (Date.now() - cachedUsed.timestamp < USED_IN_EXAMS_TTL)) {
+        usedInExamsSet = cachedUsed.data;
+      } else {
+        const [existingObjExamsSnap, existingSubjExamsSnap] = await Promise.all([
+          adminDb.collection('exams')
+            .where('class', 'in', classVariations)
+            .select('questionCodes', 'questionIds')
+            .get(),
+          adminDb.collection('subjectiveExams')
+            .where('class', 'in', classVariations)
+            .select('questionCodes', 'questionIds')
+            .get()
+        ]);
+
+        usedInExamsSet = new Set<string>();
+        existingObjExamsSnap.docs.forEach(doc => {
+          const edata = doc.data();
+          const codes = edata.questionCodes || edata.questionIds || [];
+          codes.forEach((c: string) => { if (c) usedInExamsSet.add(String(c).trim()); });
+          if (Array.isArray(edata.questions)) {
+            edata.questions.forEach((q: any) => {
+              if (q?.id) usedInExamsSet.add(String(q.id).trim());
+              if (q?.questionCode) usedInExamsSet.add(String(q.questionCode).trim());
+            });
+          }
+        });
+        existingSubjExamsSnap.docs.forEach(doc => {
+          const edata = doc.data();
+          const codes = edata.questionIds || edata.questionCodes || [];
+          codes.forEach((c: string) => { if (c) usedInExamsSet.add(String(c).trim()); });
+          if (Array.isArray(edata.questions)) {
+            edata.questions.forEach((q: any) => {
+              if (q?.id) usedInExamsSet.add(String(q.id).trim());
+              if (q?.questionCode) usedInExamsSet.add(String(q.questionCode).trim());
+            });
+          }
+        });
+        USED_IN_EXAMS_CACHE.set(usedCacheKey, { data: usedInExamsSet, timestamp: Date.now() });
+      }
 
       const OBJECTIVE_TYPES = OBJECTIVE_QUESTION_TYPES.map(t => t.id);
       const SUBJECTIVE_TYPES = SUBJECTIVE_QUESTION_TYPES.map(t => t.id);

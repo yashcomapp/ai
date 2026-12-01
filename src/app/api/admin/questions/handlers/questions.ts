@@ -167,9 +167,35 @@ export async function GET(req: NextRequest) {
     const queryLimit = cleanChapNum ? 2000 : ((canonicalSubjectCode || subject) ? 10000 : 1000);
     baseQuery = baseQuery.limit(queryLimit);
 
+    // Fast-path: when a canonical topicNumber (e.g. "3.1") is specified with board/class/subject/chapter,
+    // query directly by canonical topicCode (~65 docs) instead of scanning up to 2,000-10,000 docs.
+    const normalizedTopicNum = topicNumber.trim();
+    const isCanonicalTopicNum = /^\d+(\.\d+)+$/.test(normalizedTopicNum);
+    const derivedTopicCode = (canonicalBoard && canonicalClass && canonicalSubjectCode && cleanChapNum && isCanonicalTopicNum)
+      ? `${canonicalBoard}-${canonicalClass}-${canonicalSubjectCode}-${cleanChapNum}-${normalizedTopicNum}`
+      : '';
+
+    let allQuestions: any[] | null = null;
+    if (derivedTopicCode) {
+      const topicCacheKey = `qb_base_topic_${derivedTopicCode}`;
+      allQuestions = getFromCache<any[]>(topicCacheKey);
+      if (!allQuestions) {
+        const topicSnap = await adminDb.collection('questions')
+          .where('topicCode', '==', derivedTopicCode)
+          .limit(500)
+          .get();
+        if (!topicSnap.empty) {
+          allQuestions = topicSnap.docs.map(doc => ({ id: doc.id, ...doc.data() as any }));
+          setInCache(topicCacheKey, allQuestions, 900000); // 15 min cache (auto-invalidated on write via qb_base_)
+        }
+      }
+    }
+
     // Fetch base documents matching canonical SSOT boardCode, class, subjectCode, and chapterNumber
     const cacheKey = `qb_base_${canonicalBoard}_${canonicalClass}_${canonicalSubjectCode || subject}_ch${cleanChapNum || 'all'}`;
-    let allQuestions = getFromCache<any[]>(cacheKey);
+    if (!allQuestions) {
+      allQuestions = getFromCache<any[]>(cacheKey);
+    }
 
     if (!allQuestions) {
       const baseSnap = await baseQuery.get();
