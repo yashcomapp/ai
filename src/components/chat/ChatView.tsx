@@ -392,7 +392,7 @@ export default function ChatView({ role = 'admin', hideHeader = false }: ChatVie
         const q = query(
           collection(db, 'chatRooms', activeRoomId, 'messages'),
           orderBy('createdAt', 'desc'),
-          limit(100)
+          limit(40)
         );
 
         unsubscribe = onSnapshot(q, (snapshot) => {

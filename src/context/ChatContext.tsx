@@ -53,7 +53,7 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
       try {
         let q;
         if (role === 'admin') {
-          q = query(collection(db, 'chatRooms'), orderBy('lastMessage.timestamp', 'desc'), limit(100));
+          q = query(collection(db, 'chatRooms'), orderBy('lastMessage.timestamp', 'desc'), limit(30));
         } else if (role === 'student') {
           const sCode = user?.studentCode;
           if (!sCode) {

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import TopBarTimeTracker from '@/components/TopBarTimeTracker';
 import { db } from '@/lib/firebase/firestore';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 
 import { LogOut, Bell, Settings, CreditCard, MessageSquare } from 'lucide-react';
 import Image from 'next/image';
@@ -28,41 +28,51 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
   }, [user]);
 
   useEffect(() => {
-    let unsub: (() => void) | null = null;
+    let cancelled = false;
+    const CACHE_KEY = 'yc_systemAccess_cache';
+    const CACHE_TTL_MS = 180000; // 3 minutes
 
-    const attachListener = () => {
-      if (unsub) return;
-      unsub = onSnapshot(doc(db, 'config', 'systemAccess'), (snapshot) => {
-        const currentUser = userRef.current;
-        const isBypassed = isCurfewBypassed(currentUser?.email, currentUser);
+    const applySystemAccess = (data: any | null) => {
+      if (cancelled) return;
+      const currentUser = userRef.current;
+      const isBypassed = isCurfewBypassed(currentUser?.email, currentUser);
 
-        if (snapshot.exists()) {
-          const data = snapshot.data();
-          if (!isBypassed && data.maintenanceMode && data.blockedRoles?.includes('student')) {
-            setMaintenance({
-              active: true,
-              message: data.message || 'The system is undergoing scheduled maintenance. Access will be restored shortly.'
-            });
-          } else {
-            setMaintenance(null);
-          }
-        } else {
-          setMaintenance(null);
-        }
-      }, () => {});
-    };
-
-    const detachListener = () => {
-      if (unsub) {
-        unsub();
-        unsub = null;
+      if (data && !isBypassed && data.maintenanceMode && data.blockedRoles?.includes('student')) {
+        setMaintenance({
+          active: true,
+          message: data.message || 'The system is undergoing scheduled maintenance. Access will be restored shortly.'
+        });
+      } else {
+        setMaintenance(null);
       }
     };
 
-    attachListener();
+    const loadSystemAccess = async () => {
+      try {
+        const cachedRaw = sessionStorage.getItem(CACHE_KEY);
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (cached && typeof cached.ts === 'number' && (Date.now() - cached.ts) < CACHE_TTL_MS) {
+            applySystemAccess(cached.data);
+            return;
+          }
+        }
+      } catch {}
+
+      try {
+        const snapshot = await getDoc(doc(db, 'config', 'systemAccess'));
+        const data = snapshot.exists() ? snapshot.data() : null;
+        try {
+          sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+        } catch {}
+        applySystemAccess(data);
+      } catch {}
+    };
+
+    loadSystemAccess();
 
     return () => {
-      detachListener();
+      cancelled = true;
     };
   }, []);
 

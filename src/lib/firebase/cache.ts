@@ -49,7 +49,7 @@ export async function getCachedSyllabus() {
   } else {
     const snap = await adminDb.collection('syllabus').get();
     syllabusData = snap.docs.map(doc => ({ id: doc.id, ...doc.data() }));
-    setInCache(cacheKey, syllabusData, 600000); // 10 mins
+    setInCache(cacheKey, syllabusData, 1800000); // 30 mins (invalidated on write)
   }
 
   // Mimics Firestore QuerySnapshot to avoid refactoring consumer routing logic
@@ -88,7 +88,7 @@ export async function getCachedBatches() {
   } else {
     const snap = await adminDb.collection('batches').get();
     batchesData = sortBatchesAscending(snap.docs.map(doc => ({ id: doc.id, ...doc.data() })));
-    setInCache(cacheKey, batchesData, 600000); // 10 mins
+    setInCache(cacheKey, batchesData, 1800000); // 30 mins (invalidated on write)
   }
 
   return {

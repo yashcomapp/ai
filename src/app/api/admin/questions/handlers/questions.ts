@@ -174,7 +174,7 @@ export async function GET(req: NextRequest) {
     if (!allQuestions) {
       const baseSnap = await baseQuery.get();
       allQuestions = baseSnap.docs.map(doc => ({ id: doc.id, ...doc.data() as any }));
-      setInCache(cacheKey, allQuestions, 300000); // 5 min cache (auto-invalidated on write)
+      setInCache(cacheKey, allQuestions, 900000); // 15 min cache (auto-invalidated on write)
     }
 
     // In-memory filter for chapter, topic, category, type, usageStatus

@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase/firestore';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, getDoc } from 'firebase/firestore';
 import { isCurfewBypassed } from '@/lib/curfew';
 
 export default function ParentLayout({ children }: { children: React.ReactNode }) {
@@ -11,40 +11,50 @@ export default function ParentLayout({ children }: { children: React.ReactNode }
   const [maintenance, setMaintenance] = useState<{ active: boolean; message: string } | null>(null);
 
   useEffect(() => {
-    let unsub: (() => void) | null = null;
+    let cancelled = false;
+    const CACHE_KEY = 'yc_systemAccess_cache';
+    const CACHE_TTL_MS = 180000; // 3 minutes
 
-    const attachListener = () => {
-      if (unsub) return;
-      unsub = onSnapshot(doc(db, 'config', 'systemAccess'), (snapshot) => {
-        const isBypassed = isCurfewBypassed(user?.email, user);
+    const applySystemAccess = (data: any | null) => {
+      if (cancelled) return;
+      const isBypassed = isCurfewBypassed(user?.email, user);
 
-        if (snapshot.exists()) {
-          const data = snapshot.data();
-          if (!isBypassed && data.maintenanceMode && data.blockedRoles?.includes('parent')) {
-            setMaintenance({
-              active: true,
-              message: data.message || 'The system is undergoing scheduled maintenance. Access will be restored shortly.'
-            });
-          } else {
-            setMaintenance(null);
-          }
-        } else {
-          setMaintenance(null);
-        }
-      }, () => {});
-    };
-
-    const detachListener = () => {
-      if (unsub) {
-        unsub();
-        unsub = null;
+      if (data && !isBypassed && data.maintenanceMode && data.blockedRoles?.includes('parent')) {
+        setMaintenance({
+          active: true,
+          message: data.message || 'The system is undergoing scheduled maintenance. Access will be restored shortly.'
+        });
+      } else {
+        setMaintenance(null);
       }
     };
 
-    attachListener();
+    const loadSystemAccess = async () => {
+      try {
+        const cachedRaw = sessionStorage.getItem(CACHE_KEY);
+        if (cachedRaw) {
+          const cached = JSON.parse(cachedRaw);
+          if (cached && typeof cached.ts === 'number' && (Date.now() - cached.ts) < CACHE_TTL_MS) {
+            applySystemAccess(cached.data);
+            return;
+          }
+        }
+      } catch {}
+
+      try {
+        const snapshot = await getDoc(doc(db, 'config', 'systemAccess'));
+        const data = snapshot.exists() ? snapshot.data() : null;
+        try {
+          sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
+        } catch {}
+        applySystemAccess(data);
+      } catch {}
+    };
+
+    loadSystemAccess();
 
     return () => {
-      detachListener();
+      cancelled = true;
     };
   }, [user]);
 
