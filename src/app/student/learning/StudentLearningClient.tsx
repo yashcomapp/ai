@@ -16,7 +16,13 @@ import { formatDateOrFallback } from '@/lib/dateUtils';
 import { getCanonicalSubjectName } from '@/lib/questionTypes';
 import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
 import { LearningTopicItem, StudentLearningTopicItem, LearningPathData } from '@/types/learning.types';
-import { LearningStatusBar, LearningTabControls, LearningPracticeFilterBar } from '@/components/learning';
+import {
+  LearningStatusBar,
+  LearningTabControls,
+  LearningPracticeFilterBar,
+  computePracticeBreakdown,
+  getPracticeSubFilterBucket,
+} from '@/components/learning';
 
 const getMaxTopicPractices = (_topic?: any): number => {
   // Single Source of Truth (SSOT): All topics have strictly 2 practice sets assigned (Target: 12 Qs)
@@ -168,37 +174,15 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
     toggleChapterSet(`${subjectName}||${chapterName}`);
   };
 
-    const practiceBreakdown = useMemo(() => {
-    const list = data?.continuePractice || [];
-    let zero = 0;
-    let inProgress = 0;
-    let locked = 0;
-    list.forEach(t => {
-      const maxP = getMaxTopicPractices(t);
-      const pCount = t.practiceCount || 0;
-      const isSprint = Boolean((t as any).isSprintEligible);
-      if (pCount === 0) zero++;
-      else if (pCount >= maxP && !isSprint) locked++;
-      else inProgress++;
-    });
-    return { zero, inProgress, locked, total: list.length };
-  }, [data?.continuePractice]);
+  const practiceBreakdown = useMemo(
+    () => computePracticeBreakdown(data?.continuePractice || [], getMaxTopicPractices()),
+    [data?.continuePractice]
+  );
 
-  const focusBreakdown = useMemo(() => {
-    const list = data?.needsAttention || [];
-    let zero = 0;
-    let inProgress = 0;
-    let locked = 0;
-    list.forEach(t => {
-      const maxP = getMaxTopicPractices(t);
-      const pCount = t.practiceCount || 0;
-      const isSprint = Boolean((t as any).isSprintEligible);
-      if (pCount === 0) zero++;
-      else if (pCount >= maxP && !isSprint) locked++;
-      else inProgress++;
-    });
-    return { zero, inProgress, locked, total: list.length };
-  }, [data?.needsAttention]);
+  const focusBreakdown = useMemo(
+    () => computePracticeBreakdown(data?.needsAttention || [], getMaxTopicPractices()),
+    [data?.needsAttention]
+  );
 
   const allTopicsList = useMemo(() => {
     if (!data) return [];
@@ -209,19 +193,10 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
     ];
   }, [data]);
 
-  const allBreakdown = useMemo(() => {
-    let zero = 0;
-    let inProgress = 0;
-    let locked = 0;
-    allTopicsList.forEach(t => {
-      const maxP = getMaxTopicPractices(t);
-      const pCount = t.practiceCount || 0;
-      if (pCount === 0) zero++;
-      else if (pCount >= maxP || t.state === 'mastered') locked++;
-      else inProgress++;
-    });
-    return { zero, inProgress, locked, total: allTopicsList.length };
-  }, [allTopicsList]);
+  const allBreakdown = useMemo(
+    () => computePracticeBreakdown(allTopicsList, getMaxTopicPractices()),
+    [allTopicsList]
+  );
 
   const practicedCount = useMemo(() => {
     if (data?.counts?.uniqueTopicsPracticed !== undefined) {
@@ -240,43 +215,18 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
     if (data) {
       if (activeTab === 'all') {
         list = allTopicsList;
-        if (practiceSubFilter !== 'all') {
-          list = list.filter(t => {
-            const maxP = getMaxTopicPractices(t);
-            const pCount = t.practiceCount || 0;
-            if (practiceSubFilter === 'zero') return pCount === 0;
-            if (practiceSubFilter === 'in_progress') return pCount > 0 && pCount < maxP && t.state !== 'mastered';
-            if (practiceSubFilter === 'locked') return pCount >= maxP || t.state === 'mastered';
-            return true;
-          });
-        }
       } else if (activeTab === 'needsAttention') {
         list = data.needsAttention || [];
-        if (practiceSubFilter !== 'all') {
-          list = list.filter(t => {
-            const maxP = getMaxTopicPractices(t);
-            const pCount = t.practiceCount || 0;
-            if (practiceSubFilter === 'zero') return pCount === 0;
-            if (practiceSubFilter === 'in_progress') return pCount > 0 && pCount < maxP;
-            if (practiceSubFilter === 'locked') return pCount >= maxP;
-            return true;
-          });
-        }
       } else if (activeTab === 'continuePractice') {
         list = data.continuePractice || [];
-        if (practiceSubFilter !== 'all') {
-          list = list.filter(t => {
-            const maxP = getMaxTopicPractices(t);
-            const pCount = t.practiceCount || 0;
-            const isSprint = Boolean((t as any).isSprintEligible);
-            if (practiceSubFilter === 'zero') return pCount === 0;
-            if (practiceSubFilter === 'in_progress') return (pCount > 0 && pCount < maxP) || isSprint;
-            if (practiceSubFilter === 'locked') return pCount >= maxP && !isSprint;
-            return true;
-          });
-        }
       } else if (activeTab === 'mastered') {
         list = data.mastered || [];
+      }
+
+      if (activeTab !== 'mastered' && practiceSubFilter !== 'all') {
+        list = list.filter(
+          t => getPracticeSubFilterBucket(t, getMaxTopicPractices(t)) === practiceSubFilter
+        );
       }
     }
 

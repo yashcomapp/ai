@@ -13,7 +13,13 @@ import { getProgressColor } from '@/types/scorecard.types';
 import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
 import { getCanonicalSubjectName } from '@/lib/questionTypes';
 import { LearningTopicItem, LearningPathData } from '@/types/learning.types';
-import { LearningStatusBar, LearningTabControls, LearningPracticeFilterBar } from '@/components/learning';
+import {
+  LearningStatusBar,
+  LearningTabControls,
+  LearningPracticeFilterBar,
+  computePracticeBreakdown,
+  getPracticeSubFilterBucket,
+} from '@/components/learning';
 
 export default function ParentLearningClient() {
   const { firebaseUser } = useAuth();
@@ -124,46 +130,20 @@ export default function ParentLearningClient() {
     ];
   }, [data]);
 
-  const practiceBreakdown = useMemo(() => {
-    if (!data?.continuePractice) return { total: 0, zero: 0, inProgress: 0, locked: 0 };
-    let zero = 0;
-    let inProgress = 0;
-    let locked = 0;
-    for (const t of data.continuePractice) {
-      const pCount = t.practiceCount || 0;
-      if (pCount === 0) zero++;
-      else if (pCount < 2) inProgress++;
-      else locked++;
-    }
-    return { total: data.continuePractice.length, zero, inProgress, locked };
-  }, [data?.continuePractice]);
+  const practiceBreakdown = useMemo(
+    () => computePracticeBreakdown(data?.continuePractice || []),
+    [data?.continuePractice]
+  );
 
-  const focusBreakdown = useMemo(() => {
-    if (!data?.needsAttention) return { total: 0, zero: 0, inProgress: 0, locked: 0 };
-    let zero = 0;
-    let inProgress = 0;
-    let locked = 0;
-    for (const t of data.needsAttention) {
-      const pCount = t.practiceCount || 0;
-      if (pCount === 0) zero++;
-      else if (pCount < 2) inProgress++;
-      else locked++;
-    }
-    return { total: data.needsAttention.length, zero, inProgress, locked };
-  }, [data?.needsAttention]);
+  const focusBreakdown = useMemo(
+    () => computePracticeBreakdown(data?.needsAttention || []),
+    [data?.needsAttention]
+  );
 
-  const allBreakdown = useMemo(() => {
-    let zero = 0;
-    let inProgress = 0;
-    let locked = 0;
-    for (const t of allTopicsList) {
-      const pCount = t.practiceCount || 0;
-      if (pCount === 0) zero++;
-      else if (pCount < 2 && t.state !== 'mastered') inProgress++;
-      else locked++;
-    }
-    return { total: allTopicsList.length, zero, inProgress, locked };
-  }, [allTopicsList]);
+  const allBreakdown = useMemo(
+    () => computePracticeBreakdown(allTopicsList),
+    [allTopicsList]
+  );
 
   const practicedCount = useMemo(() => {
     if (data?.counts?.uniqueTopicsPracticed !== undefined) {
@@ -180,35 +160,17 @@ export default function ParentLearningClient() {
     let list: LearningTopicItem[] = [];
     if (activeTab === 'all') {
       list = allTopicsList;
-      if (practiceSubFilter !== 'all') {
-        list = list.filter(t => {
-          const pCount = t.practiceCount || 0;
-          if (practiceSubFilter === 'zero') return pCount === 0;
-          if (practiceSubFilter === 'in_progress') return pCount > 0 && pCount < 2 && t.state !== 'mastered';
-          if (practiceSubFilter === 'locked') return pCount >= 2 || t.state === 'mastered';
-          return true;
-        });
-      }
     } else if (activeTab === 'needsAttention') {
       list = data.needsAttention || [];
-      if (practiceSubFilter !== 'all') {
-        list = list.filter(t => {
-          const pCount = t.practiceCount || 0;
-          if (practiceSubFilter === 'zero') return pCount === 0;
-          if (practiceSubFilter === 'in_progress') return pCount > 0 && pCount < 2;
-          if (practiceSubFilter === 'locked') return pCount >= 2;
-          return true;
-        });
-      }
     } else if (activeTab === 'continuePractice') {
-      list = (data.continuePractice || []).filter(t => {
-        const pCount = t.practiceCount || 0;
-        if (practiceSubFilter === 'zero') return pCount === 0;
-        if (practiceSubFilter === 'in_progress') return pCount > 0 && pCount < 2;
-        if (practiceSubFilter === 'locked') return pCount >= 2;
-        return true;
-      });
-    } else if (activeTab === 'mastered') list = data.mastered || [];
+      list = data.continuePractice || [];
+    } else if (activeTab === 'mastered') {
+      list = data.mastered || [];
+    }
+
+    if (activeTab !== 'mastered' && practiceSubFilter !== 'all') {
+      list = list.filter(t => getPracticeSubFilterBucket(t) === practiceSubFilter);
+    }
 
     if (searchTerm.trim()) {
       const q = searchTerm.toLowerCase();

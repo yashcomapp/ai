@@ -224,6 +224,47 @@ LearningTabControls.displayName = 'LearningTabControls';
 // ==============================================================================
 // 3. Learning Practice Filter Bar (SSOT 1-Line Filter Controls)
 // ==============================================================================
+export type PracticeSubFilter = 'all' | 'zero' | 'in_progress' | 'locked';
+
+export interface PracticeFilterTopicLike {
+  state?: string;
+  practiceCount?: number;
+  isSprintEligible?: boolean;
+}
+
+/**
+ * Classifies a topic into its practice sub-filter bucket.
+ * Mastered topics return null so they never appear under Quota Locked, In Progress, or Zero Practice.
+ */
+export function getPracticeSubFilterBucket(
+  topic: PracticeFilterTopicLike,
+  maxPractices: number = 2
+): Exclude<PracticeSubFilter, 'all'> | null {
+  if (topic.state === 'mastered') return null;
+  const pCount = topic.practiceCount || 0;
+  const isSprint = Boolean(topic.isSprintEligible);
+  if (pCount === 0) return 'zero';
+  if (pCount >= maxPractices && !isSprint) return 'locked';
+  return 'in_progress';
+}
+
+/** Computes practice sub-filter counts for a list of topics. */
+export function computePracticeBreakdown(
+  topics: readonly PracticeFilterTopicLike[],
+  maxPractices: number = 2
+): { total: number; zero: number; inProgress: number; locked: number } {
+  let zero = 0;
+  let inProgress = 0;
+  let locked = 0;
+  for (const t of topics) {
+    const bucket = getPracticeSubFilterBucket(t, maxPractices);
+    if (bucket === 'zero') zero++;
+    else if (bucket === 'in_progress') inProgress++;
+    else if (bucket === 'locked') locked++;
+  }
+  return { total: topics.length, zero, inProgress, locked };
+}
+
 export interface LearningPracticeFilterBarProps {
   activeFilter: 'all' | 'zero' | 'in_progress' | 'locked';
   onSelectFilter: (filter: 'all' | 'zero' | 'in_progress' | 'locked') => void;
