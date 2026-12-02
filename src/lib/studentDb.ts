@@ -208,10 +208,12 @@ export interface StudentCoreData {
   integritySnapshot: any;
 }
 
+const inFlightCoreRequests = new Map<string, Promise<StudentCoreData>>();
+
 /**
  * Rule C2: SSOT Shared Student Core Data Pipeline
- * Loads essential student data in parallel with bounds and caches in memory for 60s.
- * Shared between getDashboardData and getStudentLearningData to eliminate redundant reads.
+ * Loads essential student data in parallel with bounds and caches in memory for 180s.
+ * Deduplicates concurrent in-flight requests (e.g. dashboard + learning) to eliminate double reads.
  */
 export async function loadStudentCoreData(
   studentCode: string,
@@ -223,7 +225,11 @@ export async function loadStudentCoreData(
   if (!bypassCache) {
     const cached = getFromCache<StudentCoreData>(cacheKey);
     if (cached) return cached;
+    const inFlight = inFlightCoreRequests.get(cacheKey);
+    if (inFlight) return inFlight;
   }
+
+  const fetchPromise = (async () => {
 
   const [
     reviewsSnapshot,
@@ -322,8 +328,19 @@ export async function loadStudentCoreData(
     integritySnapshot
   };
 
-  setInCache(cacheKey, coreData, 180 * 1000);
-  return coreData;
+    setInCache(cacheKey, coreData, 180 * 1000);
+    return coreData;
+  })();
+
+  if (!bypassCache) {
+    inFlightCoreRequests.set(cacheKey, fetchPromise);
+    fetchPromise.finally(() => {
+      if (inFlightCoreRequests.get(cacheKey) === fetchPromise) {
+        inFlightCoreRequests.delete(cacheKey);
+      }
+    });
+  }
+  return fetchPromise;
 }
 
 export async function getDashboardData(uid: string, userData: any, rangeDays: number = 7, bypassCache: boolean = false) {
@@ -1442,7 +1459,7 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
     }
   };
 
-  setInCache(cacheKey, result, 60000); // 60s in-memory TTL (bounds multi-instance freshness)
+  setInCache(cacheKey, result, 180000); // 180s in-memory TTL (invalidated on exam/practice submit)
   return result;
 }
 
