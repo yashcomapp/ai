@@ -231,13 +231,7 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
   const [mounted, setMounted] = useState(false);
   useEffect(() => {
     setMounted(true);
-    // Warm up high-frequency subroutes in idle background time
-    const routes = ['/student/learning', '/student/results', '/student/attendance', '/student/fees', '/student/chat', '/exam-register'];
-    const timer = setTimeout(() => {
-      routes.forEach(r => router.prefetch(r));
-    }, 1200);
-    return () => clearTimeout(timer);
-  }, [router]);
+  }, []);
 
   const handleStartExam = (examId: string, isSubjective: boolean) => {
     triggerNavStart();

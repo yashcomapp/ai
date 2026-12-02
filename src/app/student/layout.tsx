@@ -108,16 +108,6 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
     };
   }, [user]);
 
-  useEffect(() => {
-    // Warm up student top routes in idle background time
-    const timer = setTimeout(() => {
-      ['/student', '/student/notifications', '/student/fees', '/student/settings', '/student/chat'].forEach(r => {
-        router.prefetch(r);
-      });
-    }, 1500);
-    return () => clearTimeout(timer);
-  }, [router]);
-
   // Hide the menu entirely during active exam taking or proctored practice sessions
   const isTakingExam = pathname.includes('/take-exam') || pathname.includes('/take-subjective-exam') || pathname.includes('/student/topic');
 

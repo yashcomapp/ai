@@ -42,6 +42,8 @@ steps:
       - 'asia-south1-docker.pkg.dev/ai-yashcom/cloud-run-source-deploy/los-next:latest'
       - '--region'
       - 'asia-south1'
+      - '--min-instances'
+      - '0'
       - '--allow-unauthenticated'
 
   # 5. Automatically prune untagged/old container images from Artifact Registry to stay within 0.5 GB free tier
