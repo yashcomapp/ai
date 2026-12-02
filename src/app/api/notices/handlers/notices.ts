@@ -46,7 +46,7 @@ export async function GET(req: NextRequest) {
         };
       }).filter(notice => notice.createdAtMs >= twentyFourHoursAgo);
 
-      setInCache(cacheKey, allNotices, 60000); // 60s cache
+      setInCache(cacheKey, allNotices, 180000); // 3m cache
     }
 
     let filteredNotices: any[] = [];

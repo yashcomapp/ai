@@ -1043,8 +1043,8 @@ export async function GET(req: NextRequest) {
       attemptCounts
     };
 
-    // Store in-memory cache for 30 seconds to prevent repeated multi-collection reads on tab switches
-    setInCache(cacheKey, fullResponse, 30000);
+    // Store in-memory cache for 3 minutes to prevent repeated multi-collection reads on tab switches (invalidated on write)
+    setInCache(cacheKey, fullResponse, 180000);
 
     return NextResponse.json(fullResponse);
 

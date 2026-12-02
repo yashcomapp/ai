@@ -322,7 +322,7 @@ export async function loadStudentCoreData(
     integritySnapshot
   };
 
-  setInCache(cacheKey, coreData, 60 * 1000);
+  setInCache(cacheKey, coreData, 180 * 1000);
   return coreData;
 }
 

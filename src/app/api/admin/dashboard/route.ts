@@ -142,7 +142,7 @@ export async function GET(req: NextRequest) {
       recentRegistrations: recentRegs
     };
 
-    setInCache(cacheKey, result, 45000); // 45s in-memory cache
+    setInCache(cacheKey, result, 180000); // 3m in-memory cache (invalidated on exam/practice write)
 
     return NextResponse.json(result, {
       headers: {

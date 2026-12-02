@@ -68,7 +68,7 @@ export async function GET(request: Request) {
     }));
 
     const responseData = { students, batches };
-    setInCache(cacheKey, responseData, 30000); // 30s in-memory cache
+    setInCache(cacheKey, responseData, 300000); // 5m in-memory cache (invalidated on write)
 
     return NextResponse.json(responseData, {
       headers: {
