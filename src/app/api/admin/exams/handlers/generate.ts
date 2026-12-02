@@ -41,13 +41,6 @@ const POOL_CACHE = new Map<string, { data: any; timestamp: number }>();
 const USED_IN_EXAMS_TTL = 120000; // 2 minutes cache for used question codes per class
 const USED_IN_EXAMS_CACHE = new Map<string, { data: Set<string>; timestamp: number }>();
 
-function clearGenerateCaches() {
-  INITIAL_METADATA_CACHE = null;
-  SYLLABUS_DOC_CACHE.clear();
-  POOL_CACHE.clear();
-  USED_IN_EXAMS_CACHE.clear();
-}
-
 export async function GET(req: NextRequest) {
   try {
     const adminUser = await verifyRole(req, 'admin');
@@ -927,8 +920,6 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: 'Missing parameters (action).' }, { status: 400 });
     }
 
-    clearGenerateCaches();
-
     // Compile and Save Final Exam
     if (action === 'saveExam') {
       const { 
@@ -1201,9 +1192,10 @@ export async function POST(req: NextRequest) {
           }
         });
 
-        const chunks = [];
-        for (let i = 0; i < validCodes.length; i += 30) {
-          chunks.push(validCodes.slice(i, i + 30));
+        const missingCodes = validCodes.filter((c: string) => !updatedDocIds.has(c));
+        const chunks: string[][] = [];
+        for (let i = 0; i < missingCodes.length; i += 30) {
+          chunks.push(missingCodes.slice(i, i + 30));
         }
         await Promise.all(
           chunks.map(async chunk => {
@@ -1230,6 +1222,12 @@ export async function POST(req: NextRequest) {
         console.warn('Batch mark questions as used warning:', bErr);
       }
 
+      // Selectively refresh generate caches: keep INITIAL_METADATA_CACHE & patch USED_IN_EXAMS_CACHE in-place
+      SYLLABUS_DOC_CACHE.clear();
+      POOL_CACHE.clear();
+      for (const [, entry] of USED_IN_EXAMS_CACHE.entries()) {
+        validCodes.forEach((c: string) => entry.data.add(c));
+      }
       invalidateCache('admin_exams_full_payload');
       await markSyllabusStatsStale({ type: 'exams', boardCode, classNum: cleanClass, subjectCode });
       return NextResponse.json({ success: true, examId });

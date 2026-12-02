@@ -7,8 +7,7 @@ import { ChunkedBatch } from '@/lib/firebase/batch';
 import { validateQuestion, normalizeBloomLevel, OBJECTIVE_QUESTION_TYPES, SUBJECTIVE_QUESTION_TYPES, QUESTION_TYPE_MAP, cleanStringForMatch, toCanonicalQuestionType, isObjectiveType, isSubjectiveType, stripCitations, canonicalizeQuestionAnswers, isQuestionInVault, isMultipleChoiceType } from '@/lib/questionTypes';
 import { validateBatchDistinctness, areQuestionsTooSimilar } from '@/lib/questionSimilarity';
 import { validateQuestionCurriculum } from '@/lib/curriculumGuard';
-import { getFromCache, setInCache, invalidateCache } from '@/lib/firebase/cache';
-import { markSyllabusStatsStale } from '@/lib/syllabusStats';
+import { getFromCache, setInCache, updateCachedEntriesByPrefix } from '@/lib/firebase/cache';
 import { 
   getCanonicalBoardCode, 
   getCanonicalBoardName, 
@@ -21,6 +20,39 @@ import {
 import { syncTopicCountsToSyllabus } from '@/lib/syllabusSync';
 import { assertCanonicalQuestionPayload } from '@/lib/canonicalValidation';
 import { AttemptService } from '@/services/attempt.service';
+
+function matchesQbCacheKey(key: string, q: any): boolean {
+  if (key.startsWith('qb_base_topic_')) {
+    const targetTopicCode = key.slice('qb_base_topic_'.length);
+    return q.topicCode === targetTopicCode || String(q.topicCode || '').startsWith(`${targetTopicCode}.`);
+  }
+  const parts = key.split('_'); // ['qb', 'base', board, cls, subj, 'ch...']
+  if (parts.length < 6) return false;
+  const [, , kBoard, kClass, kSubj, kChapRaw] = parts;
+  if (kBoard && q.boardCode !== kBoard) return false;
+  if (kClass && String(q.class) !== String(kClass)) return false;
+  if (kSubj && q.subjectCode !== kSubj && q.subject !== kSubj) return false;
+  if (kChapRaw && kChapRaw !== 'chall') {
+    const kChap = kChapRaw.replace(/^ch/, '');
+    if (String(q.chapterNumber) !== kChap) return false;
+  }
+  return true;
+}
+
+function patchQuestionBankCache({ upsertItems = [], removeIds = [] }: { upsertItems?: any[]; removeIds?: string[] }) {
+  const removeSet = new Set(removeIds.filter(Boolean));
+  upsertItems.forEach(item => {
+    if (item.id) removeSet.add(item.id);
+    if (item.questionCode) removeSet.add(item.questionCode);
+  });
+
+  updateCachedEntriesByPrefix<any[]>('qb_base_', (key, items) => {
+    if (!Array.isArray(items)) return items;
+    const filtered = items.filter(q => !removeSet.has(q.id) && !removeSet.has(q.questionCode));
+    const toInsert = upsertItems.filter(item => matchesQbCacheKey(key, item));
+    return toInsert.length > 0 ? [...toInsert, ...filtered] : filtered;
+  });
+}
 
 
 export async function GET(req: NextRequest) {
@@ -493,6 +525,8 @@ export async function POST(req: NextRequest) {
       // 4. Validate & prepare document batch
       const currentSeqOffset: Record<string, number> = { ...startSeqMap };
       const batch = new ChunkedBatch(adminDb);
+      const savedCacheItems: any[] = [];
+      const removedCacheIds: string[] = [];
       const marksMap: { [key: string]: number } = {
         single_mcq: 4, multiple_mcq: 4, true_false: 4, assertion_reason: 4, fill_blanks: 4,
         numerical: 4, numerical5: 4, numerical_short: 2, numerical_long: 4,
@@ -590,15 +624,16 @@ export async function POST(req: NextRequest) {
 
         if (item.id && item.id !== finalCode) {
           batch.delete(adminDb.collection('questions').doc(item.id));
+          removedCacheIds.push(item.id);
         }
 
         const docRef = adminDb.collection('questions').doc(finalCode);
         batch.set(docRef, questionDoc, { merge: true });
+        savedCacheItems.push({ ...questionDoc, id: finalCode, updatedAt: new Date().toISOString() });
       }
 
       await batch.commit();
-      invalidateCache('qb_base_');
-      markSyllabusStatsStale({ type: 'questions' }).catch(() => {});
+      patchQuestionBankCache({ upsertItems: savedCacheItems, removeIds: removedCacheIds });
       uniqueTopicCodes.forEach(tc => QuestionRepository.clearTopicCache(tc));
 
       // Zero-lag SSOT sync for all affected topics in syllabus & syllabusTopicIndex
@@ -797,8 +832,10 @@ export async function POST(req: NextRequest) {
     }
 
     await adminDb.collection('questions').doc(finalCode).set(questionDoc, { merge: true });
-    invalidateCache('qb_base_');
-      markSyllabusStatsStale({ type: 'questions' }).catch(() => {});
+    patchQuestionBankCache({
+      upsertItems: [{ ...questionDoc, id: finalCode, updatedAt: new Date().toISOString() }],
+      removeIds: id && id !== finalCode ? [id] : []
+    });
     QuestionRepository.clearTopicCache(topicCode);
 
     // Zero-lag SSOT sync for the topic in syllabus & syllabusTopicIndex
@@ -850,10 +887,9 @@ export async function DELETE(req: NextRequest) {
 
       const topicCode = qData.topicCode || '';
       await qRef.delete();
-      invalidateCache('qb_base_');
-      markSyllabusStatsStale({ type: 'questions' }).catch(() => {});
-
+      patchQuestionBankCache({ removeIds: [id] });
       if (topicCode) {
+        QuestionRepository.clearTopicCache(topicCode);
         await syncTopicCountsToSyllabus([topicCode]);
       }
 
@@ -896,8 +932,7 @@ export async function DELETE(req: NextRequest) {
       batch.delete(docRef);
     });
     await batch.commit();
-    invalidateCache('qb_base_');
-      markSyllabusStatsStale({ type: 'questions' }).catch(() => {});
+    patchQuestionBankCache({ removeIds: ids });
     affectedTopicCodes.forEach(tc => QuestionRepository.clearTopicCache(tc));
 
     if (affectedTopicCodes.length > 0) {

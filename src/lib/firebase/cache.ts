@@ -36,6 +36,24 @@ export function invalidateCache(pattern?: string) {
 }
 
 /**
+ * Patches matching in-memory cache entries in-place without wiping them or forcing Firestore re-reads.
+ */
+export function updateCachedEntriesByPrefix<T = any>(
+  prefix: string,
+  updater: (key: string, data: T) => T
+) {
+  const now = Date.now();
+  for (const [key, entry] of memoryCache.entries()) {
+    if (!key.startsWith(prefix)) continue;
+    if (now >= entry.expiry) {
+      memoryCache.delete(key);
+      continue;
+    }
+    entry.data = updater(key, entry.data as T);
+  }
+}
+
+/**
  * Retrieves the full syllabus collection with a 10-minute memory cache.
  * Returns a duck-typed snapshot structure to maintain compatibility with firestore docs mapping.
  */
