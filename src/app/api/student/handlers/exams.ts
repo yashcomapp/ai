@@ -7,6 +7,7 @@ import { ExamService, isAssignmentApplicableToStudent } from '@/services/exam.se
 import { AttemptService } from '@/services/attempt.service';
 import { deriveTopicCodeFromQuestionCode, evaluateQuestionAnswer, isMultipleChoiceType, sanitizeQuestionsForStudent } from '@/lib/questionTypes';
 import { invalidateCache } from '@/lib/firebase/cache';
+import { refreshStudentCorePartial } from '@/lib/studentDb';
 import { ExamReviewService } from '@/services/examReview.service';
 import { parseDateInput, getMidnightIST } from '@/lib/dateUtils';
 
@@ -585,7 +586,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const { userAnswers, durationSpent, tabViolations, proctoringViolations, startedAt, proctoringViolationTriggered, micBypassed, disputedQuestionIds, proctoringSnapshots } = body;
+    const { userAnswers, durationSpent, tabViolations, proctoringViolations, startedAt, proctoringViolationTriggered, micBypassed, disputedQuestionIds, proctoringSnapshots, violationLogs } = body;
 
     if (!examId || !userAnswers) {
       return NextResponse.json({ message: 'Missing exam ID or user answers.' }, { status: 400 });
@@ -672,14 +673,14 @@ export async function POST(req: NextRequest) {
       proctoringViolationTriggered: !!proctoringViolationTriggered,
       micBypassed: micBypassed !== undefined ? !!micBypassed : undefined,
       violations: body.violations || null,
+      violationLogs: Array.isArray(violationLogs) ? violationLogs : [],
       proctoringSnapshots: Array.isArray(proctoringSnapshots) ? proctoringSnapshots : (Array.isArray(body.screenshots) ? body.screenshots : []),
       disputedQuestionIds: Array.isArray(disputedQuestionIds) ? disputedQuestionIds : [],
       isLate: Boolean(body.isLate)
     });
 
-    // Invalidate caches so student results and learning dashboard reflect the submission immediately
-    invalidateCache(`student_learning_${studentCode}`);
-    invalidateCache(studentCode);
+    // Incrementally refresh exam-affected slices so results reflect immediately without full 400-doc re-read
+    await refreshStudentCorePartial(studentCode, { scope: 'exam' });
     invalidateCache('admin_dashboard_');
 
     if (isStudentLimited(caller)) {

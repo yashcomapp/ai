@@ -14,6 +14,7 @@ import { Batch } from '@/types/batch.types';
 import { Student } from '@/types/user.types';
 import { Exam } from '@/types/exam.types';
 import { sortBatchesAscending } from '@/lib/batchUtils';
+import { ViolationLogEntry } from '@/types/attempt.types';
 
 interface Attempt {
   id: string;
@@ -23,6 +24,7 @@ interface Attempt {
   totalMarks: number;
   percentage: number;
   tabViolations: number;
+  violationLogs?: ViolationLogEntry[];
   proctoringViolations?: {
     noFace?: number;
     multipleFaces?: number;
@@ -1851,6 +1853,11 @@ function ExamReportContent() {
                           return "Closed exam window / reloaded page (Safeguard Trigger)";
                         }
                         if ((attempt.tabViolations || 0) >= 3) {
+                          const tabLogs = (attempt.violationLogs || []).filter(l => l.category === 'tab' || ['tab-hidden', 'window-blur', 'fullscreen-exit', 'devtools-open', 'devtools-attempt'].includes(l.type));
+                          if (tabLogs.length > 0) {
+                            const uniqueReasons = Array.from(new Set(tabLogs.map(l => l.reason)));
+                            return `Exceeded allowed tab switches (3/3): ${uniqueReasons.join(' | ')}`;
+                          }
                           return "Exceeded allowed tab switches (3/3)";
                         }
                         const pv = attempt.proctoringViolations || {};
@@ -2479,16 +2486,35 @@ function ExamReportContent() {
                 const tabV = selectedAttempt.tabViolations || 0;
                 const pv = selectedAttempt.proctoringViolations || {};
                 const faceV = pv.noFace || 0, multiV = pv.multipleFaces || 0, lookV = pv.lookingAway || 0, headV = pv.headMovement || 0;
+                const logs = selectedAttempt.violationLogs || [];
                 const totalV = tabV + faceV + multiV + lookV + headV;
-                if (totalV === 0) return null;
+                if (totalV === 0 && logs.length === 0) return null;
                 return (
                   <div style={{ background: 'var(--danger-bg, rgba(231,76,60,0.1))', border: '1px solid var(--danger-border, rgba(231,76,60,0.3))', padding: '6px 10px', borderRadius: '4px', fontSize: '10.5px', color: 'var(--danger)', marginBottom: '8px' }}>
-                    <strong>⚠️ Proctoring Violations Detected:</strong> &nbsp;
-                    {tabV > 0 && `Tab switches: ${tabV} • `}
-                    {faceV > 0 && `No face: ${faceV} • `}
-                    {multiV > 0 && `Multiple faces: ${multiV} • `}
-                    {lookV > 0 && `Looking away: ${lookV} • `}
-                    {headV > 0 && `Head movement: ${headV}`}
+                    <div>
+                      <strong>⚠️ Proctoring Violations Detected:</strong> &nbsp;
+                      {tabV > 0 && `Tab switches: ${tabV} • `}
+                      {faceV > 0 && `No face: ${faceV} • `}
+                      {multiV > 0 && `Multiple faces: ${multiV} • `}
+                      {lookV > 0 && `Looking away: ${lookV} • `}
+                      {headV > 0 && `Head movement: ${headV}`}
+                    </div>
+                    {logs.length > 0 && (
+                      <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px dashed var(--danger-border, rgba(231,76,60,0.3))', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        <strong style={{ fontSize: '10px', textTransform: 'uppercase', letterSpacing: '0.03em' }}>Exact Violation Reasons ({logs.length}):</strong>
+                        {logs.map((log, idx) => (
+                          <div key={idx} style={{ display: 'flex', alignItems: 'baseline', gap: '6px', fontSize: '10px', lineHeight: 1.35 }}>
+                            <span style={{ opacity: 0.75, whiteSpace: 'nowrap', fontFamily: 'monospace' }}>
+                              {log.timestamp ? formatTimeIST(log.timestamp) : `#${idx + 1}`}
+                            </span>
+                            <span style={{ padding: '0 4px', borderRadius: '3px', background: 'rgba(231,76,60,0.14)', fontWeight: 700, whiteSpace: 'nowrap' }}>
+                              {log.type}
+                            </span>
+                            <span style={{ color: 'var(--text)' }}>{log.reason}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 );
               })()}

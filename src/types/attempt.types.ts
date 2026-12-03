@@ -6,6 +6,13 @@ export interface ProctoringViolations {
   cellPhone?: number;
 }
 
+export interface ViolationLogEntry {
+  type: string;
+  reason: string;
+  timestamp: string;
+  category?: 'tab' | 'proctoring';
+}
+
 export interface QuestionDetail {
   id?: string;
   questionId?: string;
@@ -42,6 +49,7 @@ export interface ExamAttempt {
   createdAt: any;
   tabViolations?: number;
   proctoringViolations?: ProctoringViolations;
+  violationLogs?: ViolationLogEntry[];
 }
 
 export interface ExamReview {
@@ -59,6 +67,7 @@ export interface ExamReview {
   durationSpent: number;
   tabViolations: number;
   proctoringViolations: ProctoringViolations;
+  violationLogs?: ViolationLogEntry[];
   wrongAnswers: { questionText: string; userAnswer: string; correctAnswer: any }[];
   unattemptedQuestions: { questionText: string; correctAnswer: any }[];
   questionDetails: QuestionDetail[];

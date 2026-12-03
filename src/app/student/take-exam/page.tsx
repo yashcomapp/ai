@@ -205,6 +205,8 @@ function TakeExamContent() {
     micBypassed,
     proctoringSnapshots,
     addProctoringSnapshot,
+    violationLogs,
+    logProctoringViolation,
     startCameraStream,
     stopCameraStream,
     cleanupProctoring
@@ -295,20 +297,25 @@ function TakeExamContent() {
     cleanupLiveExam: cleanupProctoring,
     isNumerical: isNumerical,
     onSnapshotCaptured: addProctoringSnapshot,
-    onViolation: (type) => {
+    onViolation: (type, details) => {
       if (type === 'tab_switch') {
         // Tab switch violations are strictly managed and debounced by useLiveExam SSOT hook
         return;
       } else if (type === 'no_face') {
         setProctoringViolations(prev => ({ ...prev, noFace: prev.noFace + 1 }));
+        logProctoringViolation('no-face', details || 'No face detected');
       } else if (type === 'multiple_faces') {
         setProctoringViolations(prev => ({ ...prev, multipleFaces: prev.multipleFaces + 1 }));
+        logProctoringViolation('multiple-faces', details || 'Multiple faces detected');
       } else if (type === 'gaze') {
         setProctoringViolations(prev => ({ ...prev, lookingAway: prev.lookingAway + 1 }));
+        logProctoringViolation('looking-away', details || 'Looking away from screen');
       } else if (type === 'movement') {
         setProctoringViolations(prev => ({ ...prev, headMovement: prev.headMovement + 1 }));
+        logProctoringViolation('head-movement', details || 'Excessive head movement');
       } else if (type === 'cell_phone') {
         setProctoringViolations(prev => ({ ...prev, cellPhone: (prev.cellPhone || 0) + 1 }));
+        logProctoringViolation('cell-phone', details || 'Secondary mobile device / camera detected');
         setActiveViolationWarning('⚠️ Secondary mobile device / camera detected! Please remove all external devices immediately.');
       }
     }
@@ -684,6 +691,7 @@ function TakeExamContent() {
           proctoringViolationTriggered: !!proctoringViolationTriggered,
           micBypassed: !!micBypassed,
           proctoringSnapshots: (proctoringSnapshots || []).slice(-5),
+          violationLogs: (violationLogs || []).slice(-30),
           violations: {
             tabOutCount: activeTabViolations,
             noFaceCount: proctoringViolations.noFace || 0,

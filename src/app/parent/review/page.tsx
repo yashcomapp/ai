@@ -1126,6 +1126,18 @@ export default function ParentReviewPanel() {
                 <p style={{ margin: '4px 0' }}><strong>Date / तारीख:</strong> {formatDate(selectedReview.date)}</p>
                 <p style={{ margin: '4px 0' }}><strong>Submission Type / प्रकार:</strong> Subjective Home Test / विषयनिष्ठ परीक्षा</p>
                 <p style={{ margin: '4px 0' }}><strong>Tab Switches / टैब बदलाव:</strong> {selectedReview.tabViolations || 0} times</p>
+                {Array.isArray(selectedReview.violationLogs) && selectedReview.violationLogs.length > 0 && (
+                  <div style={{ marginTop: '8px', padding: '8px 10px', borderRadius: '6px', background: 'var(--danger-bg, rgba(231,76,60,0.08))', border: '1px solid var(--danger-border, rgba(231,76,60,0.25))', fontSize: '11.5px', color: 'var(--danger)' }}>
+                    <strong>Violation Reasons:</strong>
+                    <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+                      {selectedReview.violationLogs.map((log: any, idx: number) => (
+                        <li key={idx} style={{ marginBottom: '2px' }}>
+                          <strong>{log.type}</strong>: {log.reason}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
 
               {/* Detailed Subjective Grading Form */}

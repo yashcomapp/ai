@@ -7,6 +7,7 @@ import { ref, onValue, set, push, off, remove } from 'firebase/database';
 import { deleteField, doc, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase/firestore';
 import { RTC_CONFIG } from '@/lib/rtcConfig';
+import { ViolationLogEntry } from '@/types/attempt.types';
 
 interface UseLiveExamProps {
   examId: string;
@@ -62,6 +63,25 @@ export function useLiveExam({
   const [micBypassed, setMicBypassed] = useState(false);
   const [proctoringSnapshots, setProctoringSnapshots] = useState<ProctoringSnapshot[]>([]);
   const proctoringSnapshotsRef = useRef<ProctoringSnapshot[]>([]);
+
+  const [violationLogs, setViolationLogs] = useState<ViolationLogEntry[]>([]);
+  const violationLogsRef = useRef<ViolationLogEntry[]>([]);
+
+  const appendViolationLog = useCallback((entry: ViolationLogEntry) => {
+    if (violationLogsRef.current.length >= 30) return;
+    const updated = [...violationLogsRef.current, entry];
+    violationLogsRef.current = updated;
+    setViolationLogs(updated);
+  }, []);
+
+  const logProctoringViolation = useCallback((type: string, reason: string) => {
+    appendViolationLog({
+      type,
+      reason: reason || type,
+      timestamp: new Date().toISOString(),
+      category: 'proctoring'
+    });
+  }, [appendViolationLog]);
 
   const addProctoringSnapshot = useCallback((snapshot: ProctoringSnapshot) => {
     if (examType === 'practice') return;
@@ -122,7 +142,24 @@ export function useLiveExam({
       startTimeRef.current = Date.now();
     }
 
-    const recordViolation = (type: string) => {
+    const formatTabViolationReason = (type: string, detail?: string): string => {
+      switch (type) {
+        case 'tab-hidden':
+          return 'Switched browser tab or minimized window (document.hidden)';
+        case 'window-blur':
+          return 'Window lost focus (clicked outside exam window or OS popup/notification)';
+        case 'fullscreen-exit':
+          return 'Exited fullscreen mode';
+        case 'devtools-attempt':
+          return detail ? `Restricted shortcut attempted (${detail})` : 'Restricted DevTools / clipboard shortcut attempted';
+        case 'devtools-open':
+          return detail || 'Window/viewport size mismatch (DevTools, browser sidebar, or zoom)';
+        default:
+          return detail || type;
+      }
+    };
+
+    const recordViolation = (type: string, detail?: string) => {
       const now = Date.now();
       // 1. Startup grace period: ignore transient layout/permission/focus shifts in first 8s
       if (now - startTimeRef.current < 8000) {
@@ -144,6 +181,12 @@ export function useLiveExam({
       lastActiveRef.current = now;
       setIsInterrupted(true);
       setTabViolations(prev => prev + 1);
+      appendViolationLog({
+        type,
+        reason: formatTabViolationReason(type, detail),
+        timestamp: new Date(now).toISOString(),
+        category: 'tab'
+      });
     };
 
     const handleVisibilityChange = () => {
@@ -200,7 +243,8 @@ export function useLiveExam({
       ) {
         e.preventDefault();
         e.stopPropagation();
-        recordViolation('devtools-attempt');
+        const combo = e.key === 'F12' ? 'F12' : `${e.metaKey ? 'Cmd' : 'Ctrl'}${e.shiftKey ? '+Shift' : ''}+${key.toUpperCase()}`;
+        recordViolation('devtools-attempt', combo);
         return;
       }
 
@@ -222,10 +266,14 @@ export function useLiveExam({
     const checkDevTools = () => {
       if (examType === 'practice') return;
       const threshold = 160;
-      const widthDiff = window.outerWidth - window.innerWidth > threshold;
-      const heightDiff = window.outerHeight - window.innerHeight > threshold;
-      if (widthDiff || heightDiff) {
-        recordViolation('devtools-open');
+      const widthDiff = Math.round(window.outerWidth - window.innerWidth);
+      const heightDiff = Math.round(window.outerHeight - window.innerHeight);
+      if (widthDiff > threshold || heightDiff > threshold) {
+        const dpr = Number((window.devicePixelRatio || 1).toFixed(2));
+        recordViolation(
+          'devtools-open',
+          `Window/viewport size mismatch: outer=${window.outerWidth}x${window.outerHeight}, inner=${window.innerWidth}x${window.innerHeight} (widthDiff=${widthDiff}px, heightDiff=${heightDiff}px, dpr=${dpr})`
+        );
       }
     };
 
@@ -481,6 +529,7 @@ export function useLiveExam({
       queueLiveProctoringSession({
         currentQuestionIndex,
         answeredCount,
+        violationLogs: violationLogsRef.current,
         violations: {
           tabViolations,
           noFaceCount: proctoringViolations.noFace,
@@ -492,7 +541,7 @@ export function useLiveExam({
         }
       }, isUrgent);
     }
-  }, [currentQuestionIndex, answeredCount, tabViolations, proctoringViolations, awayTimeTotal]);
+  }, [currentQuestionIndex, answeredCount, tabViolations, proctoringViolations, awayTimeTotal, violationLogs]);
 
   const setupWebRTCSignaling = async (stream: MediaStream) => {
     if (mock || examType === 'practice') return;
@@ -750,6 +799,8 @@ export function useLiveExam({
     micBypassed,
     proctoringSnapshots,
     addProctoringSnapshot,
+    violationLogs,
+    logProctoringViolation,
     startCameraStream,
     stopCameraStream,
     cleanupProctoring

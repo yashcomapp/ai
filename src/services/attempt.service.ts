@@ -4,9 +4,10 @@ import { EvaluationService } from './evaluation.service';
 import { MasteryService } from './mastery.service';
 import { IntegrityService } from './integrity.service';
 import { AttemptRepository } from '@/repositories/attempt.repository';
-import { ProctoringViolations, QuestionDetail, ExamAttempt } from '@/types/attempt.types';
+import { ProctoringViolations, QuestionDetail, ExamAttempt, ViolationLogEntry } from '@/types/attempt.types';
 import { deriveTopicCodeFromQuestionCode, isMultipleChoiceType, parseAnswerList, resolveOptionDisplayText, getOptionText, toCanonicalQuestionType, CANONICAL_OBJECTIVE_TYPES } from '@/lib/questionTypes';
 import { invalidateCache } from '@/lib/firebase/cache';
+import { refreshStudentCorePartial } from '@/lib/studentDb';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { ChunkedBatch } from '@/lib/firebase/batch';
 import { getMidnightIST } from '@/lib/dateUtils';
@@ -39,6 +40,7 @@ export class AttemptService {
     disputedQuestionIds?: string[];
     isLate?: boolean;
     proctoringSnapshots?: any[];
+    violationLogs?: ViolationLogEntry[];
   }): Promise<{
     alreadySubmitted: boolean;
     score: number;
@@ -70,7 +72,8 @@ export class AttemptService {
       abandoned,
       disputedQuestionIds = [],
       isLate: passedIsLate,
-      proctoringSnapshots: incomingSnapshots
+      proctoringSnapshots: incomingSnapshots,
+      violationLogs: incomingViolationLogs
     } = params;
 
     assertCanonicalStudentCode(studentCode);
@@ -369,6 +372,18 @@ export class AttemptService {
         sanitizedViolations = restViolations;
       }
 
+      const sanitizedViolationLogs: ViolationLogEntry[] = Array.isArray(incomingViolationLogs)
+        ? incomingViolationLogs
+            .filter((v): v is ViolationLogEntry => Boolean(v && typeof v === 'object' && v.reason))
+            .slice(-30)
+            .map(v => ({
+              type: String(v.type || 'unknown').slice(0, 64),
+              reason: String(v.reason).slice(0, 300),
+              timestamp: String(v.timestamp || new Date().toISOString()),
+              category: v.category === 'proctoring' ? 'proctoring' : 'tab'
+            }))
+        : [];
+
       // Write 1. Create Exam Attempt using AttemptRepository in tx
       const attemptData = {
         examId: examId,
@@ -396,6 +411,7 @@ export class AttemptService {
         proctoringViolationTriggered: !!proctoringViolationTriggered,
         micAvailable: micBypassed !== undefined ? !micBypassed : true,
         violations: sanitizedViolations || null,
+        ...(sanitizedViolationLogs.length > 0 ? { violationLogs: sanitizedViolationLogs } : {}),
         ...(rawSnapshots.length > 0 ? {
           proctoringSnapshots: rawSnapshots,
           proctoringSnapshotsExpiresAt: getMidnightIST(new Date()).toISOString(),
@@ -440,6 +456,7 @@ export class AttemptService {
         proctoringViolationTriggered: !!proctoringViolationTriggered,
         micAvailable: micBypassed !== undefined ? !micBypassed : true,
         violations: sanitizedViolations || null,
+        ...(sanitizedViolationLogs.length > 0 ? { violationLogs: sanitizedViolationLogs } : {}),
         ...(rawSnapshots.length > 0 ? {
           proctoringSnapshots: rawSnapshots,
           proctoringSnapshotsExpiresAt: getMidnightIST(new Date()).toISOString(),
@@ -525,9 +542,9 @@ export class AttemptService {
       };
     });
 
-    // Invalidate caches for this student & admin dashboard stats
+    // Incrementally refresh only exam-affected slices of student_core & invalidate derived views
     try {
-      invalidateCache(studentCode);
+      await refreshStudentCorePartial(studentCode, { scope: 'exam' });
       invalidateCache('admin_dashboard_');
       invalidateCache('topic-coverage');
     } catch (e) {}

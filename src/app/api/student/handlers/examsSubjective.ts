@@ -507,7 +507,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, message: 'Subjective exam started successfully.' });
     }
 
-    const { tabViolations, noFaceCount, multipleFacesCount, awayTimeTotal, timeSpentSeconds, proctoringViolationTriggered, micBypassed, violations } = body;
+    const { tabViolations, noFaceCount, multipleFacesCount, awayTimeTotal, timeSpentSeconds, proctoringViolationTriggered, micBypassed, violations, violationLogs } = body;
 
     if (!attemptId || !studentCode) {
       return NextResponse.json({ message: 'Missing parameters (attemptId, studentCode).' }, { status: 400 });
@@ -585,6 +585,18 @@ export async function POST(req: NextRequest) {
       } catch {}
     }
 
+    const sanitizedViolationLogs = Array.isArray(violationLogs)
+      ? violationLogs
+          .filter((v: any) => Boolean(v && typeof v === 'object' && v.reason))
+          .slice(-30)
+          .map((v: any) => ({
+            type: String(v.type || 'unknown').slice(0, 64),
+            reason: String(v.reason).slice(0, 300),
+            timestamp: String(v.timestamp || new Date().toISOString()),
+            category: v.category === 'proctoring' ? 'proctoring' : 'tab'
+          }))
+      : [];
+
     const submissionUpdates: any = {
       status: 'completed',
       completedAt: new Date(),
@@ -600,7 +612,8 @@ export async function POST(req: NextRequest) {
       isOvertime: isOvertime,
       proctoringViolationTriggered: !!proctoringViolationTriggered,
       micAvailable: micBypassed !== undefined ? !micBypassed : true,
-      violations: violations || null
+      violations: violations || null,
+      ...(sanitizedViolationLogs.length > 0 ? { violationLogs: sanitizedViolationLogs } : {})
     };
 
     await attemptRef.update(submissionUpdates);
