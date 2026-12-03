@@ -557,18 +557,25 @@ export function getCanonicalQuestionVault(q: any): CanonicalQuestionVault {
   const v = String(q.vault || q.pool || '').trim().toLowerCase();
   const c = String(q.examCategory || '').trim().toLowerCase();
 
-  // Foundation & Mock are identical SSOT aliases
-  if (v === 'mock' || v === 'foundation' || c === 'foundation' || c === 'mock') {
+  // 1. Authoritative explicit vault/pool takes strict precedence over legacy examCategory
+  if (v === 'mock' || v === 'foundation') {
     return 'foundation';
   }
-
-  // Practice
-  if (v === 'practice' || c === 'practice') {
+  if (v === 'practice') {
     return 'practice';
   }
+  if (v === 'exam') {
+    return 'exam';
+  }
 
-  // Exam
-  if (v === 'exam' || c === 'standard' || c === 'school' || c === 'objective') {
+  // 2. Fallback to examCategory only when vault/pool is absent or non-canonical
+  if (c === 'foundation' || c === 'mock') {
+    return 'foundation';
+  }
+  if (c === 'practice') {
+    return 'practice';
+  }
+  if (c === 'standard' || c === 'school' || c === 'objective') {
     return 'exam';
   }
 

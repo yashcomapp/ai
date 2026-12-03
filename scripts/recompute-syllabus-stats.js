@@ -7,7 +7,7 @@ const { registerTsHook } = require('./ts-loader.js');
 registerTsHook();
 
 const { adminDb } = require('../src/lib/firebase/admin.ts');
-const { SYLLABUS_STATS_COLLECTION, SYLLABUS_STATS_VERSION } = require('../src/lib/syllabusStats.ts');
+const { SYLLABUS_STATS_COLLECTION, SYLLABUS_STATS_VERSION, getQuestionSsotDefects, isTopicQtyCompliant } = require('../src/lib/syllabusStats.ts');
 const { getCanonicalBoardCode, getCanonicalClass, getCanonicalSubjectCode, matchTopicCode } = require('../src/lib/syllabusUtils.ts');
 
 async function recomputeStatsForSubject(docId) {
@@ -33,15 +33,22 @@ async function recomputeStatsForSubject(docId) {
   console.log(`Found ${qSnap.size} total questions.`);
 
   const questionsList = [];
+  const defectiveDocIds = [];
   qSnap.forEach(d => {
-    const q = d.data();
+    const q = { ...d.data(), id: d.id };
+    const errs = getQuestionSsotDefects(q);
+    if (errs.length > 0) defectiveDocIds.push({ id: d.id, errs });
     questionsList.push({
       id: d.id,
       topicCode: q.topicCode || '',
       isObjective: q.type !== 'SDF' && q.type !== 'SSA' && q.type !== 'SLA' && q.type !== 'SLN' && q.type !== 'SLP' && q.type !== 'SSR' && q.type !== 'SSN',
-      vault: q.vault || 'exam'
+      vault: q.vault || 'exam',
+      hasDefect: errs.length > 0
     });
   });
+  if (defectiveDocIds.length > 0) {
+    console.log(`[SSOT QUALITY] ${docId} has ${defectiveDocIds.length} defective docs:`, defectiveDocIds.slice(0, 10));
+  }
 
   // Query exams and subjectiveExams for this class and subject to compute accurate coverage
   const classVariations = Array.from(new Set([cls, Number(cls), sylData.class].filter(v => v !== undefined && v !== '')));
@@ -87,12 +94,17 @@ async function recomputeStatsForSubject(docId) {
 
   const topicsStatsMap = {};
   const chaptersStatsMap = {};
+  let totalLeafTopics = 0;
+  let qtyCompliantTopics = 0;
+  let qualityDefectDocs = 0;
+  let qualityDefectTopics = 0;
 
   (sylData.chapters || []).forEach(chap => {
     const chapNumStr = String(chap.number ?? '').trim();
     let chapObjExam = 0, chapSubjExam = 0;
     let chapObjPrac = 0, chapSubjPrac = 0;
     let chapObjFoun = 0, chapSubjFoun = 0;
+    let chapDefects = 0;
 
     let leafTopicsTotal = 0;
     let leafTopicsTested = 0;
@@ -121,6 +133,7 @@ async function recomputeStatsForSubject(docId) {
         let aggObjExam = 0, aggSubjExam = 0;
         let aggObjPrac = 0, aggSubjPrac = 0;
         let aggObjFoun = 0, aggSubjFoun = 0;
+        let aggDefects = 0;
 
         subtopics.forEach((sub, sIdx) => {
           const subNumStr = String(sub.number || `${topNumStr}.${sIdx + 1}`).trim();
@@ -133,6 +146,7 @@ async function recomputeStatsForSubject(docId) {
           const sSubjPrac = subQs.filter(q => !q.isObjective && q.vault === 'practice').length;
           const sObjFoun = subQs.filter(q => q.isObjective && q.vault === 'foundation').length;
           const sSubjFoun = subQs.filter(q => !q.isObjective && q.vault === 'foundation').length;
+          const sDefects = subQs.filter(q => q.hasDefect).length;
 
           let subTests = 0;
           examsList.forEach(exam => {
@@ -159,14 +173,23 @@ async function recomputeStatsForSubject(docId) {
               practice: { objective: sObjPrac, subjective: sSubjPrac },
               foundation: { objective: sObjFoun, subjective: sSubjFoun }
             },
-            testsCount: subFinalTests
+            testsCount: subFinalTests,
+            qualityDefects: sDefects
           };
           topicsStatsMap[subCode] = entry;
           topicsStatsMap[`${chapNumStr}:${subNumStr}`] = entry;
 
+          totalLeafTopics++;
+          if (isTopicQtyCompliant(entry.vaultCounts)) qtyCompliantTopics++;
+          if (sDefects > 0) {
+            qualityDefectTopics++;
+            qualityDefectDocs += sDefects;
+          }
+
           aggObjExam += sObjExam; aggSubjExam += sSubjExam;
           aggObjPrac += sObjPrac; aggSubjPrac += sSubjPrac;
           aggObjFoun += sObjFoun; aggSubjFoun += sSubjFoun;
+          aggDefects += sDefects;
         });
 
         const parentTestsCount = Math.max(directTopicTests, ...subtopics.map((sub, sIdx) => {
@@ -181,7 +204,8 @@ async function recomputeStatsForSubject(docId) {
             practice: { objective: aggObjPrac, subjective: aggSubjPrac },
             foundation: { objective: aggObjFoun, subjective: aggSubjFoun }
           },
-          testsCount: parentTestsCount
+          testsCount: parentTestsCount,
+          qualityDefects: aggDefects
         };
         topicsStatsMap[topCode] = parentEntry;
         topicsStatsMap[`${chapNumStr}:${topNumStr}`] = parentEntry;
@@ -189,6 +213,7 @@ async function recomputeStatsForSubject(docId) {
         chapObjExam += aggObjExam; chapSubjExam += aggSubjExam;
         chapObjPrac += aggObjPrac; chapSubjPrac += aggSubjPrac;
         chapObjFoun += aggObjFoun; chapSubjFoun += aggSubjFoun;
+        chapDefects += aggDefects;
       } else {
         const topQs = questionsList.filter(q => q.topicCode === topCode);
         const tObjExam = topQs.filter(q => q.isObjective && q.vault === 'exam').length;
@@ -197,6 +222,7 @@ async function recomputeStatsForSubject(docId) {
         const tSubjPrac = topQs.filter(q => !q.isObjective && q.vault === 'practice').length;
         const tObjFoun = topQs.filter(q => q.isObjective && q.vault === 'foundation').length;
         const tSubjFoun = topQs.filter(q => !q.isObjective && q.vault === 'foundation').length;
+        const tDefects = topQs.filter(q => q.hasDefect).length;
 
         allTestsCountsUnderChapter.push(directTopicTests);
         leafTopicsTotal++;
@@ -208,14 +234,23 @@ async function recomputeStatsForSubject(docId) {
             practice: { objective: tObjPrac, subjective: tSubjPrac },
             foundation: { objective: tObjFoun, subjective: tSubjFoun }
           },
-          testsCount: directTopicTests
+          testsCount: directTopicTests,
+          qualityDefects: tDefects
         };
         topicsStatsMap[topCode] = entry;
         topicsStatsMap[`${chapNumStr}:${topNumStr}`] = entry;
 
+        totalLeafTopics++;
+        if (isTopicQtyCompliant(entry.vaultCounts)) qtyCompliantTopics++;
+        if (tDefects > 0) {
+          qualityDefectTopics++;
+          qualityDefectDocs += tDefects;
+        }
+
         chapObjExam += tObjExam; chapSubjExam += tSubjExam;
         chapObjPrac += tObjPrac; chapSubjPrac += tSubjPrac;
         chapObjFoun += tObjFoun; chapSubjFoun += tSubjFoun;
+        chapDefects += tDefects;
       }
     });
 
@@ -233,7 +268,8 @@ async function recomputeStatsForSubject(docId) {
       totalTopicsCount: leafTopicsTotal,
       conductedTopicsCount: leafTopicsTested,
       examStatus: chapExamStatus,
-      testsCount: chapTestsCount
+      testsCount: chapTestsCount,
+      qualityDefects: chapDefects
     };
   });
 
@@ -247,7 +283,13 @@ async function recomputeStatsForSubject(docId) {
     examsStale: false,
     updatedAt: Date.now(),
     chapters: chaptersStatsMap,
-    topics: topicsStatsMap
+    topics: topicsStatsMap,
+    ssotSummary: {
+      totalLeafTopics,
+      qtyCompliantTopics,
+      qualityDefectDocs,
+      qualityDefectTopics
+    }
   };
 
   await adminDb.collection(SYLLABUS_STATS_COLLECTION).doc(docId).set(statsDoc);

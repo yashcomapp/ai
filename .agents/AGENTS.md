@@ -66,6 +66,7 @@
 
 ### J. Question Bank & Exam Deduplication (`src/lib/questionSimilarity.ts`)
 - **Rule**: Automated question generation and lottery algorithms MUST utilize `isNearDuplicateQuestion` in [`src/lib/questionSimilarity.ts`](file:///c:/Users/Admin/.gemini/antigravity/scratch/los-next/src/lib/questionSimilarity.ts) to prevent questions that differ by only 1–2 filler words from being duplicated.
+- **No Loop-Based / Templated Questions**: NEVER generate questions using `for`/`while` loops over parameter arrays, number-swapping templates, or `(Variant N)` suffixes that clone the same stem/structure with different numbers or minor word substitutions. Every question must be individually authored with a distinct conceptual angle, scenario, and reasoning path.
 
 ### K. Question Code & Type Standards (`src/lib/questionTypes.ts`)
 - **Rule**: ALL questions in the Question Bank MUST follow the standard naming convention:
@@ -166,6 +167,7 @@
 - **Rule**: All topics and subtopics adhere to ONE unified competitive standard across all 3 vaults:
   - **Standard Topic Pack**: **65 Questions Total** (strictly **35 Exam Vault**, **20 Practice Vault**, **10 Foundation Vault** — high difficulty & reasoning questions).
   - **Single Competitive Quality Standard**: Every question across all 3 vaults must be of competitive examination standard (rigorous conceptual depth, analytical reasoning, and 4 plausible options with structured 3-part step-by-step solutions).
+  - **No Loop-Based / Programmatic Template Questions**: Loop-generated or parameter-swapped clones (e.g. `for`-loop number permutations, boilerplate stem cloning, or `(Variant N)` duplicates) are strictly forbidden across all vaults; each of the 65 questions in a topic pack must test a genuinely distinct concept, application, or problem scenario.
   - **Universal Practice Quota & Vault Architecture**:
     - Standard **2 Practice Sets** ($2 \times 6 = 12$ questions target, max 2 sets to achieve mastery).
     - **Set 1 (Universal Baseline)**: 6 standard diagnostic questions common across all students to assess concept grounding.
