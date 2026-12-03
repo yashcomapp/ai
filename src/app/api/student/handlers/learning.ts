@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
 
     const data = await getStudentLearningData(student.userData, undefined, bypassCache);
     if (studentCode) {
-      setInCache(cacheKey, data, 180000); // 180s in-memory cache
+      setInCache(cacheKey, data, 300000); // 5 min in-memory cache (patched/invalidated on submit)
     }
     return NextResponse.json(data, { headers: responseHeaders });
 

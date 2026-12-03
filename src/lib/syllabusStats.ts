@@ -1,9 +1,17 @@
 import { adminDb } from '@/lib/firebase/admin';
 import { getCachedSyllabus, invalidateCache } from '@/lib/firebase/cache';
 import { getCanonicalBoardCode, getCanonicalClass, getCanonicalSubjectCode } from '@/lib/syllabusUtils';
+import { validateQuestion, isSubjectiveType } from '@/lib/questionTypes';
+import { validateQuestionCurriculum } from '@/lib/curriculumGuard';
 
 export const SYLLABUS_STATS_COLLECTION = 'syllabusStats';
 export const SYLLABUS_STATS_VERSION = 1;
+
+export const SSOT_VAULT_QUOTAS = {
+  exam: 35,
+  practice: 20,
+  foundation: 10,
+} as const;
 
 export interface VaultCounts {
   exam: { objective: number; subjective: number };
@@ -17,11 +25,20 @@ export interface ChapterStatsEntry {
   conductedTopicsCount: number;
   examStatus: 'all_conducted' | 'partial_conducted' | 'unconducted';
   testsCount: number;
+  qualityDefects?: number;
 }
 
 export interface TopicStatsEntry {
   vaultCounts: VaultCounts;
   testsCount: number;
+  qualityDefects?: number;
+}
+
+export interface SsotSummary {
+  totalLeafTopics: number;
+  qtyCompliantTopics: number;
+  qualityDefectDocs: number;
+  qualityDefectTopics: number;
 }
 
 export interface SyllabusStatsDoc {
@@ -35,6 +52,52 @@ export interface SyllabusStatsDoc {
   updatedAt: number;
   chapters: Record<string, ChapterStatsEntry>;
   topics: Record<string, TopicStatsEntry>;
+  ssotSummary?: SsotSummary;
+}
+
+/**
+ * Returns true if a topic's vaultCounts satisfy the unified 35 Exam / 20 Practice / 10 Foundation SSOT quota.
+ */
+export function isTopicQtyCompliant(vc?: VaultCounts): boolean {
+  if (!vc) return false;
+  const exam = (vc.exam?.objective || 0) + (vc.exam?.subjective || 0);
+  const practice = (vc.practice?.objective || 0) + (vc.practice?.subjective || 0);
+  const foundation = (vc.foundation?.objective || 0) + (vc.foundation?.subjective || 0);
+  return (
+    exam >= SSOT_VAULT_QUOTAS.exam &&
+    practice >= SSOT_VAULT_QUOTAS.practice &&
+    foundation >= SSOT_VAULT_QUOTAS.foundation
+  );
+}
+
+const SKIP_OPT_MATCH_TYPES = new Set([
+  'OFB', 'ONE', 'SUB', 'SDF', 'SLP', 'SSA', 'SSR', 'SSN', 'SLA', 'SLN',
+]);
+
+/**
+ * Canonical SSOT quality check for a single question document.
+ * Returns an empty array when the question is 100% SSOT-compliant.
+ */
+export function getQuestionSsotDefects(q: any): string[] {
+  const errs: string[] = [];
+  const curr = validateQuestionCurriculum(q);
+  if (!curr.valid) errs.push(...curr.errors.map((e: string) => `curr:${e}`));
+
+  const vErrs = validateQuestion(q, isSubjectiveType(q.type) ? 'subjective' : 'objective').filter((e: string) => {
+    if (SKIP_OPT_MATCH_TYPES.has(q.type) && e.includes('Correct answer does not match any items in options list')) {
+      return false;
+    }
+    return true;
+  });
+  errs.push(...vErrs);
+
+  if (q.vault === 'foundation' && q.difficulty === 'easy') {
+    errs.push('foundation_easy');
+  }
+  if (!q.solution && !q.explanation && (!Array.isArray(q.answerLines) || q.answerLines.length === 0)) {
+    errs.push('missing_solution');
+  }
+  return errs;
 }
 
 /**

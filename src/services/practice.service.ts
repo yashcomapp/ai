@@ -10,7 +10,7 @@ import { notifyReviewPending } from '@/lib/notifications';
 import { invalidateCache } from '@/lib/firebase/cache';
 import { evaluateSessionSincerity } from '@/lib/practiceTimeUtils';
 import { calculateSrsSchedule } from '@/lib/srsRotation';
-import { getRequiredConfidence } from '@/lib/studentDb';
+import { getRequiredConfidence, refreshStudentCorePartial } from '@/lib/studentDb';
 import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { assertCanonicalStudentCode, assertCanonicalTopicCode } from '@/lib/canonicalValidation';
@@ -644,9 +644,23 @@ export class PracticeService {
       }
     }
 
-    // Invalidate caches for this student & admin dashboard stats
+    // Incrementally patch student_core cache (1 read) & invalidate derived dashboard/learning views
     try {
-      invalidateCache(studentCode);
+      await refreshStudentCorePartial(studentCode, {
+        scope: 'practice',
+        topicCode,
+        logId,
+        practiceReviewData: {
+          topicCode,
+          score: correctCount,
+          totalMarks: evaluations.length - disputedCount,
+          percentage: scorePercent,
+          createdAt: now,
+          type: 'practice',
+          practiceSetNumber: practiceNumber,
+          studentCode,
+        },
+      });
       invalidateCache('admin_dashboard_');
     } catch (e) {}
 

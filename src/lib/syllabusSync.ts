@@ -2,7 +2,13 @@ import * as admin from 'firebase-admin';
 import { adminDb } from '@/lib/firebase/admin';
 import { isSubjectiveType, isQuestionInVault } from '@/lib/questionTypes';
 import { invalidateCache } from '@/lib/firebase/cache';
-import { SYLLABUS_STATS_COLLECTION, VaultCounts, markSyllabusStatsStale } from '@/lib/syllabusStats';
+import {
+  SYLLABUS_STATS_COLLECTION,
+  VaultCounts,
+  markSyllabusStatsStale,
+  getQuestionSsotDefects,
+  isTopicQtyCompliant,
+} from '@/lib/syllabusStats';
 
 function emptyVaultCounts(): VaultCounts {
   return {
@@ -100,16 +106,22 @@ export async function syncTopicCountsToSyllabus(topicCodes: string[]) {
       const topicObjCounts: Record<string, number> = {};
       const topicSubjCounts: Record<string, number> = {};
       const topicVaultCounts: Record<string, VaultCounts> = {};
+      const topicQualityDefects: Record<string, number> = {};
 
       for (let i = 0; i < queryCodeList.length; i += 10) {
         const chunk = queryCodeList.slice(i, i + 10);
         const qSnap = await adminDb.collection('questions')
           .where('topicCode', 'in', chunk)
-          .select('topicCode', 'type', 'vault', 'examCategory', 'category')
+          .select(
+            'topicCode', 'type', 'vault', 'examCategory', 'category',
+            'text', 'questionText', 'options', 'correctAnswer', 'correctAnswers',
+            'solution', 'explanation', 'answerLines', 'difficulty',
+            'boardCode', 'class', 'subjectCode', 'chapterNumber', 'questionCode'
+          )
           .get();
 
         qSnap.docs.forEach(qDoc => {
-          const q = qDoc.data();
+          const q: any = { ...qDoc.data(), id: qDoc.id };
           const tCode = q.topicCode;
           const type = q.type || '';
           if (!tCode) return;
@@ -128,6 +140,10 @@ export async function syncTopicCountsToSyllabus(topicCodes: string[]) {
               else topicVaultCounts[tCode][v].objective += 1;
             }
           });
+
+          if (getQuestionSsotDefects(q).length > 0) {
+            topicQualityDefects[tCode] = (topicQualityDefects[tCode] || 0) + 1;
+          }
         });
       }
 
@@ -259,41 +275,76 @@ export async function syncTopicCountsToSyllabus(topicCodes: string[]) {
 
           queryCodeList.forEach(code => {
             const vc = topicVaultCounts[code] || emptyVaultCounts();
+            const qd = topicQualityDefects[code] || 0;
             const existingEntry = updatedStatsTopics[code] || { testsCount: 0 };
             updatedStatsTopics[code] = {
               ...existingEntry,
               vaultCounts: vc,
+              qualityDefects: qd,
             };
           });
 
-          // Recompute chapter-level vaultCounts for touched chapters from updated topics
+          // Recompute chapter-level vaultCounts & qualityDefects for touched chapters, plus ssotSummary
+          let totalLeafTopics = 0;
+          let qtyCompliantTopics = 0;
+          let qualityDefectDocs = 0;
+          let qualityDefectTopics = 0;
+
           updatedChapters.forEach((ch: any) => {
             const chNum = String(ch.number);
-            if (!touchedChapters.has(chNum)) return;
+            const isTouchedChap = touchedChapters.has(chNum);
             const chVault = emptyVaultCounts();
+            let chDefects = 0;
+
             (ch.topics || []).forEach((t: any) => {
               const tCode = t.topicCode;
               const subs = Array.isArray(t.subtopics) ? t.subtopics : [];
               if (subs.length > 0) {
-                subs.forEach((st: any) => {
-                  addVaultCounts(chVault, updatedStatsTopics[st.topicCode]?.vaultCounts);
-                });
-                // Also aggregate parent topic's vaultCounts from its subtopics
                 const parentVault = emptyVaultCounts();
+                let parentDefects = 0;
                 subs.forEach((st: any) => {
-                  addVaultCounts(parentVault, updatedStatsTopics[st.topicCode]?.vaultCounts);
+                  const stEntry = updatedStatsTopics[st.topicCode];
+                  totalLeafTopics++;
+                  if (isTopicQtyCompliant(stEntry?.vaultCounts)) qtyCompliantTopics++;
+                  const stDef = stEntry?.qualityDefects || 0;
+                  if (stDef > 0) {
+                    qualityDefectTopics++;
+                    qualityDefectDocs += stDef;
+                  }
+                  if (isTouchedChap) {
+                    addVaultCounts(chVault, stEntry?.vaultCounts);
+                    addVaultCounts(parentVault, stEntry?.vaultCounts);
+                    chDefects += stDef;
+                    parentDefects += stDef;
+                  }
                 });
-                if (tCode && updatedStatsTopics[tCode]) {
-                  updatedStatsTopics[tCode] = { ...updatedStatsTopics[tCode], vaultCounts: parentVault };
+                if (isTouchedChap && tCode && updatedStatsTopics[tCode]) {
+                  updatedStatsTopics[tCode] = {
+                    ...updatedStatsTopics[tCode],
+                    vaultCounts: parentVault,
+                    qualityDefects: parentDefects,
+                  };
                 }
               } else if (tCode) {
-                addVaultCounts(chVault, updatedStatsTopics[tCode]?.vaultCounts);
+                const tEntry = updatedStatsTopics[tCode];
+                totalLeafTopics++;
+                if (isTopicQtyCompliant(tEntry?.vaultCounts)) qtyCompliantTopics++;
+                const tDef = tEntry?.qualityDefects || 0;
+                if (tDef > 0) {
+                  qualityDefectTopics++;
+                  qualityDefectDocs += tDef;
+                }
+                if (isTouchedChap) {
+                  addVaultCounts(chVault, tEntry?.vaultCounts);
+                  chDefects += tDef;
+                }
               }
             });
-            if (updatedStatsChapters[chNum]) {
+            if (isTouchedChap && updatedStatsChapters[chNum]) {
               updatedStatsChapters[chNum] = {
                 ...updatedStatsChapters[chNum],
                 vaultCounts: chVault,
+                qualityDefects: chDefects,
               };
             }
           });
@@ -301,6 +352,12 @@ export async function syncTopicCountsToSyllabus(topicCodes: string[]) {
           await statsRef.set({
             topics: updatedStatsTopics,
             chapters: updatedStatsChapters,
+            ssotSummary: {
+              totalLeafTopics,
+              qtyCompliantTopics,
+              qualityDefectDocs,
+              qualityDefectTopics,
+            },
             questionsStale: false,
             updatedAt: Date.now(),
           }, { merge: true });

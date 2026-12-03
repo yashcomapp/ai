@@ -1,7 +1,7 @@
 import { getStudentMode } from '@/types/user.types';
 import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
-import { getCachedSyllabus, getCachedBatches, getFromCache, setInCache } from '@/lib/firebase/cache';
+import { getCachedSyllabus, getCachedBatches, getFromCache, setInCache, invalidateCache } from '@/lib/firebase/cache';
 import { getCachedSyllabusTopicsMap, fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { calculateUnifiedMetrics, extractConductedTopicCodes, getRequiredConfidence, classifyAssignedTopics, isExamConductedOrPast } from '@/lib/dashboardMetrics';
@@ -304,10 +304,11 @@ export async function loadStudentCoreData(
         adminDb.collection('parentReviews')
           .where('studentCode', '==', studentCode)
           .where('type', '==', 'practice')
+          .select('topicCode', 'score', 'totalMarks', 'percentage', 'createdAt', 'type', 'practiceSetNumber', 'studentCode')
           .orderBy('createdAt', 'desc')
-          .limit(500)
+          .limit(200)
           .get()
-          .catch(() => adminDb.collection('parentReviews').where('studentCode', '==', studentCode).where('type', '==', 'practice').get()),
+          .catch(() => adminDb.collection('parentReviews').where('studentCode', '==', studentCode).where('type', '==', 'practice').select('topicCode', 'score', 'totalMarks', 'percentage', 'createdAt', 'type', 'practiceSetNumber', 'studentCode').limit(200).get()),
         adminDb.collection('integrityScores')
           .where('studentCode', '==', studentCode)
           .get()
@@ -328,7 +329,7 @@ export async function loadStudentCoreData(
     integritySnapshot
   };
 
-    setInCache(cacheKey, coreData, 180 * 1000);
+    setInCache(cacheKey, coreData, 900 * 1000); // 15 min TTL (patched/invalidated on submit)
     return coreData;
   })();
 
@@ -341,6 +342,87 @@ export async function loadStudentCoreData(
     });
   }
   return fetchPromise;
+}
+
+/**
+ * Invalidates only the derived dashboard/learning JSON caches for a student,
+ * preserving the heavy student_core_* Firestore snapshot cache when patched in-place.
+ */
+export function invalidateStudentComputedCaches(studentCode: string) {
+  invalidateCache(`student_dashboard_${studentCode}`);
+  invalidateCache(`student_dashboard_fn_`);
+  invalidateCache(`student_learning_${studentCode}`);
+  invalidateCache(`learning_data_${studentCode}`);
+  invalidateCache(`parent_dashboard_`);
+  invalidateCache(`parent_learning_${studentCode}`);
+}
+
+/**
+ * Incrementally updates cached StudentCoreData after a practice or objective exam submission
+ * so the subsequent dashboard/learning reload does not re-read 350-400 unchanged Firestore docs.
+ */
+export async function refreshStudentCorePartial(
+  studentCode: string,
+  opts:
+    | { scope: 'practice'; topicCode: string; logId?: string; practiceReviewData?: any }
+    | { scope: 'exam' }
+) {
+  const fullKey = `student_core_${studentCode}_full`;
+  const cached = getFromCache<StudentCoreData>(fullKey);
+  if (!cached) {
+    invalidateCache(studentCode);
+    return;
+  }
+
+  try {
+    if (opts.scope === 'practice') {
+      const masteryDocId = `${studentCode}_${opts.topicCode}`;
+      const mSnap = await adminDb.collection('studentTopicMastery').doc(masteryDocId).get();
+      if (mSnap.exists) {
+        const existingDocs = cached.masterySnapshot?.docs || [];
+        const filtered = existingDocs.filter((d: any) => d.id !== masteryDocId);
+        cached.masterySnapshot = { docs: [mSnap, ...filtered] };
+      }
+      if (opts.practiceReviewData && opts.logId) {
+        const prDocs = cached.parentReviewsSnapshot?.docs || [];
+        const syntheticDoc = {
+          id: opts.logId,
+          data: () => opts.practiceReviewData,
+        };
+        cached.parentReviewsSnapshot = {
+          docs: [syntheticDoc, ...prDocs.filter((d: any) => d.id !== opts.logId)],
+        };
+      }
+      setInCache(fullKey, cached, 900 * 1000);
+      invalidateStudentComputedCaches(studentCode);
+      return;
+    }
+
+    // scope === 'exam': refresh only reviews, examAttempts, and studentTopicMastery
+    const [reviewsSnapshot, examAttemptsSnapshot, masterySnapshot] = await Promise.all([
+      adminDb.collection('reviews')
+        .where('studentCode', '==', studentCode)
+        .orderBy('completedAt', 'desc')
+        .limit(100)
+        .get()
+        .catch(() => adminDb.collection('reviews').where('studentCode', '==', studentCode).get()),
+      adminDb.collection('examAttempts')
+        .where('studentCode', '==', studentCode)
+        .select('examId', 'status', 'completedAt', 'score', 'totalMarks', 'percentage', 'scheduledDate')
+        .get(),
+      adminDb.collection('studentTopicMastery')
+        .where('studentCode', '==', studentCode)
+        .get(),
+    ]);
+    cached.reviewsSnapshot = reviewsSnapshot;
+    cached.examAttemptsSnapshot = examAttemptsSnapshot;
+    cached.masterySnapshot = masterySnapshot;
+    setInCache(fullKey, cached, 900 * 1000);
+    invalidateStudentComputedCaches(studentCode);
+  } catch (err) {
+    console.warn('[studentDb] Partial core refresh failed, falling back to full invalidation:', err);
+    invalidateCache(studentCode);
+  }
 }
 
 export async function getDashboardData(uid: string, userData: any, rangeDays: number = 7, bypassCache: boolean = false) {
@@ -1459,7 +1541,7 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
     }
   };
 
-  setInCache(cacheKey, result, 180000); // 180s in-memory TTL (invalidated on exam/practice submit)
+  setInCache(cacheKey, result, 300000); // 5 min in-memory TTL (invalidated/patched on submit)
   return result;
 }
 

@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
     }
 
     const data = await getDashboardData(uid, userData, rangeDays, bypassCache);
-    setInCache(cacheKey, data, 120000); // 2m in-memory cache
+    setInCache(cacheKey, data, 300000); // 5 min in-memory cache (patched/invalidated on submit)
 
     return NextResponse.json(data, { headers: responseHeaders });
   } catch (error: any) {
