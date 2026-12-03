@@ -1860,7 +1860,9 @@ export function validateQuestion(q: any, questionType: 'objective' | 'subjective
         errors.push('Missing correctAnswers list.');
       } else if (Array.isArray(q.options) && q.options.length > 0) {
         q.correctAnswers.forEach((ans: any) => {
-          const isMatched = q.options.some((opt: any) => isOptionMatch(opt, ans));
+          const ansStr = String(ans || '').trim().toUpperCase();
+          const isLetterMatch = /^[A-D]$/.test(ansStr) && (ansStr.charCodeAt(0) - 65) < q.options.length;
+          const isMatched = isLetterMatch || q.options.some((opt: any) => isOptionMatch(opt, ans));
           if (!isMatched) {
             errors.push(`Correct answer "${ans}" not found in options list.`);
           }
