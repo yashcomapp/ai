@@ -14,9 +14,10 @@ const { areQuestionsTooSimilar, validateBatchDistinctness } = require('../src/li
 const { toCanonicalQuestionType, stripCitations, canonicalizeQuestionAnswers, validateQuestion } = require('../src/lib/questionTypes.ts');
 const { validateQuestionCurriculum } = require('../src/lib/curriculumGuard.ts');
 const { syncTopicCountsToSyllabus } = require('../src/lib/syllabusSync.ts');
+const { getQuestionSsotDefects } = require('../src/lib/syllabusStats.ts');
 
 const PLACEHOLDER_REGEX = /\b(todo|tbd|placeholder|lorem ipsum|sample question|dummy question|test question|coming soon|insert text)\b/i;
-const BAD_TEMPLATE_REGEX = /(recall the established principles|scientifically accurate conclusion when|identify the scientifically verified fact concerning|which principle governs .+ regarding|accurately applied when|correct scientific outcome is|in maharashtra state board class \d+|in balbharti class \d+)/i;
+const BAD_TEMPLATE_REGEX = /(recall the established principles|scientifically accurate conclusion when|identify the scientifically verified fact concerning|which principle governs .+ regarding|accurately applied when|correct scientific outcome is|in maharashtra state board class \d+|in balbharti class \d+|\(Variant\s+\d+\))/i;
 
 async function commitQuestionsFoolproof(questions, { dryRun = false, sourceLabel = 'manual' } = {}) {
   if (!Array.isArray(questions) || questions.length === 0) {
@@ -73,18 +74,12 @@ async function commitQuestionsFoolproof(questions, { dryRun = false, sourceLabel
       correctAnswers
     };
 
-    const valErrs = validateQuestion(normalizedQ, isObjective ? 'objective' : 'subjective');
-    if (valErrs.length > 0) {
-      errors.push(`#${i + 1} (${q.questionCode || q.topicCode}): ${valErrs.join('; ')}`);
-    }
-
-    const currErrs = validateQuestionCurriculum({
+    const ssotDefects = getQuestionSsotDefects({
       ...normalizedQ,
-      type: typeCode,
       chapterName: q.chapterName || q.chapterTitle || q.topicName || q.topic || ''
     });
-    if (!currErrs.valid) {
-      errors.push(`#${i + 1} (${q.questionCode || q.topicCode}): Curriculum guard: ${currErrs.errors.join('; ')}`);
+    if (ssotDefects.length > 0) {
+      errors.push(`#${i + 1} (${q.questionCode || q.topicCode}): SSOT defects: ${ssotDefects.join('; ')}`);
     }
 
     // Check SVG figure integrity if <svg is present
