@@ -2559,16 +2559,6 @@ function ExamReportContent() {
                     {selectedAttempt.micAvailable === false ? '⚠️ Offline' : '🟢 Active'}
                   </span>
                 </div>
-                {(selectedAttempt.deviceType || selectedAttempt.userAgent) && (
-                  <div style={{ fontSize: '11px', lineHeight: '1.3' }} title={selectedAttempt.userAgent || ''}>
-                    <strong style={{ color: 'var(--text-muted)' }}>Device:</strong>{' '}
-                    <span style={{ fontWeight: 600 }}>
-                      {selectedAttempt.deviceType === 'mobile' || /Android|iPhone|iPad|Mobile/i.test(selectedAttempt.userAgent || '')
-                        ? '📱 Mobile'
-                        : '💻 Desktop'}
-                    </span>
-                  </div>
-                )}
               </div>
 
               {/* Admin-Only Proctoring Audit Snapshots (Max 5, auto-purged at 12:00 AM on same day) */}
