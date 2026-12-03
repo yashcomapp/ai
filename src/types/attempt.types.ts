@@ -50,6 +50,8 @@ export interface ExamAttempt {
   tabViolations?: number;
   proctoringViolations?: ProctoringViolations;
   violationLogs?: ViolationLogEntry[];
+  userAgent?: string;
+  deviceType?: 'mobile' | 'desktop';
 }
 
 export interface ExamReview {
@@ -68,6 +70,8 @@ export interface ExamReview {
   tabViolations: number;
   proctoringViolations: ProctoringViolations;
   violationLogs?: ViolationLogEntry[];
+  userAgent?: string;
+  deviceType?: 'mobile' | 'desktop';
   wrongAnswers: { questionText: string; userAnswer: string; correctAnswer: any }[];
   unattemptedQuestions: { questionText: string; correctAnswer: any }[];
   questionDetails: QuestionDetail[];

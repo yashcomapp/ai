@@ -692,6 +692,8 @@ function TakeExamContent() {
           micBypassed: !!micBypassed,
           proctoringSnapshots: (proctoringSnapshots || []).slice(-5),
           violationLogs: (violationLogs || []).slice(-30),
+          userAgent: typeof navigator !== 'undefined' ? (navigator.userAgent || '').slice(0, 300) : '',
+          deviceType: (typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '')) ? 'mobile' : 'desktop',
           violations: {
             tabOutCount: activeTabViolations,
             noFaceCount: proctoringViolations.noFace || 0,

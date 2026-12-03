@@ -586,7 +586,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const { userAnswers, durationSpent, tabViolations, proctoringViolations, startedAt, proctoringViolationTriggered, micBypassed, disputedQuestionIds, proctoringSnapshots, violationLogs } = body;
+    const { userAnswers, durationSpent, tabViolations, proctoringViolations, startedAt, proctoringViolationTriggered, micBypassed, disputedQuestionIds, proctoringSnapshots, violationLogs, userAgent, deviceType } = body;
 
     if (!examId || !userAnswers) {
       return NextResponse.json({ message: 'Missing exam ID or user answers.' }, { status: 400 });
@@ -674,6 +674,8 @@ export async function POST(req: NextRequest) {
       micBypassed: micBypassed !== undefined ? !!micBypassed : undefined,
       violations: body.violations || null,
       violationLogs: Array.isArray(violationLogs) ? violationLogs : [],
+      userAgent: typeof userAgent === 'string' ? userAgent.slice(0, 300) : (req.headers.get('user-agent') || '').slice(0, 300),
+      deviceType: deviceType === 'mobile' || deviceType === 'desktop' ? deviceType : undefined,
       proctoringSnapshots: Array.isArray(proctoringSnapshots) ? proctoringSnapshots : (Array.isArray(body.screenshots) ? body.screenshots : []),
       disputedQuestionIds: Array.isArray(disputedQuestionIds) ? disputedQuestionIds : [],
       isLate: Boolean(body.isLate)

@@ -262,9 +262,10 @@ export function useLiveExam({
       e.stopPropagation();
     };
 
-    // DevTools docked dimension monitor
+    // DevTools docked dimension monitor (desktop only; mobile keyboards/bars trigger false positives)
+    const isMobileDevice = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
     const checkDevTools = () => {
-      if (examType === 'practice') return;
+      if (examType === 'practice' || isMobileDevice) return;
       const threshold = 160;
       const widthDiff = Math.round(window.outerWidth - window.innerWidth);
       const heightDiff = Math.round(window.outerHeight - window.innerHeight);
@@ -456,6 +457,8 @@ export function useLiveExam({
       status: 'in-progress',
       cameraAvailable: !!stream,
       micAvailable: stream ? stream.getAudioTracks().length > 0 && stream.getAudioTracks()[0].enabled : false,
+      userAgent: typeof navigator !== 'undefined' ? (navigator.userAgent || '').slice(0, 300) : '',
+      deviceType: (typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '')) ? 'mobile' : 'desktop',
       violations: {
         tabViolations: 0,
         noFaceCount: 0,

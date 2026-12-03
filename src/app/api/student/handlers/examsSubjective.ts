@@ -507,7 +507,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, message: 'Subjective exam started successfully.' });
     }
 
-    const { tabViolations, noFaceCount, multipleFacesCount, awayTimeTotal, timeSpentSeconds, proctoringViolationTriggered, micBypassed, violations, violationLogs } = body;
+    const { tabViolations, noFaceCount, multipleFacesCount, awayTimeTotal, timeSpentSeconds, proctoringViolationTriggered, micBypassed, violations, violationLogs, userAgent, deviceType } = body;
 
     if (!attemptId || !studentCode) {
       return NextResponse.json({ message: 'Missing parameters (attemptId, studentCode).' }, { status: 400 });
@@ -613,7 +613,9 @@ export async function POST(req: NextRequest) {
       proctoringViolationTriggered: !!proctoringViolationTriggered,
       micAvailable: micBypassed !== undefined ? !micBypassed : true,
       violations: violations || null,
-      ...(sanitizedViolationLogs.length > 0 ? { violationLogs: sanitizedViolationLogs } : {})
+      ...(sanitizedViolationLogs.length > 0 ? { violationLogs: sanitizedViolationLogs } : {}),
+      ...(typeof userAgent === 'string' && userAgent ? { userAgent: userAgent.slice(0, 300) } : {}),
+      ...(deviceType === 'mobile' || deviceType === 'desktop' ? { deviceType } : {})
     };
 
     await attemptRef.update(submissionUpdates);

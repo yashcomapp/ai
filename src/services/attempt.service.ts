@@ -41,6 +41,8 @@ export class AttemptService {
     isLate?: boolean;
     proctoringSnapshots?: any[];
     violationLogs?: ViolationLogEntry[];
+    userAgent?: string;
+    deviceType?: 'mobile' | 'desktop';
   }): Promise<{
     alreadySubmitted: boolean;
     score: number;
@@ -73,7 +75,9 @@ export class AttemptService {
       disputedQuestionIds = [],
       isLate: passedIsLate,
       proctoringSnapshots: incomingSnapshots,
-      violationLogs: incomingViolationLogs
+      violationLogs: incomingViolationLogs,
+      userAgent: incomingUserAgent,
+      deviceType: incomingDeviceType
     } = params;
 
     assertCanonicalStudentCode(studentCode);
@@ -412,6 +416,8 @@ export class AttemptService {
         micAvailable: micBypassed !== undefined ? !micBypassed : true,
         violations: sanitizedViolations || null,
         ...(sanitizedViolationLogs.length > 0 ? { violationLogs: sanitizedViolationLogs } : {}),
+        ...(incomingUserAgent ? { userAgent: String(incomingUserAgent).slice(0, 300) } : {}),
+        ...(incomingDeviceType ? { deviceType: incomingDeviceType } : {}),
         ...(rawSnapshots.length > 0 ? {
           proctoringSnapshots: rawSnapshots,
           proctoringSnapshotsExpiresAt: getMidnightIST(new Date()).toISOString(),
@@ -457,6 +463,8 @@ export class AttemptService {
         micAvailable: micBypassed !== undefined ? !micBypassed : true,
         violations: sanitizedViolations || null,
         ...(sanitizedViolationLogs.length > 0 ? { violationLogs: sanitizedViolationLogs } : {}),
+        ...(incomingUserAgent ? { userAgent: String(incomingUserAgent).slice(0, 300) } : {}),
+        ...(incomingDeviceType ? { deviceType: incomingDeviceType } : {}),
         ...(rawSnapshots.length > 0 ? {
           proctoringSnapshots: rawSnapshots,
           proctoringSnapshotsExpiresAt: getMidnightIST(new Date()).toISOString(),
