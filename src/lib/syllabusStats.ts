@@ -91,6 +91,14 @@ export function getQuestionSsotDefects(q: any): string[] {
   });
   errs.push(...vErrs);
 
+  const rawVault = String(q.vault || '').trim().toLowerCase();
+  const rawExamCat = String(q.examCategory || '').trim().toLowerCase();
+  if (rawVault && !['exam', 'practice', 'foundation', 'mock'].includes(rawVault)) {
+    errs.push('invalid_vault');
+  }
+  if (rawVault === 'practice' && (rawExamCat === 'foundation' || rawExamCat === 'mock')) {
+    errs.push('vault_examCategory_conflict');
+  }
   if (q.vault === 'foundation' && q.difficulty === 'easy') {
     errs.push('foundation_easy');
   }

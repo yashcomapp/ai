@@ -571,6 +571,17 @@ export async function POST(req: NextRequest) {
           options: cleanOptions
         });
 
+        const rawVault = String(item.vault || '').trim().toLowerCase();
+        if (rawVault && !['exam', 'practice', 'foundation', 'mock'].includes(rawVault)) {
+          return NextResponse.json({ message: `Question #${idx + 1} invalid vault "${item.vault}". Must be exam, practice, or foundation.` }, { status: 400 });
+        }
+        const resolvedVault = rawVault === 'mock' ? 'foundation' : (rawVault || (String(item.examCategory || '').toLowerCase() === 'foundation' || String(item.examCategory || '').toLowerCase() === 'mock' ? 'foundation' : 'practice'));
+        const resolvedDiff = ['easy', 'medium', 'hard'].includes(String(item.difficulty || '').trim().toLowerCase()) ? String(item.difficulty).trim().toLowerCase() : 'medium';
+        if (resolvedVault === 'foundation' && resolvedDiff === 'easy') {
+          return NextResponse.json({ message: `Question #${idx + 1} failed: Foundation vault questions cannot have easy difficulty.` }, { status: 400 });
+        }
+        const alignedExamCategory = resolvedVault === 'foundation' ? 'foundation' : (resolvedVault === 'practice' ? 'practice' : 'standard');
+
         const questionDoc: any = {
           questionCode: finalCode,
           type: p.typeCode,
@@ -582,7 +593,7 @@ export async function POST(req: NextRequest) {
           reason: stripCitations(item.reason || ''),
           solution: stripCitations(item.solution || item.explanation || ''),
           explanation: stripCitations(item.explanation || item.solution || ''),
-          difficulty: ['easy', 'medium', 'hard'].includes(String(item.difficulty || '').trim().toLowerCase()) ? String(item.difficulty).trim().toLowerCase() : 'medium',
+          difficulty: resolvedDiff,
           bloomLevel: normalizeBloomLevel(item.bloomLevel, item.difficulty, normalizedQType),
           board: finalBoard,
           boardCode: p.boardCode,
@@ -602,8 +613,8 @@ export async function POST(req: NextRequest) {
           imageUrl: item.imageUrl || '',
           keywords: item.keywords || [],
           marks: resolvedMarks,
-          examCategory: item.examCategory || 'standard',
-          vault: item.vault || 'practice',
+          examCategory: alignedExamCategory,
+          vault: resolvedVault,
           conceptTag: item.conceptTag || finalTopicName,
           createdAt: admin.firestore.FieldValue.serverTimestamp(),
           createdBy: createdByEmail,
@@ -772,6 +783,16 @@ export async function POST(req: NextRequest) {
       options: cleanOptions
     });
 
+    const rawVault = String(vault || '').trim().toLowerCase();
+    if (rawVault && !['exam', 'practice', 'foundation', 'mock'].includes(rawVault)) {
+      return NextResponse.json({ message: `Invalid vault "${vault}". Must be exam, practice, or foundation.` }, { status: 400 });
+    }
+    const resolvedVault = rawVault === 'mock' ? 'foundation' : (rawVault || (String(examCategory || '').toLowerCase() === 'foundation' || String(examCategory || '').toLowerCase() === 'mock' ? 'foundation' : 'practice'));
+    if (resolvedVault === 'foundation' && String(difficulty || '').toLowerCase() === 'easy') {
+      return NextResponse.json({ message: 'Foundation vault questions cannot have easy difficulty.' }, { status: 400 });
+    }
+    const alignedExamCategory = resolvedVault === 'foundation' ? 'foundation' : (resolvedVault === 'practice' ? 'practice' : 'standard');
+
     const questionDoc: any = {
       questionCode: finalCode,
       type: typeCode,
@@ -802,8 +823,8 @@ export async function POST(req: NextRequest) {
       imageUrl: imageUrl || '',
       keywords: keywords || [],
       marks: resolvedMarks,
-      examCategory: examCategory || 'standard',
-      vault: vault || 'practice',
+      examCategory: alignedExamCategory,
+      vault: resolvedVault,
       conceptTag: conceptTag || finalTopicName,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     };

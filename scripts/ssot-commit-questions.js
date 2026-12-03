@@ -48,11 +48,24 @@ async function commitQuestionsFoolproof(questions, { dryRun = false, sourceLabel
       continue;
     }
 
+    const rawVault = String(q.vault || '').trim().toLowerCase();
+    if (!['exam', 'practice', 'foundation', 'mock'].includes(rawVault)) {
+      errors.push(`#${i + 1} (${q.questionCode || q.topicCode}): Invalid or missing vault "${q.vault}". Must be exam, practice, or foundation.`);
+      continue;
+    }
+    const resolvedVault = rawVault === 'mock' ? 'foundation' : rawVault;
+    if (resolvedVault === 'foundation' && String(q.difficulty || '').toLowerCase() === 'easy') {
+      errors.push(`#${i + 1} (${q.questionCode || q.topicCode}): Foundation vault cannot have easy difficulty.`);
+      continue;
+    }
+
     const typeCode = toCanonicalQuestionType(q.type || 'OSC');
     const isObjective = !['SDF', 'SLP', 'SSA', 'SSR', 'SSN', 'SLA', 'SLN'].includes(typeCode);
     const { correctAnswer, correctAnswers } = canonicalizeQuestionAnswers({ ...q, type: typeCode });
     const normalizedQ = {
       ...q,
+      vault: resolvedVault,
+      examCategory: resolvedVault === 'foundation' ? 'foundation' : (resolvedVault === 'practice' ? 'practice' : 'standard'),
       type: typeCode,
       text: stripCitations(text),
       solution: stripCitations(q.solution || q.explanation || ''),
