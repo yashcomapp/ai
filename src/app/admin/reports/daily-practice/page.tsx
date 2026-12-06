@@ -314,6 +314,7 @@ export default function DailyPracticeSummaryPage() {
   const router = useRouter();
 
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [students, setStudents] = useState<StudentSummary[]>([]);
   const [batches, setBatches] = useState<{ id: string; name: string }[]>([]);
   const [selectedBatchId, setSelectedBatchId] = useState<string>('all');
@@ -346,6 +347,7 @@ export default function DailyPracticeSummaryPage() {
   const loadData = async (startVal: string, endVal: string, forceRefresh: boolean = false) => {
     if (!firebaseUser) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const idToken = await firebaseUser.getIdToken();
       const refreshParam = forceRefresh ? '&refresh=true' : '';
@@ -357,16 +359,19 @@ export default function DailyPracticeSummaryPage() {
           }
         }
       );
-      if (res.ok) {
-        const data = await res.json();
-        setStudents(data.students || []);
-        setBatches(sortBatchesAscending(data.batches || []));
-        if (data.earliestExamDate) {
-          setEarliestExamDate(data.earliestExamDate);
-        }
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody?.message || errBody?.error || `Failed to load report (HTTP ${res.status})`);
       }
-    } catch (e) {
+      const data = await res.json();
+      setStudents(data.students || []);
+      setBatches(sortBatchesAscending(data.batches || []));
+      if (data.earliestExamDate) {
+        setEarliestExamDate(data.earliestExamDate);
+      }
+    } catch (e: any) {
       console.error('Error loading practice summary:', e);
+      setLoadError(e?.message || 'Failed to load practice summary. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -1285,6 +1290,40 @@ export default function DailyPracticeSummaryPage() {
             <div style={{ fontSize: '1.6rem', fontWeight: 800, color: avgBatchEfforts < 50 ? 'var(--error)' : (avgBatchEfforts < 70 ? 'var(--warning)' : 'var(--accent)'), marginTop: '2px' }}>{avgBatchEfforts}%</div>
           </div>
         </div>
+
+        {loadError && (
+          <div style={{
+            background: 'rgba(239, 68, 68, 0.1)',
+            border: '1px solid rgba(239, 68, 68, 0.35)',
+            color: 'var(--danger, #ef4444)',
+            padding: '12px 16px',
+            borderRadius: 'var(--radius-md)',
+            fontSize: '13px',
+            fontWeight: 600,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '12px'
+          }}>
+            <span>⚠️ {loadError}</span>
+            <button
+              type="button"
+              onClick={() => loadData(startDate, endDate, true)}
+              style={{
+                padding: '5px 12px',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid rgba(239, 68, 68, 0.45)',
+                background: 'rgba(239, 68, 68, 0.15)',
+                color: 'var(--danger, #ef4444)',
+                fontWeight: 700,
+                fontSize: '12px',
+                cursor: 'pointer'
+              }}
+            >
+              Retry
+            </button>
+          </div>
+        )}
 
         {/* Data Table */}
         <div className="card glass print-table-card" style={{ borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-light)', overflow: 'hidden' }}>
