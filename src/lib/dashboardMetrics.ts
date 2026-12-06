@@ -19,8 +19,8 @@
  *    - NEVER confuse or substitute `integrityScore` (proctoring score) for `lqScore`.
  * 
  * 3. Efforts % (`effortsPercent`):
- *    - Calculated as: (completedPracticeCount / totalSyllabusTopics) * 100.
- *    - Uses the student's actual syllabus topic count (minimum 20, default 24).
+ *    - 60% Topic Breadth (assigned-topic coverage) + 40% Session Volume (assigned-topic practice depth).
+ *    - Strictly 0% when totalAssignedCount === 0.
  * 
  * 4. Integrity Score (`integrityScore`):
  *    - Proctoring compliance metric (0 - 100%) derived from tab switches,
@@ -30,7 +30,7 @@
 
 import { calculateSrsSchedule } from '@/lib/srsRotation';
 import { deriveTopicCodeFromQuestionCode, parseTopicCode, getCanonicalSubjectName, normalizeTopicCode } from '@/lib/questionTypes';
-import { deriveScoreMetrics } from '@/lib/scoreUtils';
+import { deriveScoreMetrics, deriveQuestionCount } from '@/lib/scoreUtils';
 import { getDateKeyIST } from '@/lib/dateUtils';
 
 /**
@@ -68,6 +68,20 @@ function isCanonicalTopicCode(code?: string): boolean {
  */
 export function isExamConductedOrPast(item: any, now: Date, todayIST: string): boolean {
   if (!item) return false;
+
+  // Reject drafts, unassigned, archived vault, or unpublished items first (Issue 5)
+  if (
+    item.status === 'draft' ||
+    item.status === 'unassigned' ||
+    item.status === 'archived_vault' ||
+    item.published === false ||
+    item.isAssigned === false ||
+    item.isArchivedVault === true ||
+    item.assignmentStatus === 'unassigned'
+  ) {
+    return false;
+  }
+
   // If it's already an evaluated attempt, review, or has score/percentage, it is conducted by definition
   if (item.completedAt || item.percentage != null || item.score != null) {
     return true;
@@ -76,49 +90,37 @@ export function isExamConductedOrPast(item: any, now: Date, todayIST: string): b
   if (item.status === 'conducted' || item.status === 'completed' || item.isConducted === true) {
     return true;
   }
+
+  const parseDateVal = (val: any): Date | null => {
+    if (!val) return null;
+    const d = val?.toDate ? val.toDate() : new Date(val);
+    return isNaN(d.getTime()) ? null : d;
+  };
+
+  const endAt = parseDateVal(item.endAt) || parseDateVal(item.availableUntil);
+  const startAt = parseDateVal(item.startAt);
+
   // Check if deadline/testing window has elapsed in the past
-  if (item.endAt) {
-    const endAt = item.endAt?.toDate ? item.endAt.toDate() : new Date(item.endAt);
-    if (!isNaN(endAt.getTime()) && now > endAt) return true;
+  if (endAt && now > endAt) {
+    return true;
   }
-  if (item.availableUntil) {
-    const avail = item.availableUntil?.toDate ? item.availableUntil.toDate() : new Date(item.availableUntil);
-    if (!isNaN(avail.getTime()) && now > avail) return true;
+
+  // Check startAt BEFORE scheduledDate so evening exams today are not unlocked in the morning (Issue 1)
+  // and live ongoing exams (startAt <= now <= endAt) do not fall through (Issue 4)
+  if (startAt) {
+    if (now < startAt) return false;
+    if (endAt && now <= endAt) return false; // Live / ongoing exam
+    return true;
   }
+
+  // Fallback to scheduledDate only when explicit startAt/endAt timestamps are absent
   if (item.scheduledDate && typeof item.scheduledDate === 'string') {
     if (item.scheduledDate <= todayIST) return true;
-    if (item.scheduledDate > todayIST) return false;
-  }
-  // Check if it is strictly scheduled in the future
-  if (item.startAt) {
-    const startAt = item.startAt?.toDate ? item.startAt.toDate() : new Date(item.startAt);
-    if (!isNaN(startAt.getTime())) {
-      if (now < startAt) return false;
-      // If startAt has arrived or elapsed
-      if (item.endAt) {
-        const endAt = item.endAt?.toDate ? item.endAt.toDate() : new Date(item.endAt);
-        if (!isNaN(endAt.getTime()) && now > endAt) return true;
-      } else {
-        return true;
-      }
-    }
-  }
-  // Check createdAt date or ID date suffix (e.g. -120926 -> 2026-09-12)
-  if (item.createdAt) {
-    const created = item.createdAt?.toDate ? item.createdAt.toDate() : new Date(item.createdAt);
-    if (!isNaN(created.getTime()) && getDateKeyIST(created) <= todayIST) return true;
-  }
-  const idStr = String(item.id || item.examId || '');
-  const idMatch = idStr.match(/(\d{2})(\d{2})(\d{2})$/);
-  if (idMatch) {
-    const examDate = `20${idMatch[3]}-${idMatch[2]}-${idMatch[1]}`;
-    if (examDate <= todayIST) return true;
-  }
-  // If it's an assignment record without past completion or past endAt, do not assume conducted
-  if (item.openMode && (item.targetBatches || item.targetStudents)) {
     return false;
   }
-  return true;
+
+  // Unscheduled / newly authored records without completion, conducted status, or schedule are NOT conducted (Issues 2, 3, 5)
+  return false;
 }
 
 /**
@@ -199,6 +201,7 @@ export interface ClassifyAssignedTopicsInput {
   absentTopicCodes?: Set<string>;
   practiceReviews?: Array<any>;
   srsEnabled?: boolean;
+  isTimeWindowed?: boolean;
 }
 
 export interface ClassifiedTopicItem {
@@ -274,7 +277,8 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
     syllabusTopicsMap = new Map(),
     absentTopicCodes = new Set(),
     practiceReviews = [],
-    srsEnabled = false
+    srsEnabled = false,
+    isTimeWindowed = false
   } = input;
 
   // 1. Index student's mastery records by canonical topicCode
@@ -310,10 +314,7 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
     const tCode = rawCode ? normalizeTopicCode(rawCode) : '';
     if (tCode) {
       practiceCountMap.set(tCode, (practiceCountMap.get(tCode) || 0) + 1);
-      const qCount = Number(
-        r.questionsCount ?? 
-        (Array.isArray(r.questions) ? r.questions.length : (Array.isArray(r.questionDetails) ? r.questionDetails.length : (r.totalQuestions || 6)))
-      );
+      const qCount = deriveQuestionCount(r, 6);
       practiceQuestionsMap.set(tCode, (practiceQuestionsMap.get(tCode) || 0) + qCount);
     }
   });
@@ -348,16 +349,8 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
       }
     }
 
-    // Resolve mastery record: exact match first, then fall back to parent topic code
-    let mData = masteryMap.get(tCode);
-    if (!mData) {
-      for (const [mCode, val] of masteryMap.entries()) {
-        if (tCode.startsWith(mCode + '.')) {
-          mData = val;
-          break;
-        }
-      }
-    }
+    // Resolve mastery record: exact leaf match only (never bleed parent mastery across unattempted sibling leaves)
+    const mData = masteryMap.get(tCode);
 
     const isAbsentExam = normAbsentTopicCodes.has(tCode);
 
@@ -390,25 +383,27 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
       )
     );
 
-    // Practice aggregations
+    // Practice aggregations (roll up child subtopics if any, never bleed parent sessions onto sibling leaves)
     let practiceCount = practiceCountMap.get(tCode) || 0;
-    let practiceQuestionsAttempted = Number(mData?.practiceQuestionsAttempted || practiceQuestionsMap.get(tCode) || 0);
+    let practiceQuestionsAttempted = practiceQuestionsMap.get(tCode) || 0;
     practiceCountMap.forEach((cnt, k) => {
-      if (k !== tCode && (k.startsWith(tCode + '.') || tCode.startsWith(k + '.'))) {
+      if (k !== tCode && k.startsWith(tCode + '.')) {
         practiceCount += cnt;
       }
     });
     practiceQuestionsMap.forEach((cnt, k) => {
-      if (k !== tCode && (k.startsWith(tCode + '.') || tCode.startsWith(k + '.'))) {
+      if (k !== tCode && k.startsWith(tCode + '.')) {
         practiceQuestionsAttempted += cnt;
       }
     });
 
-    // Fallback: If practiceReviews query didn't capture all sessions (e.g. beyond query limit),
-    // derive practice count from studentTopicMastery's verified attempts / questions / daily count
-    const fallbackFromQuestions = Math.ceil(practiceQuestionsAttempted / 6);
-    const fallbackFromDaily = Number(mData?.dailyPracticeSessionsCount || 0);
-    practiceCount = Math.max(practiceCount, fallbackFromQuestions, fallbackFromDaily);
+    if (!isTimeWindowed) {
+      // All-time view fallback: incorporate cumulative studentTopicMastery counters if practiceReviews query missed older sessions
+      practiceQuestionsAttempted = Math.max(practiceQuestionsAttempted, Number(mData?.practiceQuestionsAttempted || 0));
+      const fallbackFromQuestions = Math.ceil(practiceQuestionsAttempted / 6);
+      const fallbackFromDaily = Number(mData?.dailyPracticeSessionsCount || 0);
+      practiceCount = Math.max(practiceCount, fallbackFromQuestions, fallbackFromDaily);
+    }
 
     const priorityScore = isAbsentExam ? 999 : (!hasPracticed ? 995 : calculateTopicPriority(mastery, confidence, reqConf));
 
@@ -493,7 +488,7 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
       topicMasteryProgress = 0;
     }
 
-    const effectiveProgress = srsEnabled ? Math.round(topicMasteryProgress * retentionFactor) : topicMasteryProgress;
+    const effectiveProgress = srsEnabled ? (topicMasteryProgress * retentionFactor) : topicMasteryProgress;
     certifiedNominalSum += topicMasteryProgress;
     certifiedEffectiveSum += effectiveProgress;
 
@@ -599,6 +594,7 @@ export interface UnifiedMetricsInput {
   totalCoveredTopics?: number;
   totalSyllabusTopics?: number; // Deprecated alias, use totalCoveredTopics
   srsEnabled?: boolean;
+  isTimeWindowed?: boolean;
   assignedTopicCodes?: Set<string> | string[];
   syllabusTopicsMap?: Map<string, any>;
   absentTopicCodes?: Set<string> | string[];
@@ -649,19 +645,32 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
     totalSyllabusTopics
   } = input;
 
-  // --- 1. Average Marks Calculation ---
-  const objPercentages: number[] = [];
+  // --- 1. Average Marks Calculation (deduplicated by examId for objective exams) ---
+  const objByExamId = new Map<string, number>();
+  const objUnkeyed: number[] = [];
   objectiveReviews.forEach(r => {
     // Explicitly exclude entrance/placement exams and informal practice sessions from primary curriculum average
     if (r.examType === 'entrance' || r.type === 'entrance' || r.isEntrance === true || r.examCategory === 'entrance') return;
     if (r.examType === 'practice' || r.isPractice === true || r.status === 'practice' || r.type === 'practice') return;
 
+    let pct: number | null = null;
     if (r.percentage != null && !isNaN(Number(r.percentage))) {
-      objPercentages.push(Number(r.percentage));
+      pct = Number(r.percentage);
     } else if (r.score != null && r.totalMarks && r.totalMarks > 0) {
-      objPercentages.push((r.score / r.totalMarks) * 100);
+      pct = (r.score / r.totalMarks) * 100;
+    } else if (r.score != null && (r as any).maxMarks && (r as any).maxMarks > 0) {
+      pct = (r.score / Number((r as any).maxMarks)) * 100;
+    }
+
+    if (pct !== null) {
+      if ((r as any).examId) {
+        objByExamId.set(String((r as any).examId), pct);
+      } else {
+        objUnkeyed.push(pct);
+      }
     }
   });
+  const objPercentages: number[] = [...Array.from(objByExamId.values()), ...objUnkeyed];
 
   const subPercentages: number[] = [];
   subjectiveEvaluations.forEach(e => {
@@ -718,7 +727,8 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
     syllabusTopicsMap: input.syllabusTopicsMap,
     absentTopicCodes: input.absentTopicCodes instanceof Set ? input.absentTopicCodes : new Set(input.absentTopicCodes || []),
     practiceReviews,
-    srsEnabled: Boolean(input.srsEnabled)
+    srsEnabled: Boolean(input.srsEnabled),
+    isTimeWindowed: Boolean(input.isTimeWindowed)
   });
 
   const masteredTopicsCount = classified.masteredCount;
@@ -730,23 +740,25 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
   const averageRetention = classified.averageRetention;
   const srsDueTopicsCount = classified.srsDueTopicsCount;
   const srsOverdueTopicsCount = classified.srsOverdueTopicsCount;
-  const safeTotalTopics = Math.max(1, classified.totalAssignedCount);
+  const totalAssignedTopics = classified.totalAssignedCount;
+  const safeTotalTopics = totalAssignedTopics;
 
   // --- 3. Efforts Calculation ---
-  // Use SSOT uniqueTopicsPracticed from classifyAssignedTopics (normalized, leaf-resolved, assigned-only)
+  // Use SSOT uniqueTopicsPracticed and assigned-only practice session count from classifyAssignedTopics
   const uniqueTopicsPracticed = classified.uniqueTopicsPracticed;
-
+  const assignedPracticesCount = classified.topics.reduce((sum, t) => sum + (t.practiceCount || 0), 0);
   const practicesCompletedCount = practiceReviews.length;
-  const coveragePercent = safeTotalTopics > 0
-    ? Math.min(100, Math.round((uniqueTopicsPracticed / safeTotalTopics) * 100))
+
+  const coveragePercent = totalAssignedTopics > 0
+    ? Math.min(100, Math.round((uniqueTopicsPracticed / totalAssignedTopics) * 100))
     : 0;
 
-  const volumePercent = safeTotalTopics > 0
-    ? Math.min(100, Math.round((practicesCompletedCount / safeTotalTopics) * 100))
+  const volumePercent = totalAssignedTopics > 0
+    ? Math.min(100, Math.round((assignedPracticesCount / totalAssignedTopics) * 100))
     : 0;
 
   // True Practice Effort: 60% Topic Breadth (Coverage) + 40% Session Volume (Depth)
-  const effortsPercent = safeTotalTopics > 0 && practicesCompletedCount > 0
+  const effortsPercent = totalAssignedTopics > 0 && assignedPracticesCount > 0
     ? Math.min(100, Math.round(0.60 * coveragePercent + 0.40 * volumePercent))
     : 0;
 
@@ -795,4 +807,171 @@ export function getScoreColor(score: number): string {
 export function calculateEffortsPercentage(practicesCompletedCount: number, conductedTopicsCount: number): number {
   if (conductedTopicsCount <= 0 || practicesCompletedCount <= 0) return 0;
   return Math.min(100, Math.round((practicesCompletedCount / conductedTopicsCount) * 100));
+}
+
+/**
+ * Steps an IST YYYY-MM-DD date key backward by `days` calendar days without host-timezone drift.
+ */
+function shiftDateKeyIST(dateKey: string, deltaDays: number): string {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  const utc = new Date(Date.UTC(y, (m || 1) - 1, d || 1) + deltaDays * 86400000);
+  const yy = utc.getUTCFullYear();
+  const mm = String(utc.getUTCMonth() + 1).padStart(2, '0');
+  const dd = String(utc.getUTCDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
+
+export interface TimeLogSummaryResult {
+  todaySeconds: number;
+  todayExamSeconds: number;
+  todayPracticeSeconds: number;
+  todayReviewSeconds: number;
+  todayGeneralSeconds: number;
+  weekSeconds: number;
+  weekExamSeconds: number;
+  weekPracticeSeconds: number;
+  weekReviewSeconds: number;
+  weekGeneralSeconds: number;
+  streakDays: number;
+}
+
+/**
+ * SINGLE SOURCE OF TRUTH (SSOT): Active Time & Study Streak Calculator.
+ * - Uses IST calendar keys exclusively (no server-local timezone drift).
+ * - Preserves an active streak ending yesterday if today has 0 logged seconds so far (midnight IST grace).
+ */
+export function calculateTimeLogSummary(timeLogDocs: any[], now: Date = new Date()): TimeLogSummaryResult {
+  const byDate = new Map<string, { seconds: number; examSeconds: number; practiceSeconds: number; reviewSeconds: number; generalSeconds: number }>();
+
+  (timeLogDocs || []).forEach((doc: any) => {
+    const d = typeof doc.data === 'function' ? doc.data() : doc;
+    if (!d?.date) return;
+    const s = Number(d.seconds) || 0;
+    const ex = Number(d.examSeconds) || 0;
+    const pr = Number(d.practiceSeconds) || 0;
+    const rv = Number(d.reviewSeconds) || 0;
+    const gen = Math.max(0, s - (ex + pr + rv));
+    const prev = byDate.get(d.date);
+    if (prev) {
+      prev.seconds += s;
+      prev.examSeconds += ex;
+      prev.practiceSeconds += pr;
+      prev.reviewSeconds += rv;
+      prev.generalSeconds += gen;
+    } else {
+      byDate.set(d.date, { seconds: s, examSeconds: ex, practiceSeconds: pr, reviewSeconds: rv, generalSeconds: gen });
+    }
+  });
+
+  const todayStr = getDateKeyIST(now);
+  const todayRec = byDate.get(todayStr);
+
+  const todaySeconds = todayRec?.seconds || 0;
+  const todayExamSeconds = todayRec?.examSeconds || 0;
+  const todayPracticeSeconds = todayRec?.practiceSeconds || 0;
+  const todayReviewSeconds = todayRec?.reviewSeconds || 0;
+  const todayGeneralSeconds = todayRec?.generalSeconds || 0;
+
+  let weekSeconds = 0;
+  let weekExamSeconds = 0;
+  let weekPracticeSeconds = 0;
+  let weekReviewSeconds = 0;
+  let weekGeneralSeconds = 0;
+
+  for (let i = 0; i < 7; i++) {
+    const k = shiftDateKeyIST(todayStr, -i);
+    const rec = byDate.get(k);
+    if (rec) {
+      weekSeconds += rec.seconds;
+      weekExamSeconds += rec.examSeconds;
+      weekPracticeSeconds += rec.practiceSeconds;
+      weekReviewSeconds += rec.reviewSeconds;
+      weekGeneralSeconds += rec.generalSeconds;
+    }
+  }
+
+  // Streak calculation: if today has > 0s, start from today; otherwise preserve yesterday's active streak until day-end IST.
+  let streakDays = 0;
+  const yesterdayStr = shiftDateKeyIST(todayStr, -1);
+  let cursorKey = todaySeconds > 0 ? todayStr : ((byDate.get(yesterdayStr)?.seconds || 0) > 0 ? yesterdayStr : '');
+
+  if (cursorKey) {
+    while (streakDays < 365) {
+      const rec = byDate.get(cursorKey);
+      if (!rec || rec.seconds <= 0) break;
+      streakDays++;
+      cursorKey = shiftDateKeyIST(cursorKey, -1);
+    }
+  }
+
+  return {
+    todaySeconds,
+    todayExamSeconds,
+    todayPracticeSeconds,
+    todayReviewSeconds,
+    todayGeneralSeconds,
+    weekSeconds,
+    weekExamSeconds,
+    weekPracticeSeconds,
+    weekReviewSeconds,
+    weekGeneralSeconds,
+    streakDays
+  };
+}
+
+export interface TimeLogWindowStats {
+  todaySeconds: number;
+  thisWeekSeconds: number;
+  lastWeekSeconds: number;
+  pctChange: number;
+  trend: 'up' | 'down' | 'flat';
+  todayTrend: 'up' | 'down' | 'flat';
+  todayPct: number;
+  streakDays: number;
+}
+
+/**
+ * SINGLE SOURCE OF TRUTH (SSOT): Portal Active Time Window & Trend Stats (used by /api/user/time-log & TopBarTimeTracker).
+ */
+export function calculateTimeLogWindowStats(timeLogDocs: any[], now: Date = new Date()): TimeLogWindowStats {
+  const summary = calculateTimeLogSummary(timeLogDocs, now);
+  const byDate = new Map<string, number>();
+  (timeLogDocs || []).forEach((doc: any) => {
+    const d = typeof doc.data === 'function' ? doc.data() : doc;
+    if (d?.date) byDate.set(d.date, (byDate.get(d.date) || 0) + (Number(d.seconds) || 0));
+  });
+
+  const todayStr = getDateKeyIST(now);
+  let lastWeekSeconds = 0;
+  for (let j = 7; j < 14; j++) {
+    lastWeekSeconds += byDate.get(shiftDateKeyIST(todayStr, -j)) || 0;
+  }
+
+  let pctChange = 0;
+  let trend: 'up' | 'down' | 'flat' = 'flat';
+  if (lastWeekSeconds > 0) {
+    pctChange = Math.round(((summary.weekSeconds - lastWeekSeconds) / lastWeekSeconds) * 100);
+    if (pctChange > 3) trend = 'up';
+    else if (pctChange < -3) trend = 'down';
+  }
+
+  const yesterdaySeconds = byDate.get(shiftDateKeyIST(todayStr, -1)) || 0;
+  let todayPct = 0;
+  let todayTrend: 'up' | 'down' | 'flat' = 'flat';
+  if (yesterdaySeconds > 0) {
+    todayPct = Math.round(((summary.todaySeconds - yesterdaySeconds) / yesterdaySeconds) * 100);
+    if (todayPct > 3) todayTrend = 'up';
+    else if (todayPct < -3) todayTrend = 'down';
+  }
+
+  return {
+    todaySeconds: summary.todaySeconds,
+    thisWeekSeconds: summary.weekSeconds,
+    lastWeekSeconds,
+    pctChange,
+    trend,
+    todayTrend,
+    todayPct,
+    streakDays: summary.streakDays
+  };
 }

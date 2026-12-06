@@ -44,14 +44,27 @@ export default function TopBarTimeTracker({ targetUid }: TopBarTimeTrackerProps)
   useEffect(() => {
     if (targetUid) return;
 
+    const IDLE_TIMEOUT_MS = 60000;
+    let lastActivity = Date.now();
+    const resetActivity = () => {
+      lastActivity = Date.now();
+    };
+    const activityEvents = ['mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
+    activityEvents.forEach(evt => window.addEventListener(evt, resetActivity, { passive: true }));
+
     const TICK_MS = 10000;
     const timer = setInterval(() => {
-      if (document.hasFocus() && document.visibilityState === 'visible') {
+      const isVisibleAndFocused = document.hasFocus() && document.visibilityState === 'visible';
+      const isInteracting = (Date.now() - lastActivity) < IDLE_TIMEOUT_MS;
+      if (isVisibleAndFocused && isInteracting) {
         setExtraSeconds(prev => prev + 10);
       }
     }, TICK_MS);
 
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      activityEvents.forEach(evt => window.removeEventListener(evt, resetActivity));
+    };
   }, [targetUid]);
 
   const formatTime = formatDurationHM;

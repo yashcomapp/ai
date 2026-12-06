@@ -1,8 +1,8 @@
-import { deriveScorePercent } from '@/lib/scoreUtils';
+import { deriveScorePercent, deriveQuestionCount } from '@/lib/scoreUtils';
 import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
 import { getDateKeyIST } from '@/lib/dateUtils';
-import { deriveTopicCodeFromQuestionCode } from '@/lib/questionTypes';
+import { deriveTopicCodeFromQuestionCode, normalizeTopicCode } from '@/lib/questionTypes';
 import { 
   StudentData, 
   QuotientResult, 
@@ -47,20 +47,32 @@ export class ExamPerformanceCalculator implements ParameterCalculator {
     }
     
     if (conductedExams.length === 0) {
-      if (attempts.length > 0) {
-        const totalScoreSum = attempts.reduce((sum, att) => {
-          const pct = att.percentage != null && !isNaN(Number(att.percentage))
-            ? Number(att.percentage)
-            : (att.totalMarks > 0 ? (Number(att.score || 0) / Number(att.totalMarks)) * 100 : 0);
-          return sum + pct;
-        }, 0);
+      const evaluations = (data as any).evaluations || [];
+      const fallbackExamPcts: number[] = [];
+      attempts.forEach(att => {
+        const denom = Number(att.totalMarks || (att as any).maxMarks || 0);
+        const pct = att.percentage != null && !isNaN(Number(att.percentage))
+          ? Number(att.percentage)
+          : (denom > 0 ? (Number(att.score || 0) / denom) * 100 : 0);
+        fallbackExamPcts.push(pct);
+      });
+      evaluations.forEach((ev: any) => {
+        const denom = Number(ev.totalMaxMarks || ev.maxMarks || 0);
+        const awarded = Number(ev.totalMarksAwarded ?? ev.score ?? 0);
+        const pct = ev.percentage != null && !isNaN(Number(ev.percentage))
+          ? Number(ev.percentage)
+          : (denom > 0 ? (awarded / denom) * 100 : 0);
+        fallbackExamPcts.push(pct);
+      });
+      if (fallbackExamPcts.length > 0) {
+        const totalScoreSum = fallbackExamPcts.reduce((sum, p) => sum + p, 0);
         return {
-          score: Math.round(totalScoreSum / attempts.length),
+          score: Math.round(totalScoreSum / fallbackExamPcts.length),
           details: {
             totalAssigned: 0,
-            completed: attempts.length,
+            completed: fallbackExamPcts.length,
             absent: 0,
-            note: 'Calculated average of attempts since no explicit assignments exist'
+            note: 'Calculated average of attempts/evaluations since no explicit assignments exist'
           }
         };
       }
@@ -70,10 +82,22 @@ export class ExamPerformanceCalculator implements ParameterCalculator {
     const attemptPercentages = new Map<string, number>();
     attempts.forEach(att => {
       if (att.examId) {
+        const denom = Number(att.totalMarks || (att as any).maxMarks || 0);
         const pct = att.percentage != null && !isNaN(Number(att.percentage))
           ? Number(att.percentage)
-          : (att.totalMarks > 0 ? (Number(att.score || 0) / Number(att.totalMarks)) * 100 : 0);
+          : (denom > 0 ? (Number(att.score || 0) / denom) * 100 : 0);
         attemptPercentages.set(att.examId, pct);
+      }
+    });
+    ((data as any).evaluations || []).forEach((ev: any) => {
+      const eId = ev.examId || ev.attemptId || ev.legacyId;
+      if (eId) {
+        const denom = Number(ev.totalMaxMarks || ev.maxMarks || 0);
+        const awarded = Number(ev.totalMarksAwarded ?? ev.score ?? 0);
+        const pct = ev.percentage != null && !isNaN(Number(ev.percentage))
+          ? Number(ev.percentage)
+          : (denom > 0 ? (awarded / denom) * 100 : 0);
+        attemptPercentages.set(eId, pct);
       }
     });
 
@@ -153,14 +177,14 @@ export class PracticeEngagementCalculator implements ParameterCalculator {
       };
     }
 
-    const totalQuestionsAttempted = parentReviews.reduce((sum: number, rev: any) => sum + (rev.totalQuestions || 0), 0);
+    const totalQuestionsAttempted = parentReviews.reduce((sum: number, rev: any) => sum + deriveQuestionCount(rev, 0), 0);
 
     const topicPracticeMap = new Map<string, number>();
     const sessionScores: number[] = [];
     parentReviews.forEach((rev: any) => {
-      const tCode = rev.topicCode;
+      const tCode = rev.topicCode ? normalizeTopicCode(String(rev.topicCode).trim()) : '';
       if (tCode) {
-        topicPracticeMap.set(tCode, (topicPracticeMap.get(tCode) || 0) + (rev.totalQuestions || 0));
+        topicPracticeMap.set(tCode, (topicPracticeMap.get(tCode) || 0) + deriveQuestionCount(rev, 0));
       }
       const sPercent = deriveScorePercent(rev);
       if (!isNaN(sPercent)) sessionScores.push(sPercent);
@@ -219,7 +243,7 @@ export class PracticeQualityCalculator implements ParameterCalculator {
       };
     }
 
-    const totalQuestionsAttempted = parentReviews.reduce((sum: number, rev: any) => sum + (rev.totalQuestions || 0), 0);
+    const totalQuestionsAttempted = parentReviews.reduce((sum: number, rev: any) => sum + deriveQuestionCount(rev, 0), 0);
 
     // 1. Session Score Accuracy (40%)
     const sessionScores: number[] = [];
@@ -233,10 +257,17 @@ export class PracticeQualityCalculator implements ParameterCalculator {
 
       let pacing = rev.sincerityPacingScore;
       if (typeof pacing !== 'number') {
+        const qCount = deriveQuestionCount(rev, 6);
+        const resolvedDuration = rev.durationSpent != null && !isNaN(Number(rev.durationSpent))
+          ? Number(rev.durationSpent)
+          : qCount * 35;
+        const resolvedScorePct = rev.scorePercent != null && !isNaN(Number(rev.scorePercent))
+          ? Number(rev.scorePercent)
+          : sPercent;
         const sincerity = evaluateSessionSincerity({
           questions: rev.questions || rev.questionDetails || [],
-          durationSpent: Number(rev.durationSpent || (rev.totalQuestions ? rev.totalQuestions * 35 : 180)),
-          scorePercent: Number(rev.scorePercent || 100)
+          durationSpent: resolvedDuration,
+          scorePercent: resolvedScorePct
         });
         pacing = sincerity.sincerityPacingScore;
         if (sincerity.isSolvedTooFast) rushedCount++;
@@ -259,9 +290,9 @@ export class PracticeQualityCalculator implements ParameterCalculator {
     // 2. Mastery Efficiency Score per topic (30%)
     const topicPracticeMap = new Map<string, number>();
     parentReviews.forEach((rev: any) => {
-      const tCode = rev.topicCode;
+      const tCode = rev.topicCode ? normalizeTopicCode(String(rev.topicCode).trim()) : '';
       if (tCode) {
-        topicPracticeMap.set(tCode, (topicPracticeMap.get(tCode) || 0) + (rev.totalQuestions || 0));
+        topicPracticeMap.set(tCode, (topicPracticeMap.get(tCode) || 0) + deriveQuestionCount(rev, 0));
       }
     });
 
@@ -270,17 +301,19 @@ export class PracticeQualityCalculator implements ParameterCalculator {
     const requiredConfidenceMap = new Map<string, number>();
     practiceRecords.forEach(rec => {
       if (rec.topicCode) {
-        masteryMap.set(rec.topicCode, rec.mastery || 0);
-        confidenceMap.set(rec.topicCode, rec.confidence || 0);
-        requiredConfidenceMap.set(rec.topicCode, getRequiredConfidence(rec.topicClassification, rec.targetQuestions));
+        const normCode = normalizeTopicCode(String(rec.topicCode).trim());
+        masteryMap.set(normCode, rec.mastery || 0);
+        confidenceMap.set(normCode, rec.confidence || 0);
+        requiredConfidenceMap.set(normCode, getRequiredConfidence(rec.topicClassification, rec.targetQuestions));
       }
     });
 
+    const defaultReqConf = getRequiredConfidence();
     let totalEfficiencyScore = 0;
     topicPracticeMap.forEach((q, topicCode) => {
       const mastery = masteryMap.get(topicCode) || 0;
       const confidence = confidenceMap.get(topicCode) || 0;
-      const reqConf = requiredConfidenceMap.get(topicCode) || 10;
+      const reqConf = requiredConfidenceMap.get(topicCode) || defaultReqConf;
       
       let topicEfficiency = 0;
       if (mastery >= MASTERY_THRESHOLDS.MASTERED_MASTERY && confidence >= reqConf) {
@@ -299,11 +332,14 @@ export class PracticeQualityCalculator implements ParameterCalculator {
 
     // 3. Authenticity & Breadth Verification Factor
     let authenticityFactor = 1.0;
-    if (attempts.length > 0) {
+    if (data.unifiedMetrics && data.unifiedMetrics.examCount > 0) {
+      authenticityFactor = Math.min(1.0, Math.max(0.60, 0.50 + 0.50 * (data.unifiedMetrics.averageMarks / 100)));
+    } else if (attempts.length > 0) {
       const totalExamPct = attempts.reduce((sum: number, att: any) => {
+        const denom = Number(att.totalMarks || att.maxMarks || 0);
         const pct = att.percentage != null && !isNaN(Number(att.percentage))
           ? Number(att.percentage)
-          : (att.totalMarks > 0 ? (Number(att.score || 0) / Number(att.totalMarks)) * 100 : 0);
+          : (denom > 0 ? (Number(att.score || 0) / denom) * 100 : 0);
         return sum + pct;
       }, 0);
       const avgExamPct = totalExamPct / attempts.length;
@@ -781,7 +817,8 @@ export class QuotientService {
     syllabusTopicsMap?: Map<string, any>,
     prebuiltAssignedTopics?: Set<string>
   ): QuotientResult {
-    const todayDateStr = getDateKeyIST();
+    const now = new Date();
+    const todayDateStr = getDateKeyIST(now);
     const startDate = duration ? this.getStartDateForDuration(duration) : null;
 
     const filteredAttempts = this.filterByDate(rawAttempts, ['timestamp', 'createdAt', 'completedAt'], startDate);
@@ -800,11 +837,11 @@ export class QuotientService {
 
     // 1. Gather all conducted objective exams matching student batch or class (from indexed candidate subset)
     candidateObjExams.forEach((exam: any) => {
-      const examDateStr = getExamDateKey(exam) || todayDateStr;
-      const isPastOrToday = examDateStr <= todayDateStr;
-      const withinDate = this.isWithinDateRange(exam.scheduledDate || exam.createdAt || examDateStr, startDate);
+      if (!isExamConductedOrPast(exam, now, todayDateStr)) return;
+      const examDateRef = exam.scheduledDate || exam.startAt || exam.createdAt || getExamDateKey(exam);
+      const withinDate = this.isWithinDateRange(examDateRef, startDate);
 
-      if (isPastOrToday && withinDate) {
+      if (withinDate) {
         const eId = exam.id || exam.examId;
         if (eId) conductedObjectiveExamsMap.set(eId, exam);
       }
@@ -819,10 +856,10 @@ export class QuotientService {
       }
     });
 
-    // 3. Sourcing from assignments
+    // 3. Sourcing from assignments (only if conducted/past, never future assigned exams)
     filteredAssignments.forEach((assData: any) => {
       const exam = examsMap.get(assData.examId);
-      if (exam) {
+      if (exam && (isExamConductedOrPast(exam, now, todayDateStr) || isExamConductedOrPast(assData, now, todayDateStr))) {
         const eId = exam.id || exam.examId;
         if (eId) conductedObjectiveExamsMap.set(eId, exam);
       }
@@ -833,10 +870,7 @@ export class QuotientService {
     // 4. Gather all conducted subjective exams matching student batch or class (from indexed candidate subset)
     const conductedSubjectiveExamsMap = new Map<string, any>();
     filteredSubjectiveExams.forEach((subExam: any) => {
-      const scheduledDateStr = subExam.scheduledDate || getExamDateKey(subExam) || todayDateStr;
-      const isPastOrToday = scheduledDateStr <= todayDateStr;
-      
-      if (isPastOrToday) {
+      if (isExamConductedOrPast(subExam, now, todayDateStr)) {
         const sId = subExam.id || subExam.examId;
         if (sId) conductedSubjectiveExamsMap.set(sId, subExam);
       }
@@ -846,10 +880,34 @@ export class QuotientService {
     // 5. Practice reviews filter
     const filteredReviews = this.filterByDate(rawReviews, ['timestamp', 'createdAt'], startDate);
 
-    // 6. Mastered topics
-    const practicedTopics = new Set(filteredReviews.map((r: any) => r.topicCode).filter(Boolean));
-    const filteredPractice = startDate 
-      ? rawPractice.filter((rec: any) => rec.topicCode && practicedTopics.has(rec.topicCode))
+    // 6. Active topics in window (normalized, combining practice reviews + exam attempts + subjective evaluations)
+    const activeWindowTopics = new Set<string>();
+    const addWindowTopic = (tc?: string) => {
+      if (tc && typeof tc === 'string') {
+        const norm = normalizeTopicCode(tc.trim());
+        if (norm) activeWindowTopics.add(norm);
+      }
+    };
+    filteredReviews.forEach((r: any) => addWindowTopic(r.topicCode));
+    filteredAttempts.forEach((att: any) => {
+      const ex = examsMap.get(att.examId);
+      if (ex) getObjectiveExamTopics(ex).forEach(addWindowTopic);
+    });
+    filteredEvaluations.forEach((ev: any) => {
+      addWindowTopic(ev.topicCode);
+      if (Array.isArray(ev.topicCodes)) ev.topicCodes.forEach(addWindowTopic);
+    });
+
+    const filteredPractice = startDate
+      ? rawPractice.filter((rec: any) => {
+          if (!rec.topicCode) return false;
+          const normRec = normalizeTopicCode(String(rec.topicCode).trim());
+          if (activeWindowTopics.has(normRec)) return true;
+          for (const wt of activeWindowTopics) {
+            if (wt.startsWith(normRec + '.') || normRec.startsWith(wt + '.')) return true;
+          }
+          return false;
+        })
       : rawPractice;
 
     // Single Source of Truth Topic Extraction
@@ -887,19 +945,28 @@ export class QuotientService {
     );
 
     const absentTopicCodes = new Set<string>();
+    const addAbsentTopic = (tc: string) => {
+      const norm = normalizeTopicCode(String(tc || '').trim());
+      if (!norm) return;
+      absentTopicCodes.add(norm);
+      // Expand parent topic codes to any matching leaf subtopics in conductedTopicCodes
+      conductedTopicCodes.forEach(leaf => {
+        if (leaf.startsWith(norm + '.')) {
+          absentTopicCodes.add(leaf);
+        }
+      });
+    };
     conductedObjectiveExams.forEach((exam: any) => {
       const eId = exam.id || exam.examId;
       if (eId && !attemptedObjExamIds.has(eId)) {
-        if (exam.topicCode) absentTopicCodes.add(exam.topicCode);
-        if (Array.isArray(exam.topicCodes)) exam.topicCodes.forEach((tc: string) => absentTopicCodes.add(tc));
+        getObjectiveExamTopics(exam).forEach(addAbsentTopic);
       }
     });
 
     conductedSubjectiveExams.forEach((subExam: any) => {
       const sId = subExam.id || subExam.examId;
       if (sId && !attemptedSubExamIds.has(sId)) {
-        if (subExam.topicCode) absentTopicCodes.add(subExam.topicCode);
-        if (Array.isArray(subExam.topicCodes)) subExam.topicCodes.forEach((tc: string) => absentTopicCodes.add(tc));
+        getSubjectiveExamTopics(subExam).forEach(addAbsentTopic);
       }
     });
 
@@ -913,6 +980,7 @@ export class QuotientService {
       totalCoveredTopics: totalCoveredTopicsCount,
       assignedTopicCodes: conductedTopicCodes,
       srsEnabled: Boolean(srsEnabled),
+      isTimeWindowed: Boolean(startDate),
       syllabusTopicsMap,
       absentTopicCodes
     });
@@ -1057,9 +1125,9 @@ export class QuotientService {
 
     const cleanClass = String(studentClass).replace(/\D/g, '');
 
-    // 2. Targeted batch assignment queries via unified getAssignmentsForBatches
+    // 2. Targeted batch assignment queries via unified getAssignmentsForBatches (both objective & subjective)
     const baPromise = getAssignmentsForBatches(bIds, {
-      type: 'objective',
+      type: 'all',
       status: null,
       studentCode
     });
@@ -1245,9 +1313,9 @@ export class QuotientService {
       activeStudentChunks.push(activeStudentCodes.slice(i, i + 30));
     }
 
-    // 3. Batch assignments query chunks via unified getAssignmentsForBatches
+    // 3. Batch assignments query chunks via unified getAssignmentsForBatches (both objective & subjective)
     const baPromise = getAssignmentsForBatches(Array.from(allBatchIds), {
-      type: 'objective',
+      type: 'all',
       status: null,
       studentCodes: activeStudentCodes
     });
@@ -1289,14 +1357,14 @@ export class QuotientService {
       baResult,
       batchConductedTopicsMap
     ] = await Promise.all([
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('examAttempts').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'score', 'maxMarks', 'percentage', 'completedAt', 'submittedAt', 'createdAt', 'status', 'examType').get().catch(() => null as any))),
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('assignments').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'status', 'assignedAt', 'createdAt', 'targetBatches', 'targetStudents', 'examType').get().catch(() => null as any))),
+      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('examAttempts').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'score', 'maxMarks', 'totalMarks', 'percentage', 'completedAt', 'submittedAt', 'timestamp', 'createdAt', 'status', 'examType', 'type', 'isEntrance', 'examCategory', 'isPractice').get().catch(() => null as any))),
+      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('assignments').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'status', 'assignedAt', 'createdAt', 'dueDate', 'targetBatches', 'targetStudents', 'examType', 'type', 'isEntrance', 'examCategory', 'isPractice').get().catch(() => null as any))),
       // studentTopicMastery: Full document required per Query Integrity Contract (practiceQuestionsAttempted, dailyPracticeSessionsCount, examQuestionsAttempted, lastScore, questionsCorrect, SRS fields)
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('studentTopicMastery').where('studentCode', 'in', chunk).get().catch(() => null as any))),
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('integrityScores').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'score', 'integrityScore', 'calculatedAt', 'createdAt').get().catch(() => null as any))),
+      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('integrityScores').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'score', 'integrityScore', 'calculatedAt', 'timestamp', 'createdAt').get().catch(() => null as any))),
       // parentReviews: Targeted fields for calculateUnifiedMetrics and PracticeQualityCalculator
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('parentReviews').where('studentCode', 'in', chunk).select('studentCode', 'topicCode', 'topicName', 'totalQuestions', 'questionsCount', 'correctCount', 'score', 'scorePercent', 'percentage', 'status', 'type', 'pacingScore', 'durationSpent', 'pacing', 'startedAt', 'createdAt', 'submittedAt').get().catch(() => null as any))),
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('evaluations').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'score', 'maxMarks', 'percentage', 'status', 'submittedAt', 'evaluatedAt', 'createdAt').get().catch(() => null as any))),
+      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('parentReviews').where('studentCode', 'in', chunk).select('studentCode', 'topicCode', 'topicName', 'totalQuestions', 'questionsCount', 'correctCount', 'score', 'scorePercent', 'percentage', 'status', 'type', 'pacingScore', 'sincerityPacingScore', 'questions', 'questionDetails', 'isSolvedTooFast', 'isFastFluency', 'durationSpent', 'pacing', 'startedAt', 'timestamp', 'createdAt', 'submittedAt').get().catch(() => null as any))),
+      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('evaluations').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'score', 'maxMarks', 'totalMarksAwarded', 'totalMaxMarks', 'percentage', 'status', 'examType', 'type', 'isEntrance', 'examCategory', 'isPractice', 'submittedAt', 'evaluatedAt', 'createdAt').get().catch(() => null as any))),
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('assignedPractices').where('studentCode', 'in', chunk).where('status', '==', 'pending').select('studentCode', 'topicCode').get().catch(() => null as any))),
       objExamsPromise,
       subjExamsPromise,
@@ -1403,10 +1471,15 @@ export class QuotientService {
     const evaluationsMap = groupByStudent(rawEvaluations);
     const assignedPracticesMap = groupByStudent(rawAssignedPractices);
 
-    // Precompute direct student conducted exam topics from baResult.objectiveDocs
+    // Precompute direct student conducted exam topics from baResult (objective + subjective) and subjectiveExamsList
     const directStudentTopicsMap = new Map<string, Set<string>>();
     const nowBulk = new Date();
     const todayISTBulk = getDateKeyIST(nowBulk);
+    const addDirectTopics = (sc: string, tCodes: string[]) => {
+      if (!directStudentTopicsMap.has(sc)) directStudentTopicsMap.set(sc, new Set());
+      const sSet = directStudentTopicsMap.get(sc)!;
+      tCodes.forEach(tc => sSet.add(tc));
+    };
     baResult.objectiveDocs.forEach((doc: any) => {
       const bData = doc.data();
       const targetStudents: string[] = Array.isArray(bData.targetStudents) ? bData.targetStudents : [];
@@ -1414,11 +1487,23 @@ export class QuotientService {
       const ex = examsMap.get(bData.examId);
       if (!ex || !isExamConductedOrPast(ex, nowBulk, todayISTBulk)) return;
       const tCodes = getObjectiveExamTopics(ex);
-      targetStudents.forEach((sc: string) => {
-        if (!directStudentTopicsMap.has(sc)) directStudentTopicsMap.set(sc, new Set());
-        const sSet = directStudentTopicsMap.get(sc)!;
-        tCodes.forEach(tc => sSet.add(tc));
-      });
+      targetStudents.forEach((sc: string) => addDirectTopics(sc, tCodes));
+    });
+    baResult.subjectiveDocs.forEach((doc: any) => {
+      const bData = doc.data();
+      const targetStudents: string[] = Array.isArray(bData.targetStudents) ? bData.targetStudents : [];
+      if (targetStudents.length === 0) return;
+      const subEx = subjectiveExamsMap.get(bData.examId || doc.id) || { id: doc.id, ...bData };
+      if (!isExamConductedOrPast(subEx, nowBulk, todayISTBulk)) return;
+      const tCodes = getSubjectiveExamTopics(subEx);
+      targetStudents.forEach((sc: string) => addDirectTopics(sc, tCodes));
+    });
+    subjectiveExamsList.forEach((subEx: any) => {
+      const targetStudents: string[] = Array.isArray(subEx.targetStudents) ? subEx.targetStudents : [];
+      if (targetStudents.length === 0) return;
+      if (!isExamConductedOrPast(subEx, nowBulk, todayISTBulk)) return;
+      const tCodes = getSubjectiveExamTopics(subEx);
+      targetStudents.forEach((sc: string) => addDirectTopics(sc, tCodes));
     });
 
     const resultsMap: Record<string, QuotientResult> = {};

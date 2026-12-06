@@ -1,6 +1,6 @@
 import { adminDb } from '@/lib/firebase/admin';
-import { getDateKeyIST } from '@/lib/dateUtils';
 import { getFromCache, setInCache } from '@/lib/firebase/cache';
+export { calculateTimeLogSummary } from '@/lib/dashboardMetrics';
 
 /**
  * Deduplicate assignments by examId to prevent double-counting across batch & student-specific assignments.
@@ -48,92 +48,7 @@ export function resolveIntegrityScore(integritySnapshot: any): { integrityScore:
   return { integrityScore: score, latestRecord: latest };
 }
 
-/**
- * Computes today and weekly time aggregations and study streak from user time logs.
- */
-export function calculateTimeLogSummary(timeLogDocs: any[]) {
-  let todaySeconds = 0;
-  let todayExamSeconds = 0;
-  let todayPracticeSeconds = 0;
-  let todayReviewSeconds = 0;
-  let todayGeneralSeconds = 0;
 
-  let weekSeconds = 0;
-  let weekExamSeconds = 0;
-  let weekPracticeSeconds = 0;
-  let weekReviewSeconds = 0;
-  let weekGeneralSeconds = 0;
-
-  const todayStr = getDateKeyIST(new Date());
-
-  timeLogDocs.forEach((doc: any) => {
-    const d = typeof doc.data === 'function' ? doc.data() : doc;
-    const s = Number(d.seconds) || 0;
-    const ex = Number(d.examSeconds) || 0;
-    const pr = Number(d.practiceSeconds) || 0;
-    const rv = Number(d.reviewSeconds) || 0;
-    const gen = Math.max(0, s - (ex + pr + rv));
-
-    if (d.date === todayStr) {
-      todaySeconds = s;
-      todayExamSeconds = ex;
-      todayPracticeSeconds = pr;
-      todayReviewSeconds = rv;
-      todayGeneralSeconds = gen;
-    }
-  });
-
-  for (let i = 0; i < 7; i++) {
-    const dateObj = new Date();
-    dateObj.setDate(dateObj.getDate() - i);
-    const k = getDateKeyIST(dateObj);
-    const match = timeLogDocs.find((doc: any) => {
-      const data = typeof doc.data === 'function' ? doc.data() : doc;
-      return data.date === k;
-    });
-    if (match) {
-      const data = typeof match.data === 'function' ? match.data() : match;
-      const s = Number(data.seconds) || 0;
-      const ex = Number(data.examSeconds) || 0;
-      const pr = Number(data.practiceSeconds) || 0;
-      const rv = Number(data.reviewSeconds) || 0;
-      const gen = Math.max(0, s - (ex + pr + rv));
-      weekSeconds += s;
-      weekExamSeconds += ex;
-      weekPracticeSeconds += pr;
-      weekReviewSeconds += rv;
-      weekGeneralSeconds += gen;
-    }
-  }
-
-  let streakDays = 0;
-  const d = new Date();
-  while (streakDays < 100) {
-    const key = getDateKeyIST(d);
-    const matchDoc = timeLogDocs.find((doc: any) => {
-      const data = typeof doc.data === 'function' ? doc.data() : doc;
-      return data.date === key;
-    });
-    const matchData = matchDoc ? (typeof matchDoc.data === 'function' ? matchDoc.data() : matchDoc) : null;
-    if (!matchData || !(matchData.seconds > 0)) break;
-    streakDays++;
-    d.setDate(d.getDate() - 1);
-  }
-
-  return {
-    todaySeconds,
-    todayExamSeconds,
-    todayPracticeSeconds,
-    todayReviewSeconds,
-    todayGeneralSeconds,
-    weekSeconds,
-    weekExamSeconds,
-    weekPracticeSeconds,
-    weekReviewSeconds,
-    weekGeneralSeconds,
-    streakDays
-  };
-}
 
 /**
  * SSOT for resolving all valid, active studentCodes linked to a parent account.

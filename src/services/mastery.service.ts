@@ -254,7 +254,7 @@ export class MasteryService {
     }
 
     const topicBuckets: { [topicCode: string]: any[] } = {};
-    let isClass10Target = MasteryService.isClass10(studentClass);
+    const isClass10Target = MasteryService.isClass10(studentClass);
 
     if (Array.isArray(questionReviews)) {
       questionReviews.forEach((qr: any) => {
@@ -263,32 +263,29 @@ export class MasteryService {
         const topicCode = q.topicCode || deriveTopicCodeFromQuestionCode(qCode);
 
         if (topicCode) {
-          if (MasteryService.isClass10(studentClass, topicCode)) {
-            isClass10Target = true;
-            if (!topicBuckets[topicCode]) {
-              topicBuckets[topicCode] = [];
-            }
-            topicBuckets[topicCode].push({
-              id: qr.questionId,
-              questionCode: qCode,
-              topicCode: topicCode,
-              difficulty: q.difficulty || 'medium',
-              bloomLevel: q.bloomLevel || (q.type === 'subjective_long' ? 'Analyze' : 'Apply'),
-              marksAwarded: Number(qr.marksAwarded) || 0,
-              maxMarks: Number(qr.maxMarks) || q.marks || 2,
-              isCorrect: (Number(qr.marksAwarded) || 0) >= ((Number(qr.maxMarks) || 2) * 0.5)
-            });
+          if (!topicBuckets[topicCode]) {
+            topicBuckets[topicCode] = [];
           }
+          topicBuckets[topicCode].push({
+            id: qr.questionId,
+            questionCode: qCode,
+            topicCode: topicCode,
+            difficulty: q.difficulty || 'medium',
+            bloomLevel: q.bloomLevel || (q.type === 'subjective_long' ? 'Analyze' : 'Apply'),
+            marksAwarded: Number(qr.marksAwarded) || 0,
+            maxMarks: Number(qr.maxMarks) || q.marks || 2,
+            isCorrect: (Number(qr.marksAwarded) || 0) >= ((Number(qr.maxMarks) || 2) * 0.5)
+          });
         }
       });
     }
 
-    const topicCodes = isClass10Target ? Object.keys(topicBuckets) : [];
+    const topicCodes = Object.keys(topicBuckets);
     return { topicBuckets, topicCodes, isClass10Target };
   }
 
   /**
-   * Processes and updates topic mastery for subjective exams, specifically for Class 10 students.
+   * Processes and updates topic mastery for subjective exams across all classes (8, 9, 10).
    */
   static async processSubjectiveMasteryUpdate(params: {
     studentCode: string;
@@ -321,14 +318,14 @@ export class MasteryService {
       }
     }
 
-    // 2. Filter and group evaluations by topicCode for Class 10
+    // 2. Group evaluations by topicCode across all classes (8, 9, 10)
     const { topicBuckets, topicCodes, isClass10Target } = MasteryService.groupSubjectiveEvaluationsByTopic(
       questions,
       questionReviews,
       resolvedClass
     );
 
-    if (!isClass10Target || topicCodes.length === 0) {
+    if (topicCodes.length === 0) {
       return { updatedCount: 0, isClass10: isClass10Target };
     }
 
@@ -430,15 +427,22 @@ export class MasteryService {
 
     const survivingObjReviews = objReviewsSnap.docs
       .filter(d => d.data().examId !== excludedExamId && d.id !== `${excludedExamId}_${studentCode}`)
-      .map(d => d.data());
+      .map(d => ({ _docId: d.id, ...d.data() }) as any);
 
     const survivingSubjEvals = subjEvalsSnap.docs
       .filter(d => d.data().examId !== excludedExamId && !d.id.startsWith(`${excludedExamId}_`))
-      .map(d => d.data());
+      .map(d => ({ _docId: d.id, ...d.data() }) as any);
 
     const survivingPractices = practicesSnap.docs
       .filter(d => d.data().examId !== excludedExamId)
-      .map(d => d.data());
+      .map(d => ({ _docId: d.id, ...d.data() }) as any);
+
+    const getRecordTimestamp = (rec: any): number => {
+      const raw = rec?.submittedAt || rec?.evaluatedAt || rec?.completedAt || rec?.createdAt || rec?.timestamp;
+      if (!raw) return 0;
+      const d = typeof raw.toDate === 'function' ? raw.toDate() : new Date(raw);
+      return isNaN(d.getTime()) ? 0 : d.getTime();
+    };
 
     const existingMasteryByTopic = new Map<string, any>();
     masterySnap.docs.forEach(doc => {
@@ -446,9 +450,9 @@ export class MasteryService {
       if (d.topicCode) existingMasteryByTopic.set(d.topicCode, { ref: doc.ref, data: d });
     });
 
-    // 3. For each candidate topic, check for surviving evaluations
+    // 3. For each candidate topic, replay surviving sessions chronologically
     for (const tCode of Array.from(targetTopics)) {
-      const survivingEvaluations: Array<{
+      type EvalItem = {
         id: string;
         difficulty?: string;
         bloomLevel?: string;
@@ -457,39 +461,44 @@ export class MasteryService {
         maxMarks?: number;
         isDisputed?: boolean;
         examCategory?: string;
-      }> = [];
+      };
+      const survivingSessions: Array<{ ts: number; examCode: string; evaluations: EvalItem[] }> = [];
 
-      let latestExamCode = '';
-
-      // Check surviving objective reviews
+      // Check surviving objective reviews (Issue 22: use boolean isCorrect, never marksAwarded = qd.marks)
       survivingObjReviews.forEach(rev => {
         const details = rev.questionDetails || [];
+        const items: EvalItem[] = [];
         details.forEach((qd: any) => {
           const qTopic = qd.topicCode || deriveTopicCodeFromQuestionCode(qd.questionCode);
           if (qTopic === tCode || (qTopic && qTopic.startsWith(tCode + '.'))) {
-            survivingEvaluations.push({
+            items.push({
               id: qd.id || qd.questionCode || `qd_${Math.random()}`,
               difficulty: qd.difficulty || 'medium',
               bloomLevel: qd.bloomLevel || 'Understand',
               isCorrect: !!qd.isCorrect,
-              marksAwarded: qd.marks,
-              maxMarks: qd.marks,
               isDisputed: !!qd.isDisputed,
               examCategory: rev.examCategory || 'standard'
             });
-            if (rev.examId) latestExamCode = rev.examId;
           }
         });
+        if (items.length > 0) {
+          survivingSessions.push({
+            ts: getRecordTimestamp(rev),
+            examCode: rev.examId || rev._docId || 'OBJ_EXAM',
+            evaluations: items
+          });
+        }
       });
 
       // Check surviving subjective evaluations
       survivingSubjEvals.forEach(ev => {
         const qReviews = ev.questionReviews || [];
+        const items: EvalItem[] = [];
         qReviews.forEach((qr: any) => {
           const qTopic = qr.topicCode || deriveTopicCodeFromQuestionCode(qr.questionCode || qr.questionId);
           if (qTopic === tCode || (qTopic && qTopic.startsWith(tCode + '.'))) {
             const earnedRatio = (qr.maxMarks > 0) ? (qr.marksAwarded / qr.maxMarks) : 0;
-            survivingEvaluations.push({
+            items.push({
               id: qr.questionId || qr.questionCode || `qr_${Math.random()}`,
               difficulty: qr.difficulty || 'medium',
               bloomLevel: qr.bloomLevel || 'Understand',
@@ -499,23 +508,28 @@ export class MasteryService {
               isDisputed: false,
               examCategory: 'standard'
             });
-            if (ev.examId) latestExamCode = ev.examId;
           }
         });
+        if (items.length > 0) {
+          survivingSessions.push({
+            ts: getRecordTimestamp(ev),
+            examCode: ev.examId || ev._docId || 'SUBJ_EXAM',
+            evaluations: items
+          });
+        }
       });
 
-      // Check surviving practice reviews
-      survivingPractices.forEach(pr => {
+      // Check surviving practice reviews (Issues 23 & 24: preserve PRACTICE_ prefix and unique synthetic IDs)
+      survivingPractices.forEach((pr, prIdx) => {
         if (pr.topicCode === tCode || (pr.topicCode && pr.topicCode.startsWith(tCode + '.'))) {
+          const items: EvalItem[] = [];
           if (Array.isArray(pr.questionDetails) && pr.questionDetails.length > 0) {
             pr.questionDetails.forEach((qd: any) => {
-              survivingEvaluations.push({
-                id: qd.id || qd.questionCode || `pr_${Math.random()}`,
+              items.push({
+                id: qd.id || qd.questionCode || `pr_${pr._docId || prIdx}_${Math.random()}`,
                 difficulty: qd.difficulty || 'medium',
                 bloomLevel: qd.bloomLevel || 'Understand',
                 isCorrect: !!qd.isCorrect,
-                marksAwarded: qd.marksAwarded ?? (qd.isCorrect ? 4 : 0),
-                maxMarks: qd.maxMarks || 4,
                 isDisputed: !!qd.isDisputed,
                 examCategory: 'standard'
               });
@@ -524,35 +538,46 @@ export class MasteryService {
             const qCount = Number(pr.questionsCount || pr.totalQuestions || 0);
             const scorePct = Number(pr.scorePercent || 0);
             const correctCount = Math.round((scorePct / 100) * qCount);
+            const sessionTag = pr._docId || `s${prIdx}`;
             for (let i = 0; i < qCount; i++) {
-              survivingEvaluations.push({
-                id: `pr_syn_${tCode}_${i}`,
+              items.push({
+                id: `pr_syn_${sessionTag}_${tCode}_${i}`,
                 difficulty: 'medium',
                 bloomLevel: 'Understand',
                 isCorrect: i < correctCount,
-                marksAwarded: i < correctCount ? 4 : 0,
-                maxMarks: 4,
                 isDisputed: false,
                 examCategory: 'standard'
               });
             }
           }
+          if (items.length > 0) {
+            const prExamCode = (pr.examId && String(pr.examId).toUpperCase().includes('PRACTICE'))
+              ? pr.examId
+              : `PRACTICE_${pr._docId || tCode}`;
+            survivingSessions.push({
+              ts: getRecordTimestamp(pr),
+              examCode: prExamCode,
+              evaluations: items
+            });
+          }
         }
       });
+
+      survivingSessions.sort((a, b) => a.ts - b.ts);
 
       const existingEntry = existingMasteryByTopic.get(tCode);
       const masteryRef = existingEntry ? existingEntry.ref : adminDb.collection('studentTopicMastery').doc(`${studentCode}_${tCode}`);
 
-      if (survivingEvaluations.length === 0) {
+      if (survivingSessions.length === 0) {
         // Zero surviving records: DELETE the document so the topic completely disappears
         if (existingEntry) {
           await masteryRef.delete();
           deletedCount++;
         }
       } else {
-        // Recalculate using only surviving evaluations
+        // Replay each surviving session chronologically
         const existingData = existingEntry ? existingEntry.data : {};
-        const baseline = {
+        let currentState: any = {
           studentCode,
           topicCode: tCode,
           mastery: 0,
@@ -564,7 +589,7 @@ export class MasteryService {
           weightedPointsPossible: 0,
           practiceQuestionsAttempted: 0,
           examQuestionsAttempted: 0,
-          lastExamCode: latestExamCode,
+          lastExamCode: '',
           questionHistory: [] as any[],
           createdAt: existingData.createdAt || new Date(),
           topicName: existingData.topicName || '',
@@ -572,8 +597,10 @@ export class MasteryService {
           topicClassification: 'standard'
         };
 
-        const updated = MasteryService.calculateTopicMasteryUpdate(baseline, survivingEvaluations, latestExamCode);
-        await masteryRef.set(updated, { merge: false });
+        for (const sess of survivingSessions) {
+          currentState = MasteryService.calculateTopicMasteryUpdate(currentState, sess.evaluations, sess.examCode);
+        }
+        await masteryRef.set(currentState, { merge: false });
         updatedCount++;
       }
     }

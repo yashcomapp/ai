@@ -197,7 +197,9 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
     ? `Past ${duration} Days`
     : duration === 'weekly'
       ? 'Past 7 Days (Weekly)'
-      : 'Past 30 Days (Monthly)';
+      : duration === 'all'
+        ? 'All Time (Cumulative)'
+        : 'Past 30 Days (Monthly)';
 
   // Create offscreen container styled with crisp typography and clean white background
   const container = document.createElement('div');
@@ -651,7 +653,9 @@ export async function exportBatchLqCardImage(params: BatchLqCardExportParams): P
     ? `Past ${duration} Days`
     : duration === 'weekly'
       ? 'Weekly Evaluation'
-      : 'Monthly Evaluation';
+      : duration === 'all'
+        ? 'All-Time Evaluation'
+        : 'Monthly Evaluation';
 
   // Create offscreen container styled with crisp typography and clean white background
   const container = document.createElement('div');
@@ -1008,11 +1012,8 @@ export async function exportBatchPracticeTracksImage(params: BatchPracticeTracks
   const batchAvgMastery = Math.round(sorted.reduce((sum, s) => sum + (masteryStats[s.studentCode]?.avgMastery || 0), 0) / (totalStudents || 1));
   const batchAvgQuality = Math.round(sorted.reduce((sum, s) => sum + (masteryStats[s.studentCode]?.avgQuality ?? 100), 0) / (totalStudents || 1));
   const batchAvgEfforts = Math.round(sorted.reduce((sum, s) => {
-    const p = practiceStats[s.studentCode]?.totalSessions || 0;
     const m = masteryStats[s.studentCode];
-    const t = batchMaxTopics > 0 ? batchMaxTopics : (m?.totalAssigned || 1);
-    const eff = m?.efforts ?? Math.min(100, Math.round((p / t) * 100));
-    return sum + eff;
+    return sum + Number(m?.efforts ?? 0);
   }, 0) / (totalStudents || 1));
 
   const batchWeeklyAvg = isWeekly && totalQuestions > 0
@@ -1211,7 +1212,7 @@ export async function exportBatchPracticeTracksImage(params: BatchPracticeTracks
       const targetTotal = mStat.totalAssigned || (batchMaxTopics > 0 ? batchMaxTopics : rawAssigned);
       const adjustedNeedsAttention = mStat.needsAttention;
       const quality = mStat.avgQuality ?? 100;
-      const efforts = mStat.efforts ?? (targetTotal > 0 ? Math.min(100, Math.round((pStat.totalSessions / targetTotal) * 100)) : 0);
+      const efforts = Number(mStat.efforts ?? 0);
 
       let lastActiveText = 'Never';
       if (pStat.lastActive) {
@@ -1582,7 +1583,7 @@ export async function exportStudentPracticeCardImage(params: StudentPracticeCard
             ${getScoreChip(t.mastery !== undefined ? t.mastery : 0)}
           </td>
           <td style="padding: 6px 8px; text-align: center; font-weight: 800; color: #0f172a;">
-            ${t.attempts || t.practiceCount || 0} Qs
+            ${t.attempts ?? t.practiceQuestionsAttempted ?? 0} Qs
           </td>
           <td style="padding: 6px 10px; text-align: center; white-space: nowrap;">
             ${statusBadge}

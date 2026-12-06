@@ -133,6 +133,9 @@ export async function getConductedTopicCodesForBatches(
               if (Array.isArray(examData.questionCodes)) {
                 examData.questionCodes.forEach((qc: string) => addCode(deriveTopicCodeFromQuestionCode(qc)));
               }
+              if (Array.isArray(examData.questionIds)) {
+                examData.questionIds.forEach((qid: string) => addCode(deriveTopicCodeFromQuestionCode(qid)));
+              }
             }
           });
         });
@@ -146,6 +149,18 @@ export async function getConductedTopicCodesForBatches(
           addCode(examData.resolvedTopicCode);
           if (Array.isArray(examData.topicCodes)) examData.topicCodes.forEach(addCode);
           if (Array.isArray(examData.topics)) examData.topics.forEach(addCode);
+          if (Array.isArray(examData.questionCodes)) {
+            examData.questionCodes.forEach((qc: string) => addCode(deriveTopicCodeFromQuestionCode(qc)));
+          }
+          if (Array.isArray(examData.questionIds)) {
+            examData.questionIds.forEach((qid: string) => addCode(deriveTopicCodeFromQuestionCode(qid)));
+          }
+          if (Array.isArray(examData.questions)) {
+            examData.questions.forEach((q: any) => {
+              if (q?.topicCode) addCode(q.topicCode);
+              if (q?.questionCode) addCode(deriveTopicCodeFromQuestionCode(q.questionCode));
+            });
+          }
         }
       });
 
@@ -196,14 +211,9 @@ export async function getConductedTopicCodesForStudent(params: {
   // 2. Union direct student-specific assignments or attempts if any
   if (studentCode) {
     try {
-      const [directAssignmentsSnap, attemptsSnap, assignedPracticesSnap] = await Promise.all([
+      const [directAssignmentsSnap, assignedPracticesSnap] = await Promise.all([
         adminDb.collection('batchAssignments')
           .where('targetStudents', 'array-contains', studentCode)
-          .get()
-          .catch(() => ({ docs: [] } as any)),
-        adminDb.collection('examAttempts')
-          .where('studentCode', '==', studentCode)
-          .select('examId')
           .get()
           .catch(() => ({ docs: [] } as any)),
         adminDb.collection('assignedPractices')
@@ -253,6 +263,9 @@ export async function getConductedTopicCodesForStudent(params: {
               if (Array.isArray(data.topics)) data.topics.forEach(addCode);
               if (Array.isArray(data.questionCodes)) {
                 data.questionCodes.forEach((qc: string) => addCode(deriveTopicCodeFromQuestionCode(qc)));
+              }
+              if (Array.isArray(data.questionIds)) {
+                data.questionIds.forEach((qid: string) => addCode(deriveTopicCodeFromQuestionCode(qid)));
               }
             }
           });

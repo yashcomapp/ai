@@ -1,4 +1,25 @@
 /**
+ * Single Source of Truth (SSOT) for deriving question count from a practice or exam record.
+ * Unifies `questionsCount`, `totalQuestions`, `questions`/`questionDetails` length, `totalMarks`, and `total`.
+ */
+export function deriveQuestionCount(data: any, defaultCount: number = 0): number {
+  if (!data) return defaultCount;
+  const qList = Array.isArray(data.questions)
+    ? data.questions
+    : (Array.isArray(data.questionDetails) ? data.questionDetails : []);
+
+  const raw =
+    data.questionsCount ??
+    data.totalQuestions ??
+    (qList.length > 0 ? qList.length : undefined) ??
+    data.totalMarks ??
+    data.total;
+
+  const parsed = Number(raw);
+  return !isNaN(parsed) && parsed > 0 ? parsed : defaultCount;
+}
+
+/**
  * Single Source of Truth (SSOT) for deriving normalized score, question count, and score percentage
  * across Practice and Exam attempts/reviews.
  *
@@ -18,10 +39,7 @@ export function deriveScoreMetrics(data: any): {
     ? data.questions
     : (Array.isArray(data.questionDetails) ? data.questionDetails : []);
 
-  const totalQuestions = Math.max(
-    1,
-    Number(data.totalQuestions || data.totalMarks || data.total || qList.length || 1)
-  );
+  const totalQuestions = Math.max(1, deriveQuestionCount(data, 1));
 
   const score = data.correctCount !== undefined && data.correctCount !== null
     ? Number(data.correctCount)

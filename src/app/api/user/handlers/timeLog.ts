@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
 import { getDateKeyIST } from '@/lib/dateUtils';
+import { calculateTimeLogWindowStats } from '@/lib/dashboardMetrics';
 import { verifyAnyRole } from '@/lib/auth';
 import { getFromCache, setInCache, invalidateCache } from '@/lib/firebase/cache';
 import { shouldBypassCache } from '@/lib/cacheBypassGuard';
@@ -85,62 +86,11 @@ export async function GET(req: NextRequest) {
       .where('date', '>=', fourteenDaysAgoKey)
       .get();
 
-    const timeLog: Record<string, number> = {};
-    timeLogSnapshot.docs.forEach(doc => {
-      const d = doc.data();
-      if (d.date) {
-        timeLog[d.date] = d.seconds || 0;
-      }
-    });
-
-    const today = new Date();
-    const todayKey = getDateKeyIST(today);
-    const todaySeconds = timeLog[todayKey] || 0;
-
-    let thisWeekSeconds = 0;
-    for (let i = 0; i < 7; i++) {
-      const d = new Date(today);
-      d.setDate(d.getDate() - i);
-      thisWeekSeconds += timeLog[getDateKeyIST(d)] || 0;
-    }
-
-    let lastWeekSeconds = 0;
-    for (let j = 7; j < 14; j++) {
-      const d2 = new Date(today);
-      d2.setDate(d2.getDate() - j);
-      lastWeekSeconds += timeLog[getDateKeyIST(d2)] || 0;
-    }
-
-    let pctChange = 0;
-    let trend: 'up' | 'down' | 'flat' = 'flat';
-    if (lastWeekSeconds > 0) {
-      pctChange = Math.round(((thisWeekSeconds - lastWeekSeconds) / lastWeekSeconds) * 100);
-      if (pctChange > 3) trend = 'up';
-      else if (pctChange < -3) trend = 'down';
-    }
-
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    const yesterdayKey = getDateKeyIST(yesterday);
-    const yesterdaySeconds = timeLog[yesterdayKey] || 0;
-
-    let todayPct = 0;
-    let todayTrend: 'up' | 'down' | 'flat' = 'flat';
-    if (yesterdaySeconds > 0) {
-      todayPct = Math.round(((todaySeconds - yesterdaySeconds) / yesterdaySeconds) * 100);
-      if (todayPct > 3) todayTrend = 'up';
-      else if (todayPct < -3) todayTrend = 'down';
-    }
+    const stats = calculateTimeLogWindowStats(timeLogSnapshot.docs);
 
     const responseData = {
       success: true,
-      todaySeconds,
-      thisWeekSeconds,
-      lastWeekSeconds,
-      pctChange,
-      trend,
-      todayTrend,
-      todayPct
+      ...stats
     };
 
     setInCache(cacheKey, responseData, 30000); // 30s in-memory TTL
