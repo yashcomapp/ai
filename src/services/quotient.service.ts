@@ -1228,6 +1228,7 @@ export class QuotientService {
     });
     const referencedSubjIds = new Set<string>();
     evaluationsSnap.docs.forEach(d => { const eId = d.data().examId; if (eId) referencedSubjIds.add(eId); });
+    baResult.subjectiveDocs.forEach((d: any) => { const eId = d.data()?.examId; if (eId) referencedSubjIds.add(eId); });
     const missingSubjIds = Array.from(referencedSubjIds).filter(id => !subjectiveExamsMap.has(id));
     if (missingSubjIds.length > 0) {
       const refs = missingSubjIds.map(id => adminDb.collection('subjectiveExams').doc(id));
@@ -1238,6 +1239,21 @@ export class QuotientService {
         }
       });
     }
+    baResult.subjectiveDocs.forEach((doc: any) => {
+      const bData = doc.data();
+      const sId = bData?.examId || doc.id;
+      if (sId && subjectiveExamsMap.has(sId)) {
+        const subEx = subjectiveExamsMap.get(sId);
+        const tBatches = new Set([...(subEx.targetBatches || []), ...(bData.targetBatches || [])]);
+        const tStudents = new Set([...(subEx.targetStudents || []), ...(bData.targetStudents || [])]);
+        subEx.targetBatches = Array.from(tBatches);
+        subEx.targetStudents = Array.from(tStudents);
+        if (bData.startAt && !subEx.startAt) subEx.startAt = bData.startAt;
+        if (bData.endAt && !subEx.endAt) subEx.endAt = bData.endAt;
+        if (bData.scheduledDate && !subEx.scheduledDate) subEx.scheduledDate = bData.scheduledDate;
+        if ((bData.examDuration || bData.duration) && !subEx.duration) subEx.duration = bData.examDuration || bData.duration;
+      }
+    });
     const subjectiveExamsList = Array.from(subjectiveExamsMap.values());
 
     const rawAttempts = attemptsSnap.docs.map((doc: any) => doc.data() as any).filter((att: any) => att.examType !== 'entrance');
@@ -1455,9 +1471,13 @@ export class QuotientService {
       }
     });
 
-    // Hydrate any referenced subjective exams missing from class query
+    // Hydrate any referenced subjective exams missing from class query (from evaluations & batch assignments)
     const referencedSubjIds = new Set<string>();
     rawEvaluations.forEach((d: any) => { if (d.examId) referencedSubjIds.add(d.examId); });
+    baResult.subjectiveDocs.forEach((doc: any) => {
+      const bData = doc.data();
+      if (bData?.examId) referencedSubjIds.add(bData.examId);
+    });
     const missingSubjIds = Array.from(referencedSubjIds).filter(id => !subjectiveExamsMap.has(id));
     if (missingSubjIds.length > 0) {
       const chunks: string[][] = [];
@@ -1471,6 +1491,21 @@ export class QuotientService {
         }
       });
     }
+    baResult.subjectiveDocs.forEach((doc: any) => {
+      const bData = doc.data();
+      const sId = bData?.examId || doc.id;
+      if (sId && subjectiveExamsMap.has(sId)) {
+        const subEx = subjectiveExamsMap.get(sId);
+        const tBatches = new Set([...(subEx.targetBatches || []), ...(bData.targetBatches || [])]);
+        const tStudents = new Set([...(subEx.targetStudents || []), ...(bData.targetStudents || [])]);
+        subEx.targetBatches = Array.from(tBatches);
+        subEx.targetStudents = Array.from(tStudents);
+        if (bData.startAt && !subEx.startAt) subEx.startAt = bData.startAt;
+        if (bData.endAt && !subEx.endAt) subEx.endAt = bData.endAt;
+        if (bData.scheduledDate && !subEx.scheduledDate) subEx.scheduledDate = bData.scheduledDate;
+        if ((bData.examDuration || bData.duration) && !subEx.duration) subEx.duration = bData.examDuration || bData.duration;
+      }
+    });
 
     const subjectiveExamsList = Array.from(subjectiveExamsMap.values());
 
