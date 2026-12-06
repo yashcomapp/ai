@@ -304,11 +304,8 @@ export async function loadStudentCoreData(
         adminDb.collection('parentReviews')
           .where('studentCode', '==', studentCode)
           .where('type', '==', 'practice')
-          .select('topicCode', 'score', 'totalMarks', 'percentage', 'createdAt', 'type', 'practiceSetNumber', 'studentCode')
-          .orderBy('createdAt', 'desc')
-          .limit(200)
-          .get()
-          .catch(() => adminDb.collection('parentReviews').where('studentCode', '==', studentCode).where('type', '==', 'practice').select('topicCode', 'score', 'totalMarks', 'percentage', 'createdAt', 'type', 'practiceSetNumber', 'studentCode').limit(200).get()),
+          .select('topicCode', 'score', 'totalMarks', 'percentage', 'scorePercent', 'totalQuestions', 'questionsCount', 'correctCount', 'status', 'createdAt', 'type', 'practiceSetNumber', 'studentCode')
+          .get(),
         adminDb.collection('integrityScores')
           .where('studentCode', '==', studentCode)
           .get()

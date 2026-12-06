@@ -7,7 +7,7 @@ import { ChunkedBatch } from '@/lib/firebase/batch';
 import { notifyNewExam } from '@/lib/notifications';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { ReportCacheManager } from '@/lib/reportCache';
-import { getRequiredConfidence, isDemoUser } from '@/lib/studentDb';
+import { getStudentLearningData, isDemoUser } from '@/lib/studentDb';
 import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
 import { evaluateSessionSincerity } from '@/lib/practiceTimeUtils';
 import { getCanonicalSubjectName, parseTopicCode, normalizeTopicCode } from '@/lib/questionTypes';
@@ -169,348 +169,80 @@ export async function GET(req: NextRequest) {
     }
 
     if (action === 'studentTopicStatus' && studentCodeParam) {
-      // 1. Fetch student user document, mastery, and parent reviews
-      const [studentUserSnap, masterySnap, parentReviewsSnap] = await Promise.all([
-        adminDb.collection('users').where('studentCode', '==', studentCodeParam).where('role', '==', 'student').limit(1).get(),
-        adminDb.collection('studentTopicMastery').where('studentCode', '==', studentCodeParam).get(),
-        adminDb.collection('parentReviews').where('studentCode', '==', studentCodeParam).get()
-      ]);
+      const studentUserSnap = await adminDb.collection('users')
+        .where('studentCode', '==', studentCodeParam)
+        .where('role', '==', 'student')
+        .limit(1)
+        .get();
 
       const studentUser = studentUserSnap.docs[0]?.data();
-      const bIds = studentUser?.batchIds || (studentUser?.batchId ? [studentUser.batchId] : []);
-      const isLim = getStudentMode(studentUser) === 'limited';
-      const studentClass = studentUser?.class || studentUser?.className || '';
-      const cleanClass = String(studentClass).replace(/\D/g, '');
-      const todayDateStr = getDateKeyIST();
-
-      // 2. Targeted batch assignment queries via unified getAssignmentsForBatches
-      const baPromise = getAssignmentsForBatches(bIds, {
-        type: 'objective',
-        status: null,
-        studentCode: studentCodeParam,
-        isLimited: isLim
-      });
-
-      // 3. Class-scoped active/draft exams
-      const objExamsQuery = cleanClass
-        ? adminDb.collection('exams').where('class', '==', cleanClass).where('status', 'in', ['active', 'draft']).get()
-        : adminDb.collection('exams').where('status', 'in', ['active', 'draft']).limit(200).get();
-
-      const subjExamsQuery = cleanClass
-        ? adminDb.collection('subjectiveExams').where('class', '==', cleanClass).where('status', 'in', ['active', 'draft']).get()
-        : adminDb.collection('subjectiveExams').where('status', 'in', ['active', 'draft']).limit(200).get();
-
-      const [examsSnap, subjExamsSnap, baResult] = await Promise.all([
-        objExamsQuery,
-        subjExamsQuery,
-        baPromise
-      ]);
-
-      const examsMap = new Map<string, any>();
-      examsSnap.docs.forEach(doc => {
-        examsMap.set(doc.id, { id: doc.id, ...doc.data() });
-      });
-
-      const subjExamsMap = new Map<string, any>();
-      subjExamsSnap.docs.forEach(doc => {
-        subjExamsMap.set(doc.id, { id: doc.id, ...doc.data() });
-      });
-
-      const assignedExamIds = new Set<string>();
-      baResult.objectiveDocs.forEach(doc => {
-        const bData = doc.data();
-        if (bData.examId) {
-          assignedExamIds.add(bData.examId);
-          if (examsMap.has(bData.examId)) {
-            const ex = examsMap.get(bData.examId);
-            const tBatches = new Set([...(ex.targetBatches || []), ...(bData.targetBatches || [])]);
-            const tStudents = new Set([...(ex.targetStudents || []), ...(bData.targetStudents || [])]);
-            ex.targetBatches = Array.from(tBatches);
-            ex.targetStudents = Array.from(tStudents);
-          }
-        }
-      });
-
-      // Hydrate any missing assigned objective/subjective exams not in class query
-      const missingObjIds = Array.from(assignedExamIds).filter(id => !examsMap.has(id));
-      if (missingObjIds.length > 0) {
-        const refs = missingObjIds.map(id => adminDb.collection('exams').doc(id));
-        const missingDocs = await adminDb.getAll(...refs);
-        missingDocs.forEach(doc => {
-          if (doc.exists) {
-            examsMap.set(doc.id, { id: doc.id, ...doc.data() });
-          }
+      if (!studentUser) {
+        return NextResponse.json({
+          mastered: [],
+          practicing: [],
+          needsAttention: [],
+          stats: { masteredCount: 0, practicingCount: 0, needsAttentionCount: 0 }
         });
       }
 
-      const missingSubjIds = Array.from(assignedExamIds).filter(id => !subjExamsMap.has(id) && !examsMap.has(id));
-      if (missingSubjIds.length > 0) {
-        const refs = missingSubjIds.map(id => adminDb.collection('subjectiveExams').doc(id));
-        const missingDocs = await adminDb.getAll(...refs);
-        missingDocs.forEach(doc => {
-          if (doc.exists) {
-            subjExamsMap.set(doc.id, { id: doc.id, ...doc.data() });
-          }
-        });
-      }
-
-      const conductedTopicsSet = new Set<string>();
-
-      examsMap.forEach(exam => {
-        const examDateStr = getExamDateKey(exam) || todayDateStr;
-        if (examDateStr <= todayDateStr && isExamForStudent(exam, studentCodeParam, bIds, studentClass)) {
-          getObjectiveExamTopics(exam).forEach(t => conductedTopicsSet.add(t));
-        }
-      });
-
-      subjExamsMap.forEach(exam => {
-        const examDateStr = getExamDateKey(exam) || todayDateStr;
-        if (examDateStr <= todayDateStr && isExamForStudent(exam, studentCodeParam, bIds, studentClass)) {
-          getSubjectiveExamTopics(exam).forEach(t => {
-            const norm = normalizeTopicCode(t);
-            if (norm) conductedTopicsSet.add(norm);
-          });
-        }
-      });
-
-      masterySnap.docs.forEach(d => {
-        const tc = d.data().topicCode;
-        if (tc) {
-          const norm = normalizeTopicCode(tc);
-          if (norm) conductedTopicsSet.add(norm);
-        }
-      });
-      parentReviewsSnap.docs.forEach(d => {
-        const tc = d.data().topicCode;
-        if (tc) {
-          const norm = normalizeTopicCode(tc);
-          if (norm) conductedTopicsSet.add(norm);
-        }
-      });
-
-      const practiceCountMap = new Map<string, number>();
-      const practiceQuestionsMap = new Map<string, number>();
-      parentReviewsSnap.docs.forEach(doc => {
-        const data = doc.data();
-        const rawCode = data.topicCode;
-        const tCode = rawCode ? normalizeTopicCode(rawCode) : '';
-        if (tCode) {
-          practiceCountMap.set(tCode, (practiceCountMap.get(tCode) || 0) + 1);
-          const qCount = Number(data.questionsCount || data.totalQuestions || (Array.isArray(data.questions) ? data.questions.length : (data.questionDetails?.length || 0)));
-          practiceQuestionsMap.set(tCode, (practiceQuestionsMap.get(tCode) || 0) + qCount);
-        }
-      });
-
-      const topicCodes = Array.from(conductedTopicsSet);
-      const queryCodesSet = new Set<string>(topicCodes);
-      topicCodes.forEach(tc => {
-        const lastDot = tc.lastIndexOf('.');
-        if (lastDot !== -1) {
-          queryCodesSet.add(tc.substring(0, lastDot));
-        }
-      });
-      const allQueryCodes = Array.from(queryCodesSet);
-
-      const syllabusMap = new Map<string, any>();
-
-      if (allQueryCodes.length > 0) {
-        const chunks = [];
-        for (let i = 0; i < allQueryCodes.length; i += 30) {
-          chunks.push(allQueryCodes.slice(i, i + 30));
-        }
-        const snaps = await Promise.all(
-          chunks.map(chunk => adminDb.collection('syllabusTopicIndex').where('topicCode', 'in', chunk).get())
-        );
-        snaps.forEach(sSnap => {
-          sSnap.docs.forEach(doc => syllabusMap.set(doc.data().topicCode, doc.data()));
-        });
-      }
-
-      const masteryByTopic = new Map<string, any>();
-      masterySnap.docs.forEach(doc => {
-        const d = doc.data();
-        if (d.topicCode) masteryByTopic.set(d.topicCode, d);
-      });
-
-      const mastered: any[] = [];
-      const practicing: any[] = [];
-      const needsAttention: any[] = [];
-
-      topicCodes.forEach(tCode => {
-        const d = masteryByTopic.get(tCode);
-        let sData = syllabusMap.get(tCode);
-        let parentTopic = null;
-        if (!sData && tCode) {
-          const lastDot = tCode.lastIndexOf('.');
-          if (lastDot !== -1) {
-            const parentCode = tCode.substring(0, lastDot);
-            parentTopic = syllabusMap.get(parentCode);
-          }
-        }
-        if (!sData && parentTopic) {
-          sData = parentTopic;
-        }
-
-        const parsed = parseTopicCode(tCode);
-        const subCode = sData?.subjectCode || parsed?.subjectCode || (tCode.includes('-') ? tCode.split('-')[2] : '') || '';
-        const subName = sData?.subjectName || getCanonicalSubjectName(subCode, tCode, sData?.chapterName);
-        const chapName = d?.chapterName || sData?.chapterName || (parsed?.chapterNumber ? `Chapter ${parsed.chapterNumber}` : 'General');
-        const chapNum = parsed?.chapterNumber || sData?.chapterNumber || '';
-        const topName = d?.topicName || (sData?.topicName ? (parentTopic ? `${sData.topicName} (${parsed?.topicNumber || tCode})` : sData.topicName) : (d?.name || `Topic ${parsed?.topicNumber || tCode}`));
-
-        const fallbackFromQ = Math.ceil((Number(d?.practiceQuestionsAttempted || 0)) / 6);
-        const fallbackFromDaily = Number(d?.dailyPracticeSessionsCount || 0);
-        const practiceCount = Math.max(practiceCountMap.get(tCode) || 0, fallbackFromQ, fallbackFromDaily);
-        const attempts = d ? (d.questionsAttempted || d.attempts || 0) : 0;
-        const mastery = d ? Number(d.mastery || 0) : 0;
-        const confidence = d ? Number(d.confidence || 0) : 0;
-        const classification = sData?.topicClassification || d?.topicClassification;
-        const targetQ = sData?.targetQuestions || d?.targetQuestions;
-        const reqConfidence = getRequiredConfidence(classification, targetQ);
-        const isFullConfidence = confidence >= reqConfidence;
-        const rawScope = String(classification || '').toLowerCase().trim();
-        // Standard 90-Q universal topics
-        const maxPractices = 2; // Fixed 2 practice tests per topic
-        const isLimitReached = practiceCount >= maxPractices;
-
-        let state = 'needsAttention';
+      const learningData = await getStudentLearningData(studentUser);
+      const mapItem = (t: any, stateOverride?: string) => {
+        const state = stateOverride || t.state || 'needsAttention';
+        const isMastered = state === 'mastered';
+        const isPracticing = state === 'practicing' || state === 'continuePractice' || state === 'revision';
+        const practiceCount = Number(t.practiceCount || 0);
+        const mastery = Number(t.mastery || 0);
+        const attempts = Number(t.attempts || 0);
         let expIcon = '🚨';
         let expColor = 'var(--danger)';
-        let expText = '';
+        let expText = `${practiceCount}/2 practices done (${mastery}% accuracy).`;
 
-        if (!d && attempts === 0 && practiceCount === 0) {
-          state = 'needsAttention';
-          expIcon = '⚪';
-          expColor = 'var(--text-muted)';
-          expText = 'Not attempted yet (conducted in batch exams). Start 1st practice to assess concept baseline.';
-          needsAttention.push({
-            topicCode: tCode,
-            topicName: topName,
-            subjectName: subName,
-            chapterName: chapName,
-            chapterNumber: chapNum,
-            topicNumber: parsed?.topicNumber || sData?.topicNumber || '',
-            mastery: 0,
-            confidence: 0,
-            practiceCount: 0,
-            attempts: 0,
-            state,
-            expIcon,
-            expColor,
-            expText
-          });
-        } else if (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && isFullConfidence) {
-          state = 'mastered';
+        if (isMastered) {
           expIcon = '⭐';
           expColor = 'var(--success)';
           expText = `Mastered (${mastery}% accuracy across ${attempts} verified questions).`;
-          mastered.push({
-            topicCode: tCode,
-            topicName: topName,
-            subjectName: subName,
-            chapterName: chapName,
-            chapterNumber: chapNum,
-            topicNumber: parsed?.topicNumber || sData?.topicNumber || '',
-            mastery,
-            confidence,
-            practiceCount,
-            attempts,
-            state,
-            expIcon,
-            expColor,
-            expText
-          });
-        } else if (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && !isFullConfidence) {
-          state = 'revision';
-          const needed = Math.max(1, reqConfidence - attempts);
-          expIcon = '📖';
-          expColor = 'var(--accent)';
-          expText = `High accuracy (${mastery}%), but needs ${needed} more verified question(s) to reach full confidence for Mastered.`;
-          practicing.push({
-            topicCode: tCode,
-            topicName: topName,
-            subjectName: subName,
-            chapterName: chapName,
-            chapterNumber: chapNum,
-            topicNumber: parsed?.topicNumber || sData?.topicNumber || '',
-            mastery,
-            confidence,
-            practiceCount,
-            attempts,
-            state,
-            expIcon,
-            expColor,
-            expText
-          });
-        } else if (mastery >= MASTERY_THRESHOLDS.PRACTICING_MIN) {
-          state = 'continuePractice';
-          if (isLimitReached) {
-            expIcon = '🔒';
-            expColor = 'var(--text-muted)';
-            expText = `2/2 practices done (${mastery}% accuracy). Practice limit reached.`;
-          } else {
-            expIcon = '📈';
-            expColor = 'var(--warning)';
-            expText = `${practiceCount}/${maxPractices} practices done (${mastery}% accuracy). Complete 1 practice set (6 Qs) to aim for ${MASTERY_THRESHOLDS.MASTERED_MIN}%+ Mastered.`;
-          }
-          practicing.push({
-            topicCode: tCode,
-            topicName: topName,
-            subjectName: subName,
-            chapterName: chapName,
-            chapterNumber: chapNum,
-            topicNumber: parsed?.topicNumber || sData?.topicNumber || '',
-            mastery,
-            confidence,
-            practiceCount,
-            attempts,
-            state,
-            expIcon,
-            expColor,
-            expText
-          });
-        } else {
-          state = 'needsAttention';
-          if (isLimitReached) {
-            expIcon = '🔒';
-            expColor = 'var(--text-muted)';
-            expText = `2/2 practices done (${mastery}% accuracy). Practice limit reached.`;
-          } else if (attempts === 0) {
-            expIcon = '⚪';
-            expColor = 'var(--text-muted)';
-            expText = 'Not attempted yet. Start 1st practice to assess concept baseline.';
-          } else {
-            expIcon = '🚨';
-            expColor = 'var(--danger)';
-            expText = `${practiceCount}/${maxPractices} practices done (${mastery}% accuracy). ${Math.max(0, maxPractices - practiceCount)} practice(s) left — focus on weak areas.`;
-          }
-          needsAttention.push({
-            topicCode: tCode,
-            topicName: topName,
-            subjectName: subName,
-            chapterName: chapName,
-            chapterNumber: chapNum,
-            topicNumber: parsed?.topicNumber || sData?.topicNumber || '',
-            mastery,
-            confidence,
-            practiceCount,
-            attempts,
-            state,
-            expIcon,
-            expColor,
-            expText
-          });
+        } else if (isPracticing) {
+          expIcon = practiceCount >= 2 ? '🔒' : '📈';
+          expColor = practiceCount >= 2 ? 'var(--text-muted)' : 'var(--warning)';
+          expText = practiceCount >= 2
+            ? `2/2 practices done (${mastery}% accuracy). Practice limit reached.`
+            : `${practiceCount}/2 practices done (${mastery}% accuracy). Complete 1 practice set (6 Qs) to aim for ${MASTERY_THRESHOLDS.MASTERED_MIN}%+ Mastered.`;
+        } else if (t.isUnattempted || attempts === 0) {
+          expIcon = '⚪';
+          expColor = 'var(--text-muted)';
+          expText = 'Not attempted yet. Start 1st practice to assess concept baseline.';
         }
-      });
+
+        return {
+          topicCode: t.topicCode,
+          topicName: t.topicName,
+          subjectName: t.subjectName,
+          chapterName: t.chapterName,
+          chapterNumber: t.chapterNumber || '',
+          topicNumber: t.topicNumber || '',
+          mastery,
+          confidence: Number(t.confidence || 0),
+          practiceCount,
+          attempts,
+          state,
+          expIcon,
+          expColor,
+          expText
+        };
+      };
+
+      const mastered = (learningData.mastered || []).map((t: any) => mapItem(t, 'mastered'));
+      const practicing = (learningData.continuePractice || []).map((t: any) => mapItem(t, 'continuePractice'));
+      const needsAttention = (learningData.needsAttention || []).map((t: any) => mapItem(t, 'needsAttention'));
 
       return NextResponse.json({
         mastered,
         practicing,
         needsAttention,
         stats: {
-          masteredCount: mastered.length,
-          practicingCount: practicing.length,
-          needsAttentionCount: needsAttention.length
+          masteredCount: learningData.counts?.masteredCount ?? mastered.length,
+          practicingCount: learningData.counts?.practicingCount ?? practicing.length,
+          needsAttentionCount: learningData.counts?.needsAttentionCount ?? needsAttention.length
         }
       });
     }

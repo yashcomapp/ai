@@ -337,7 +337,6 @@ export async function GET(req: NextRequest) {
           studentChunks.map(chunk =>
             adminDb.collection('studentTopicMastery')
               .where('studentCode', 'in', chunk)
-              .select('studentCode', 'topicCode', 'mastery', 'verifiedConfidence', 'confidence', 'requiredConfidence', 'practiceQuestionsAttempted')
               .get()
               .catch(() => ({ docs: [] } as any))
           )

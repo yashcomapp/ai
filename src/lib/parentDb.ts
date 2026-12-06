@@ -152,15 +152,8 @@ export async function getParentDashboardData(
     adminDb.collection('parentReviews')
       .where('studentCode', '==', targetStudentCode)
       .where('type', '==', 'practice')
-      .orderBy('createdAt', 'desc')
-      .limit(100)
-      .get()
-      .catch((err) => {
-        console.warn('[INDEX FALLBACK] parentReviews parentDb fell back to unbounded:', err?.message || err);
-        return adminDb.collection('parentReviews')
-          .where('studentCode', '==', targetStudentCode)
-          .get();
-      }),
+      .select('topicCode', 'topicName', 'score', 'totalMarks', 'percentage', 'scorePercent', 'totalQuestions', 'questionsCount', 'correctCount', 'status', 'createdAt', 'submittedAt', 'startedAt', 'durationSpent', 'pacingScore', 'pacing', 'type', 'practiceSetNumber', 'studentCode', 'studentReflections')
+      .get(),
     adminDb.collection('subjectiveAttempts')
       .where('studentCode', '==', targetStudentCode)
       .orderBy('submittedAt', 'desc')
@@ -244,6 +237,10 @@ export async function getParentDashboardData(
       scorePercent,
       correctCount: score
     };
+  }).sort((a: any, b: any) => {
+    const tA = a.createdAt?.toDate ? a.createdAt.toDate().getTime() : new Date(a.createdAt || 0).getTime();
+    const tB = b.createdAt?.toDate ? b.createdAt.toDate().getTime() : new Date(b.createdAt || 0).getTime();
+    return tB - tA;
   });
   const subjectiveAttemptsList = subjectiveAttemptsSnapshot.docs.map(doc => ({ id: doc.id, ...(doc.data() as any) }));
 

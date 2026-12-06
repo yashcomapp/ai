@@ -381,7 +381,7 @@ export class ReportService {
     const [batchConductedTopicsMap, quotientsMapResult] = await Promise.all([
       getConductedTopicCodesForBatches(activeBatchIds),
       (async () => {
-        const bulkLqCacheKey = `bulk-learning-quotients-v2-report-all`;
+        const bulkLqCacheKey = `bulk-learning-quotients-v3-report-all`;
         let qMap = !forceRefresh ? await ReportCacheManager.getReport<Record<string, any>>(bulkLqCacheKey) : null;
         if (!qMap && studentCodes.length > 0) {
           try {
@@ -585,7 +585,7 @@ export class ReportService {
       batchesMap[b.id] = b.name;
     });
     
-    const cacheKey = `bulk-learning-quotients-v2-report-${duration}`;
+    const cacheKey = `bulk-learning-quotients-v3-report-${duration}`;
     let quotientsMap = await ReportCacheManager.getReport<Record<string, QuotientResult>>(cacheKey);
     if (!quotientsMap) {
       const studentCodes = students.map(s => s.studentCode).filter(Boolean) as string[];
