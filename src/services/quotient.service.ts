@@ -41,7 +41,9 @@ export class ExamPerformanceCalculator implements ParameterCalculator {
 
     if (data.unifiedMetrics) {
       const totalAssigned = conductedExams.length;
-      const completedCount = data.unifiedMetrics.examCount;
+      const completedCount = typeof (data as any).uniqueAttemptedConductedCount === 'number'
+        ? (data as any).uniqueAttemptedConductedCount
+        : Math.min(totalAssigned, data.unifiedMetrics.uniqueExamIdsAttempted ?? data.unifiedMetrics.examCount);
       const absentCount = Math.max(0, totalAssigned - completedCount);
       return {
         score: data.unifiedMetrics.averageMarks,
@@ -985,9 +987,19 @@ export class QuotientService {
 
     const qualityResult = new PracticeQualityCalculator().calculate(studentData);
 
-    const absentExamsCount = Math.max(0, conductedExams.length - unifiedMetrics.examCount);
+    let uniqueConductedAttemptedCount = 0;
+    conductedObjectiveExams.forEach((exam: any) => {
+      const eId = exam.id || exam.examId;
+      if (eId && attemptedObjExamIds.has(eId)) uniqueConductedAttemptedCount++;
+    });
+    conductedSubjectiveExams.forEach((subExam: any) => {
+      const sId = subExam.id || subExam.examId;
+      if (sId && attemptedSubExamIds.has(sId)) uniqueConductedAttemptedCount++;
+    });
+
+    const absentExamsCount = Math.max(0, conductedExams.length - uniqueConductedAttemptedCount);
     const attendanceRate = conductedExams.length > 0
-      ? Math.round((unifiedMetrics.examCount / conductedExams.length) * 100)
+      ? Math.round((uniqueConductedAttemptedCount / conductedExams.length) * 100)
       : 100;
 
     // Academic Pillar Weights (Classroom observations completely removed per pedagogical SSOT):
@@ -1007,7 +1019,7 @@ export class QuotientService {
         contribution: Math.round(unifiedMetrics.averageMarks * examWeight * 10) / 10,
         details: {
           totalAssigned: conductedExams.length,
-          completed: unifiedMetrics.examCount,
+          completed: uniqueConductedAttemptedCount,
           absent: absentExamsCount,
           attendanceRate,
           objectiveAvg: unifiedMetrics.objectiveAvg,

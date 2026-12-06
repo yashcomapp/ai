@@ -711,7 +711,8 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
   });
   const objPercentages: number[] = [...Array.from(objByExamId.values()), ...objUnkeyed];
 
-  const subPercentages: number[] = [];
+  const subByExamId = new Map<string, number>();
+  const subUnkeyed: number[] = [];
   subjectiveEvaluations.forEach(e => {
     // Explicitly exclude entrance/placement exams and informal practice sessions from primary curriculum average
     if (e.examType === 'entrance' || e.type === 'entrance' || e.isEntrance === true || e.examCategory === 'entrance') return;
@@ -719,14 +720,25 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
 
     const awarded = e.totalMarksAwarded ?? (e as any).score ?? (e as any).marksAwarded;
     const maxM = Number(e.totalMaxMarks ?? (e as any).maxMarks ?? (e as any).totalMarks ?? 0);
+    let pct: number | null = null;
     if (e.percentage != null && !isNaN(Number(e.percentage))) {
-      subPercentages.push(Number(e.percentage));
-      if ((e as any).examId) uniqueExamIdSet.add(String((e as any).examId));
+      pct = Number(e.percentage);
     } else if (awarded != null && maxM > 0) {
-      subPercentages.push((Number(awarded) / maxM) * 100);
-      if ((e as any).examId) uniqueExamIdSet.add(String((e as any).examId));
+      pct = (Number(awarded) / maxM) * 100;
+    }
+
+    if (pct !== null) {
+      const eid = (e as any).examId || (e as any).attemptId || (e as any).legacyId;
+      if (eid) {
+        const eidStr = String(eid);
+        uniqueExamIdSet.add(eidStr);
+        subByExamId.set(eidStr, pct);
+      } else {
+        subUnkeyed.push(pct);
+      }
     }
   });
+  const subPercentages: number[] = [...Array.from(subByExamId.values()), ...subUnkeyed];
 
   const allExamPercentages = [...objPercentages, ...subPercentages];
   const examCount = allExamPercentages.length;

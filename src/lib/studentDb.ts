@@ -473,7 +473,15 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
     let absentExamsCount = 0;
     const now = new Date();
     const todayDateStr = getDateKeyIST(new Date());
-    const reviews = (reviewsSnapshot.docs as any[]).map((doc: any) => ({ id: doc.id, ...(doc.data() as any) }));
+    const getSortMs = (item: any): number => {
+      const raw = item?.completedAt || item?.submittedAt || item?.createdAt;
+      if (!raw) return 0;
+      const d = typeof raw.toDate === 'function' ? raw.toDate() : new Date(raw);
+      return isNaN(d.getTime()) ? 0 : d.getTime();
+    };
+    const reviews = (reviewsSnapshot.docs as any[])
+      .map((doc: any) => ({ id: doc.id, ...(doc.data() as any) }))
+      .sort((a, b) => getSortMs(b) - getSortMs(a));
     
     // Deduplicate assignments by examId to prevent double-counting of multiple assignments (e.g. batch + student-specific)
     const allAssignmentsList = [

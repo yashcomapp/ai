@@ -202,7 +202,15 @@ export async function getParentDashboardData(
       .get()
   ]);
 
-  const allExamResults = reviewsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() as any }));
+  const getSortMs = (item: any): number => {
+    const raw = item?.completedAt || item?.submittedAt || item?.createdAt;
+    if (!raw) return 0;
+    const d = typeof raw.toDate === 'function' ? raw.toDate() : new Date(raw);
+    return isNaN(d.getTime()) ? 0 : d.getTime();
+  };
+  const allExamResults = reviewsSnapshot.docs
+    .map(doc => ({ id: doc.id, ...doc.data() as any }))
+    .sort((a, b) => getSortMs(b) - getSortMs(a));
   const examResults = allExamResults.filter((e: any) => e.examType !== 'entrance');
   const entranceResults = allExamResults.filter((e: any) => e.examType === 'entrance');
   const parentReviews = parentReviewsSnapshot.docs.filter(doc => !doc.id.startsWith('daily-sync-') && (doc.data() as any).type !== 'daily_5min_sync').map(doc => {
