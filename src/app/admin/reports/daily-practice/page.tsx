@@ -29,6 +29,7 @@ interface StudentSummary {
   unattemptedTopicsCount?: number;
   masteredTopicsCount?: number;
   coveragePercent?: number;
+  effortsPercent?: number;
   hasPracticedAllAssigned?: boolean;
   allTopicsMastered?: boolean;
 }
@@ -560,10 +561,10 @@ export default function DailyPracticeSummaryPage() {
       let aVal = a[sortField];
       let bVal = b[sortField];
 
-      // Custom effort calculation when sorting by coveragePercent
-      if (sortField === 'coveragePercent') {
-        const effA = a.totalAssignedTopics ? (a.topicsAttemptedCount || 0) / a.totalAssignedTopics : 0;
-        const effB = b.totalAssignedTopics ? (b.topicsAttemptedCount || 0) / b.totalAssignedTopics : 0;
+      // SSOT effortsPercent sorting
+      if (sortField === 'coveragePercent' || sortField === 'effortsPercent') {
+        const effA = a.effortsPercent ?? (a.totalAssignedTopics ? Math.round(((a.topicsAttemptedCount || 0) / a.totalAssignedTopics) * 100) : 0);
+        const effB = b.effortsPercent ?? (b.totalAssignedTopics ? Math.round(((b.topicsAttemptedCount || 0) / b.totalAssignedTopics) * 100) : 0);
         return sortDirection === 'asc' ? effA - effB : effB - effA;
       }
 
@@ -589,9 +590,9 @@ export default function DailyPracticeSummaryPage() {
   const avgBatchAccuracy = totalPracticedCount > 0 ? parseFloat((sumAccuracy / totalPracticedCount).toFixed(1)) : 0;
 
   const sumEfforts = activeList.reduce((sum, s) => {
-    const eff = s.totalAssignedTopics && s.totalAssignedTopics > 0 
-      ? ((s.topicsAttemptedCount || 0) / s.totalAssignedTopics) * 100 
-      : 0;
+    const eff = s.effortsPercent ?? (s.totalAssignedTopics && s.totalAssignedTopics > 0
+      ? Math.round(((s.topicsAttemptedCount || 0) / s.totalAssignedTopics) * 100)
+      : 0);
     return sum + eff;
   }, 0);
   const avgBatchEfforts = totalPracticedCount > 0 ? parseFloat((sumEfforts / totalPracticedCount).toFixed(1)) : 0;
@@ -702,9 +703,9 @@ export default function DailyPracticeSummaryPage() {
         const remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; background: ${evalResult.bg}; color: ${evalResult.color}; border: ${evalResult.border || 'none'}; white-space: nowrap;">${evalResult.text}</span>`;
 
         const pendingTopics = s.totalAssignedTopics ? Math.max(0, s.totalAssignedTopics - (s.topicsAttemptedCount || 0)) : 0;
-        const effortPercent = s.totalAssignedTopics 
-          ? Math.round(((s.topicsAttemptedCount || 0) / s.totalAssignedTopics) * 100) 
-          : 0;
+        const effortPercent = s.effortsPercent ?? (s.totalAssignedTopics
+          ? Math.round(((s.topicsAttemptedCount || 0) / s.totalAssignedTopics) * 100)
+          : 0);
         const topicCoverageChip = s.totalAssignedTopics 
           ? `<div style="display:inline-flex; flex-direction:column; align-items:center; gap:2px;"><div style="font-size: 11px; font-weight: 800; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap;"><span>${s.topicsAttemptedCount || 0} practiced</span>, <span style="color: #16a34a;">${s.masteredTopicsCount || 0} mastered</span></div><div style="font-size: 10px; font-weight: 700; color: #64748b; white-space: nowrap;"><span style="color: ${pendingTopics > 0 ? '#dc2626' : '#16a34a'};">${pendingTopics} pending</span> out of ${s.totalAssignedTopics} topics</div></div>`
           : '—';
@@ -1526,9 +1527,9 @@ export default function DailyPracticeSummaryPage() {
                           </td>
                           <td style={{ padding: '10px 14px', textAlign: 'center' }}>
                             {(() => {
-                              const effortPct = row.totalAssignedTopics && row.totalAssignedTopics > 0
+                              const effortPct = row.effortsPercent ?? (row.totalAssignedTopics && row.totalAssignedTopics > 0
                                 ? Math.round(((row.topicsAttemptedCount || 0) / row.totalAssignedTopics) * 100)
-                                : 0;
+                                : 0);
                               return (
                                 <span style={{ 
                                   color: effortPct < 50 ? 'var(--error)' : (effortPct < 70 ? 'var(--warning)' : 'var(--success)'),

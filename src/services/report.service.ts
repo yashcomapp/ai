@@ -252,7 +252,7 @@ export class ReportService {
     const endOfRange = new Date(`${endDateStr}T23:59:59.999+05:30`);
     const now = new Date();
 
-    const cacheKey = `daily-practice-report-${startDateStr}_${endDateStr}`;
+    const cacheKey = `daily-practice-report-v2-${startDateStr}_${endDateStr}`;
     if (!forceRefresh) {
       const cached = await ReportCacheManager.getReport<any>(cacheKey);
       if (cached) return cached;
@@ -455,6 +455,7 @@ export class ReportService {
       const unattemptedTopicsCount = actualPendingCount;
       const masteredTopicsCount = Number(topicHealth?.masteredCount ?? 0);
       const coveragePercent = Number(practiceComp?.coveragePercent ?? (totalAssignedTopics > 0 ? Math.round((topicsAttemptedCount / totalAssignedTopics) * 100) : 0));
+      const effortsPercent = Number(practiceComp?.score ?? coveragePercent);
 
       // Strictly: student has practiced all assigned topics ONLY IF totalAssignedTopics > 0 AND topicsAttemptedCount >= totalAssignedTopics AND actualPendingCount === 0!
       const hasPracticedAllAssigned = totalAssignedTopics > 0 && topicsAttemptedCount >= totalAssignedTopics && actualPendingCount === 0;
@@ -479,6 +480,7 @@ export class ReportService {
         unattemptedTopicsCount,
         masteredTopicsCount,
         coveragePercent,
+        effortsPercent,
         hasPracticedAllAssigned,
         allTopicsMastered
       };
