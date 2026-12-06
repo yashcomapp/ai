@@ -543,7 +543,10 @@ _Empowering Conceptual Excellence_`;
           },
           quotientDetails: broadcastActiveDetails,
           duration,
-          commentsText: generateStudentComments(broadcastActiveDetails, student.studentName),
+          commentsText: generateStudentComments(
+            { name: student.studentName, studentCode: student.studentCode, email: student.email },
+            broadcastActiveDetails
+          ),
           parentMobile: student.parentMobile,
           whatsAppMode,
           triggerWhatsApp: true
@@ -1077,7 +1080,7 @@ _Empowering Conceptual Excellence_`;
                       <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '9.5px', color: 'var(--text-muted)' }}>
                         <span>
                           {comp.parameterId === 'exam' && `Attendance: ${comp.details.attendanceRate}%, Absent: ${comp.details.absent}`}
-                          {comp.parameterId === 'practice' && `Attempted: ${comp.details.totalQuestionsAttempted} Qs, Topics: ${comp.details.topicsAttemptedCount}, Engagement: ${comp.details.engagementScore}%`}
+                          {comp.parameterId === 'practice' && `Attempted: ${comp.details.totalQuestionsAttempted} Qs, Topics: ${comp.details.topicsAttemptedCount}, Coverage: ${comp.details.coveragePercent ?? 0}%`}
                           {comp.parameterId === 'quality' && `Accuracy: ${comp.score}%, Total Qs: ${comp.details.totalQuestionsAttempted ?? 0}`}
                           {comp.parameterId === 'topicHealth' && `Mastered: ${comp.details.masteryRatio}%, Retention: ${comp.details.averageRetention ?? 0}%, Attention: ${comp.details.attentionRatio}%`}
                           {comp.parameterId === 'integrity' && `Avg Infractions: ${comp.details.averageWeeklyViolations} / week`}

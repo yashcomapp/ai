@@ -67,9 +67,9 @@ export const EXAM_ATTEMPT_SSOT_FIELDS = [
 
 export const EVALUATION_SSOT_FIELDS = [
   'studentCode', 'examId', 'attemptId', 'legacyId', 'score', 'maxMarks',
-  'totalMarksAwarded', 'totalMaxMarks', 'totalMarks', 'percentage', 'status',
+  'totalMarksAwarded', 'totalMaxMarks', 'totalMarks', 'marksAwarded', 'percentage', 'status',
   'examType', 'type', 'isEntrance', 'examCategory', 'isPractice',
-  'submittedAt', 'evaluatedAt', 'createdAt', 'timestamp'
+  'submittedAt', 'evaluatedAt', 'createdAt', 'timestamp', 'date'
 ] as const;
 
 export const PRACTICE_REVIEW_SSOT_FIELDS = [
@@ -139,10 +139,11 @@ export function isExamConductedOrPast(item: any, now: Date, todayIST: string): b
     return now.getTime() > endAt.getTime();
   }
 
-  // Else if startAt exists, derive end using duration if present, otherwise check startAt
+  // Else if startAt exists, derive end using duration or totalTime if present, otherwise check startAt
   if (startAt) {
-    if (item.duration != null && !isNaN(Number(item.duration)) && Number(item.duration) > 0) {
-      const derivedEndMs = startAt.getTime() + Number(item.duration) * 60000;
+    const durMins = item.duration ?? item.totalTime;
+    if (durMins != null && !isNaN(Number(durMins)) && Number(durMins) > 0) {
+      const derivedEndMs = startAt.getTime() + Number(durMins) * 60000;
       return now.getTime() > derivedEndMs;
     }
     return now.getTime() > startAt.getTime();

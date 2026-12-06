@@ -491,57 +491,62 @@ export function getObjectiveExamTopics(exam: any): string[] {
   const topics = new Set<string>();
   if (!exam) return [];
 
-  const rawId = String(exam.id || '');
-  const idParts = rawId.split('-');
+  const addNorm = (tc?: string) => {
+    if (!tc || typeof tc !== 'string') return;
+    const norm = normalizeTopicCode(tc.trim());
+    if (norm) topics.add(norm);
+  };
 
-  const board = exam.boardCode || (idParts.length > 2 && /^(MH|CBSE)$/i.test(idParts[1]) ? idParts[1] : (idParts.length > 1 && /^(MH|CBSE)$/i.test(idParts[0]) ? idParts[0] : 'MH'));
-  const classCode = String(exam.class || (idParts.length > 2 && /^\d+$/.test(idParts[2]) ? idParts[2] : (idParts.length > 1 && /^\d+$/.test(idParts[1]) ? idParts[1] : '10')));
-  const subjectCode = exam.subjectCode || resolveSubjectCode((exam.subjects || [])[0] || exam.subjectName || rawId, classCode);
+  addNorm(exam.topicCode);
+  addNorm(exam.resolvedTopicCode);
+  if (Array.isArray(exam.topicCodes)) exam.topicCodes.forEach(addNorm);
+  if (Array.isArray(exam.topics)) exam.topics.forEach(addNorm);
 
-  const tCodes = exam.topicCodes || (exam.topicCode ? [exam.topicCode] : []);
-  tCodes.forEach((t: string) => {
-    if (!t) return;
-    if (t.includes('-') && t.split('-').length >= 4) {
-      topics.add(t);
-    } else {
-      const chapterNumber = t.includes('.') ? t.split('.')[0] : (exam.chapterNumber || '1');
-      topics.add(`${board}-${classCode}-${subjectCode}-${chapterNumber}-${t}`);
-    }
-  });
+  if (Array.isArray(exam.questionCodes)) {
+    exam.questionCodes.forEach((qc: string) => addNorm(deriveTopicCodeFromQuestionCode(qc)));
+  }
+  if (Array.isArray(exam.questionIds)) {
+    exam.questionIds.forEach((qid: string) => addNorm(deriveTopicCodeFromQuestionCode(qid)));
+  }
+  if (Array.isArray(exam.questions)) {
+    exam.questions.forEach((q: any) => {
+      if (q?.topicCode) addNorm(q.topicCode);
+      if (q?.questionCode) addNorm(deriveTopicCodeFromQuestionCode(q.questionCode));
+    });
+  }
 
-  const qIds = exam.questionIds || [];
-  qIds.forEach((qCode: string) => {
-    const tc = deriveTopicCodeFromQuestionCode(qCode);
-    if (tc) topics.add(tc);
-  });
-
-  return Array.from(topics);
+  return Array.from(resolveLeafTopicCodes(topics));
 }
 
 export function getSubjectiveExamTopics(exam: any): string[] {
   const topics = new Set<string>();
   if (!exam) return [];
 
-  const questionIds = exam.questionIds || [];
-  questionIds.forEach((qCode: string) => {
-    const tc = deriveTopicCodeFromQuestionCode(qCode);
-    if (tc) topics.add(tc);
-  });
+  const addNorm = (tc?: string) => {
+    if (!tc || typeof tc !== 'string') return;
+    const norm = normalizeTopicCode(tc.trim());
+    if (norm) topics.add(norm);
+  };
 
-  const questions = exam.questions || [];
-  questions.forEach((q: any) => {
-    if (q.questionCode) {
-      const tc = deriveTopicCodeFromQuestionCode(q.questionCode);
-      if (tc) topics.add(tc);
-    }
-  });
+  addNorm(exam.topicCode);
+  addNorm(exam.resolvedTopicCode);
+  if (Array.isArray(exam.topicCodes)) exam.topicCodes.forEach(addNorm);
+  if (Array.isArray(exam.topics)) exam.topics.forEach(addNorm);
 
-  const tCodes = exam.topicCodes || [];
-  tCodes.forEach((tc: string) => {
-    if (tc) topics.add(tc);
-  });
+  if (Array.isArray(exam.questionIds)) {
+    exam.questionIds.forEach((qCode: string) => addNorm(deriveTopicCodeFromQuestionCode(qCode)));
+  }
+  if (Array.isArray(exam.questionCodes)) {
+    exam.questionCodes.forEach((qCode: string) => addNorm(deriveTopicCodeFromQuestionCode(qCode)));
+  }
+  if (Array.isArray(exam.questions)) {
+    exam.questions.forEach((q: any) => {
+      if (q?.topicCode) addNorm(q.topicCode);
+      if (q?.questionCode) addNorm(deriveTopicCodeFromQuestionCode(q.questionCode));
+    });
+  }
 
-  return Array.from(topics);
+  return Array.from(resolveLeafTopicCodes(topics));
 }
 
 export function getExamDateKey(exam: any): string {
@@ -868,12 +873,21 @@ export class QuotientService {
       }
     });
 
-    // 3. Sourcing from assignments (only if conducted/past, never future assigned exams)
+    // 3. Sourcing from assignments (merge assignment overrides onto exam before isExamConductedOrPast)
     filteredAssignments.forEach((assData: any) => {
       const exam = examsMap.get(assData.examId);
-      if (exam && (isExamConductedOrPast(exam, now, todayDateStr) || isExamConductedOrPast(assData, now, todayDateStr))) {
+      if (!exam) return;
+      const mergedExam = {
+        ...exam,
+        ...(assData.startAt !== undefined ? { startAt: assData.startAt } : {}),
+        ...(assData.endAt !== undefined ? { endAt: assData.endAt } : {}),
+        ...(assData.scheduledDate !== undefined ? { scheduledDate: assData.scheduledDate } : {}),
+        ...(assData.examDuration !== undefined || assData.duration !== undefined ? { duration: assData.examDuration ?? assData.duration } : {}),
+        ...(assData.status !== undefined ? { status: assData.status } : {})
+      };
+      if (isExamConductedOrPast(mergedExam, now, todayDateStr)) {
         const eId = exam.id || exam.examId;
-        if (eId) conductedObjectiveExamsMap.set(eId, exam);
+        if (eId) conductedObjectiveExamsMap.set(eId, mergedExam);
       }
     });
 
@@ -897,7 +911,7 @@ export class QuotientService {
     const filteredPractice = rawPractice;
 
     // Single Source of Truth Topic Extraction
-    const conductedTopicCodes = prebuiltAssignedTopics && prebuiltAssignedTopics.size > 0
+    const conductedTopicCodes = prebuiltAssignedTopics !== undefined
       ? prebuiltAssignedTopics
       : extractConductedTopicCodes({
           masteryList: filteredPractice,
@@ -926,9 +940,18 @@ export class QuotientService {
 
     // Identify absent / missed exams to flag them consistently in topic mastery diagnostics
     const attemptedObjExamIds = new Set(filteredAttempts.map((a: any) => a.examId || a.id).filter(Boolean));
-    const attemptedSubExamIds = new Set(
-      filteredEvaluations.flatMap((e: any) => [e.examId, e.attemptId, e.legacyId]).filter(Boolean)
-    );
+    const attemptedSubExamIds = new Set<string>();
+    filteredEvaluations.forEach((e: any) => {
+      if (e.examId) attemptedSubExamIds.add(String(e.examId));
+      [e.attemptId, e.legacyId].forEach((refId: any) => {
+        if (typeof refId === 'string' && refId) {
+          attemptedSubExamIds.add(refId);
+          if (refId.includes('_ST-')) {
+            attemptedSubExamIds.add(refId.split('_ST-')[0]);
+          }
+        }
+      });
+    });
 
     const absentTopicCodes = new Set<string>();
     const addAbsentTopic = (tc: string) => {
@@ -1167,21 +1190,11 @@ export class QuotientService {
       examsMap.set(doc.id, { id: doc.id, ...doc.data() });
     });
 
-    baResult.objectiveDocs.forEach(doc => {
-      const bData = doc.data();
-      if (bData.examId && examsMap.has(bData.examId)) {
-        const ex = examsMap.get(bData.examId);
-        const tBatches = new Set([...(ex.targetBatches || []), ...(bData.targetBatches || [])]);
-        const tStudents = new Set([...(ex.targetStudents || []), ...(bData.targetStudents || [])]);
-        ex.targetBatches = Array.from(tBatches);
-        ex.targetStudents = Array.from(tStudents);
-      }
-    });
-
-    // Hydrate any referenced objective exams not in class subset
+    // Hydrate any referenced objective exams not in class subset (from attempts, assignments & batch assignments)
     const referencedExamIds = new Set<string>();
     attemptsSnap.docs.forEach(d => { const eId = d.data().examId; if (eId) referencedExamIds.add(eId); });
     assignmentsSnap.docs.forEach(d => { const eId = d.data().examId; if (eId) referencedExamIds.add(eId); });
+    baResult.objectiveDocs.forEach((d: any) => { const eId = d.data()?.examId; if (eId) referencedExamIds.add(eId); });
     const missingExamIds = Array.from(referencedExamIds).filter(id => !examsMap.has(id));
     if (missingExamIds.length > 0) {
       const refs = missingExamIds.map(id => adminDb.collection('exams').doc(id));
@@ -1192,6 +1205,21 @@ export class QuotientService {
         }
       });
     }
+
+    baResult.objectiveDocs.forEach(doc => {
+      const bData = doc.data();
+      if (bData.examId && examsMap.has(bData.examId)) {
+        const ex = examsMap.get(bData.examId);
+        const tBatches = new Set([...(ex.targetBatches || []), ...(bData.targetBatches || [])]);
+        const tStudents = new Set([...(ex.targetStudents || []), ...(bData.targetStudents || [])]);
+        ex.targetBatches = Array.from(tBatches);
+        ex.targetStudents = Array.from(tStudents);
+        if (bData.startAt && !ex.startAt) ex.startAt = bData.startAt;
+        if (bData.endAt && !ex.endAt) ex.endAt = bData.endAt;
+        if (bData.scheduledDate && !ex.scheduledDate) ex.scheduledDate = bData.scheduledDate;
+        if ((bData.examDuration || bData.duration) && !ex.duration) ex.duration = bData.examDuration || bData.duration;
+      }
+    });
 
     // Hydrate subjective exams and any referenced subjective exams not in class subset
     const subjectiveExamsMap = new Map<string, any>();
@@ -1481,7 +1509,16 @@ export class QuotientService {
       const targetStudents: string[] = Array.isArray(bData.targetStudents) ? bData.targetStudents : [];
       if (targetStudents.length === 0 || !bData.examId) return;
       const ex = examsMap.get(bData.examId);
-      if (!ex || !isExamConductedOrPast(ex, nowBulk, todayISTBulk)) return;
+      if (!ex) return;
+      const merged = {
+        ...ex,
+        ...(bData.startAt !== undefined ? { startAt: bData.startAt } : {}),
+        ...(bData.endAt !== undefined ? { endAt: bData.endAt } : {}),
+        ...(bData.scheduledDate !== undefined ? { scheduledDate: bData.scheduledDate } : {}),
+        ...(bData.examDuration !== undefined || bData.duration !== undefined ? { duration: bData.examDuration ?? bData.duration } : {}),
+        ...(bData.status !== undefined ? { status: bData.status } : {})
+      };
+      if (!isExamConductedOrPast(merged, nowBulk, todayISTBulk)) return;
       const tCodes = getObjectiveExamTopics(ex);
       targetStudents.forEach((sc: string) => addDirectTopics(sc, tCodes));
     });
@@ -1490,7 +1527,15 @@ export class QuotientService {
       const targetStudents: string[] = Array.isArray(bData.targetStudents) ? bData.targetStudents : [];
       if (targetStudents.length === 0) return;
       const subEx = subjectiveExamsMap.get(bData.examId || doc.id) || { id: doc.id, ...bData };
-      if (!isExamConductedOrPast(subEx, nowBulk, todayISTBulk)) return;
+      const merged = {
+        ...subEx,
+        ...(bData.startAt !== undefined ? { startAt: bData.startAt } : {}),
+        ...(bData.endAt !== undefined ? { endAt: bData.endAt } : {}),
+        ...(bData.scheduledDate !== undefined ? { scheduledDate: bData.scheduledDate } : {}),
+        ...(bData.examDuration !== undefined || bData.duration !== undefined ? { duration: bData.examDuration ?? bData.duration } : {}),
+        ...(bData.status !== undefined ? { status: bData.status } : {})
+      };
+      if (!isExamConductedOrPast(merged, nowBulk, todayISTBulk)) return;
       const tCodes = getSubjectiveExamTopics(subEx);
       targetStudents.forEach((sc: string) => addDirectTopics(sc, tCodes));
     });

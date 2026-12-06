@@ -18,7 +18,7 @@ async function main() {
     INTEGRITY_SSOT_FIELDS
   } = await import('@/lib/dashboardMetrics');
   const { MasteryService } = await import('@/services/mastery.service');
-  const { QuotientService } = await import('@/services/quotient.service');
+  const { QuotientService, getSubjectiveExamTopics } = await import('@/services/quotient.service');
 
 function projectFields<T extends Record<string, any>>(doc: T, fields: readonly string[]): Partial<T> {
   const out: Record<string, any> = {};
@@ -82,6 +82,15 @@ console.log('=== Running SSOT Parity Verification ===');
     false,
     'Dateless malformed object must be false'
   );
+  assert.equal(
+    isExamConductedOrPast({
+      id: 'SUBJ-LIVE-TOTALTIME',
+      startAt: '2026-12-06T08:30:00+05:30',
+      totalTime: 90 // 08:30 + 90m = 10:00 IST, tested at 09:00 IST
+    }, morningIST, todayIST),
+    false,
+    'Live subjective exam with startAt + totalTime (no endAt) must be false mid-exam'
+  );
   console.log('✓ Suite 1: isExamConductedOrPast edge cases passed');
 }
 
@@ -126,6 +135,17 @@ console.log('=== Running SSOT Parity Verification ===');
   assert.equal(afterP2.practiceQuestionsAttempted, 12, 'Both 6Q practice sessions must count (12 total)');
   assert.equal(afterP2.questionsAttempted, 12);
   assert.ok(afterP2.mastery >= 90, 'Two 100% practice sessions must reach >= 90% mastery via Practice Acceleration');
+
+  // Historical sessionTimestamp must preserve lastPracticeDate & updatedAt (never reset SRS clock to today)
+  const histDate = new Date('2026-11-10T14:00:00+05:30');
+  const afterHist = MasteryService.calculateTopicMasteryUpdate(
+    MasteryService.buildInitialTopicMastery(studentCode, topicCode),
+    sess1Evals,
+    'PRACTICE_hist1',
+    histDate
+  );
+  assert.equal(afterHist.lastPracticeDate, '2026-11-10', 'Historical replay must preserve IST lastPracticeDate');
+  assert.equal((afterHist.updatedAt as Date).toISOString(), histDate.toISOString(), 'Historical replay must preserve updatedAt SRS clock');
   console.log('✓ Suite 2: MasteryService replay & synthetic ID uniqueness passed');
 }
 
@@ -335,7 +355,46 @@ console.log('=== Running SSOT Parity Verification ===');
   assert.equal(practiceComp.details.totalQuestionsAttempted, directUnified.totalQuestionsPracticed);
   assert.equal(practiceComp.details.totalQuestionsAttempted, 12);
 
-  console.log('✓ Suite 4: Cross-view & projected-bulk parity passed (0 drift)');
+  // Suite 5: Cross-month windowing, legacyId _ST- split, zero-topic prebuilt Set, and getSubjectiveExamTopics
+  assert.ok(EVALUATION_SSOT_FIELDS.includes('marksAwarded') && EVALUATION_SSOT_FIELDS.includes('date'), 'EVALUATION_SSOT_FIELDS must include marksAwarded & date');
+  assert.ok(EXAM_ATTEMPT_SSOT_FIELDS.includes('examType') && PRACTICE_REVIEW_SSOT_FIELDS.includes('sincerityPacingScore'));
+
+  const subjExtracted = getSubjectiveExamTopics({
+    id: 'SUBJ-X',
+    topicCode: 'MH-10-MTH1-1-1.1',
+    questionCodes: ['MH-10-MTH1-2-2.1-SSA-001']
+  });
+  assert.deepEqual(subjExtracted.sort(), ['MH-10-MTH1-1-1.1', 'MH-10-MTH1-2-2.1']);
+
+  const zeroTopicRes = QuotientService.computeStudentQuotientScore(
+    studentCode, 'monthly', batchIds, [], [], fullPracticeMastery, [], [], [],
+    new Map(), [], '10', [], undefined, undefined, true, undefined, new Set<string>()
+  );
+  assert.equal(zeroTopicRes.components.find(c => c.parameterId === 'topicHealth')!.details.totalTopics, 0, 'Empty prebuiltAssignedTopics Set must NOT fall back to extractConductedTopicCodes');
+
+  const legacyEvalQuotient = QuotientService.computeStudentQuotientScore(
+    studentCode,
+    'all',
+    batchIds,
+    fullAttempts,
+    [],
+    fullPracticeMastery,
+    fullIntegrity,
+    [],
+    [{ ...fullReviews[0], durationSpent: undefined, sincerityPacingScore: undefined, createdAt: '2026-10-15T10:00:00+05:30' }],
+    examsMap,
+    subjectiveExamsList,
+    '10',
+    [{ studentCode, legacyId: `SUBJ-1_${studentCode}`, marksAwarded: 18, maxMarks: 20, date: pastEnd }],
+    undefined,
+    undefined,
+    true,
+    undefined,
+    assignedTopics
+  );
+  assert.equal(legacyEvalQuotient.components.find(c => c.parameterId === 'exam')!.details.absent, 1, 'legacyId _ST- split must prevent false absent count for SUBJ-1');
+
+  console.log('✓ Suite 4 & 5: Cross-view, projected-bulk, cross-month, and legacyId parity passed (0 drift)');
 }
 
   console.log('=== ALL SSOT PARITY CHECKS PASSED ===');

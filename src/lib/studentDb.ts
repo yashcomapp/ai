@@ -4,7 +4,15 @@ import * as admin from 'firebase-admin';
 import { getCachedSyllabus, getCachedBatches, getFromCache, setInCache, invalidateCache } from '@/lib/firebase/cache';
 import { getCachedSyllabusTopicsMap, fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { getDateKeyIST } from '@/lib/dateUtils';
-import { calculateUnifiedMetrics, extractConductedTopicCodes, getRequiredConfidence, classifyAssignedTopics, isExamConductedOrPast } from '@/lib/dashboardMetrics';
+import {
+  calculateUnifiedMetrics,
+  extractConductedTopicCodes,
+  getRequiredConfidence,
+  classifyAssignedTopics,
+  isExamConductedOrPast,
+  EXAM_ATTEMPT_SSOT_FIELDS,
+  PRACTICE_REVIEW_SSOT_FIELDS
+} from '@/lib/dashboardMetrics';
 import { getConductedTopicCodesForStudent, isTopicConductedForStudent as isTopicConductedForStudentServer } from '@/lib/conductedTopicsServerUtils';
 import { deriveTopicCodeFromQuestionCode, getCanonicalSubjectName, parseTopicCode, normalizeTopicCode } from '@/lib/questionTypes';
 import { calculateSrsSchedule, SrsSchedule } from '@/lib/srsRotation';
@@ -253,7 +261,7 @@ export async function loadStudentCoreData(
         Promise.resolve({ docs: [] } as any),
         adminDb.collection('examAttempts')
           .where('studentCode', '==', studentCode)
-          .select('examId', 'status', 'completedAt', 'score', 'totalMarks', 'maxMarks', 'percentage', 'scheduledDate', 'examType', 'type', 'isEntrance', 'examCategory', 'isPractice')
+          .select(...EXAM_ATTEMPT_SSOT_FIELDS)
           .get(),
         Promise.resolve({ docs: [] } as any),
         Promise.resolve([] as any[]),
@@ -277,7 +285,7 @@ export async function loadStudentCoreData(
         Promise.resolve({ docs: [] } as any), // Rule C1: dropped subjectiveAttempts
         adminDb.collection('examAttempts')
           .where('studentCode', '==', studentCode)
-          .select('examId', 'status', 'completedAt', 'score', 'totalMarks', 'maxMarks', 'percentage', 'scheduledDate', 'examType', 'type', 'isEntrance', 'examCategory', 'isPractice')
+          .select(...EXAM_ATTEMPT_SSOT_FIELDS)
           .get(),
         adminDb.collection('evaluations')
           .where('studentCode', '==', studentCode)
@@ -298,7 +306,7 @@ export async function loadStudentCoreData(
         adminDb.collection('parentReviews')
           .where('studentCode', '==', studentCode)
           .where('type', '==', 'practice')
-          .select('topicCode', 'score', 'totalMarks', 'percentage', 'scorePercent', 'totalQuestions', 'questionsCount', 'correctCount', 'status', 'createdAt', 'type', 'practiceSetNumber', 'studentCode')
+          .select(...PRACTICE_REVIEW_SSOT_FIELDS)
           .get(),
         adminDb.collection('integrityScores')
           .where('studentCode', '==', studentCode)
@@ -393,13 +401,10 @@ export async function refreshStudentCorePartial(
     const [reviewsSnapshot, examAttemptsSnapshot, masterySnapshot] = await Promise.all([
       adminDb.collection('reviews')
         .where('studentCode', '==', studentCode)
-        .orderBy('completedAt', 'desc')
-        .limit(100)
-        .get()
-        .catch(() => adminDb.collection('reviews').where('studentCode', '==', studentCode).get()),
+        .get(),
       adminDb.collection('examAttempts')
         .where('studentCode', '==', studentCode)
-        .select('examId', 'status', 'completedAt', 'score', 'totalMarks', 'percentage', 'scheduledDate')
+        .select(...EXAM_ATTEMPT_SSOT_FIELDS)
         .get(),
       adminDb.collection('studentTopicMastery')
         .where('studentCode', '==', studentCode)
@@ -629,7 +634,9 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
     }
 
     // Fetch subjective evaluations for this student
-    const subjectiveEvaluationsList = evaluationsSnapshot.docs.map((doc: any) => doc.data());
+    const subjectiveEvaluationsList = evaluationsSnapshot.docs
+      .map((doc: any) => doc.data())
+      .sort((a: any, b: any) => getSortMs(b) - getSortMs(a));
     const objectiveReviewsList = reviews.filter((r: any) => r.examType !== 'entrance');
     const topicMasteriesList = masterySnapshot.docs.map((doc: any) => doc.data());
     const practiceReviewsList = parentReviewsSnapshot.docs.map((doc: any) => doc.data());

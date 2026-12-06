@@ -101,6 +101,7 @@ export async function getConductedTopicCodesForBatches(
             startAt: a.startAt,
             endAt: a.endAt,
             scheduledDate: a.scheduledDate,
+            duration: a.examDuration ?? a.duration,
             openMode: a.openMode,
             status: a.status
           });
@@ -177,6 +178,7 @@ export async function getConductedTopicCodesForBatches(
               ...(meta.startAt !== undefined ? { startAt: meta.startAt } : {}),
               ...(meta.endAt !== undefined ? { endAt: meta.endAt } : {}),
               ...(meta.scheduledDate !== undefined ? { scheduledDate: meta.scheduledDate } : {}),
+              ...(meta.duration !== undefined ? { duration: meta.duration } : {}),
               ...(meta.status !== undefined ? { status: meta.status } : {})
             };
             return isExamConductedOrPast(merged, now, todayIST);
@@ -316,7 +318,9 @@ export async function getConductedTopicCodesForStudent(params: {
               ...baseData,
               ...(meta.startAt !== undefined ? { startAt: meta.startAt } : {}),
               ...(meta.endAt !== undefined ? { endAt: meta.endAt } : {}),
-              ...(meta.scheduledDate !== undefined ? { scheduledDate: meta.scheduledDate } : {})
+              ...(meta.scheduledDate !== undefined ? { scheduledDate: meta.scheduledDate } : {}),
+              ...(meta.examDuration !== undefined || meta.duration !== undefined ? { duration: meta.examDuration ?? meta.duration } : {}),
+              ...(meta.status !== undefined ? { status: meta.status } : {})
             } : { id: doc.id, ...baseData };
             if (isExamConductedOrPast(merged, now, todayIST)) {
               addCode(baseData.topicCode);

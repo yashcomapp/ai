@@ -643,31 +643,18 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                       <TrendingUp size={18} color="var(--info)" />
                       <h3 style={{ fontSize: '14px', fontWeight: 800, margin: 0, color: 'var(--text)', lineHeight: 1.2, whiteSpace: 'nowrap' }}>Glance</h3>
                     </div>
-                    {/* Interactive Time Range Filter Dropdown */}
-                    <select
-                      className="glance-period-select"
-                      value={timeFilter}
-                      onChange={(e: any) => setTimeFilter(e.target.value)}
-                      style={{
-                        background: 'var(--surface-2)',
-                        color: 'var(--text)',
-                        fontSize: '11px',
-                        fontWeight: 600,
-                        padding: '3px 8px',
-                        borderRadius: 'var(--radius-pill)',
-                        border: '1px solid var(--border)',
-                        outline: 'none',
-                        cursor: 'pointer',
-                        width: 'auto',
-                        minWidth: '90px',
-                        maxWidth: '110px',
-                        flexShrink: 0
-                      }}
-                    >
-                      <option value="overall">Overall</option>
-                      <option value="month">This Month</option>
-                      <option value="week">This Week</option>
-                    </select>
+                    <span style={{
+                      background: 'var(--surface-2)',
+                      color: 'var(--text-muted)',
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      padding: '3px 8px',
+                      borderRadius: 'var(--radius-pill)',
+                      border: '1px solid var(--border)',
+                      whiteSpace: 'nowrap'
+                    }}>
+                      Overall / समग्र
+                    </span>
                   </div>
 
                   {/* 3 Stats Grid */}

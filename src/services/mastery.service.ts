@@ -56,8 +56,14 @@ export class MasteryService {
       isDisputed?: boolean;
       examCategory?: string;
     }[],
-    examId: string
+    examId: string,
+    sessionTimestamp?: Date | string | number
   ): any {
+    const eventDate = (() => {
+      if (!sessionTimestamp) return new Date();
+      const d = typeof (sessionTimestamp as any)?.toDate === 'function' ? (sessionTimestamp as any).toDate() : new Date(sessionTimestamp);
+      return isNaN(d.getTime()) ? new Date() : d;
+    })();
     const data = { ...existing };
     let questionsAttemptedDelta = 0;
     let questionsCorrectDelta = 0;
@@ -126,11 +132,11 @@ export class MasteryService {
     const isPractice = (examId || '').toUpperCase().includes('PRACTICE') || (examId || '').startsWith('ST-');
     if (isPractice) {
       data.practiceQuestionsAttempted = (data.practiceQuestionsAttempted || 0) + questionsAttemptedDelta;
-      const todayIST = getDateKeyIST(new Date());
-      if (data.lastPracticeDate === todayIST) {
+      const eventDateIST = getDateKeyIST(eventDate);
+      if (data.lastPracticeDate === eventDateIST) {
         data.dailyPracticeSessionsCount = (data.dailyPracticeSessionsCount || 0) + 1;
       } else {
-        data.lastPracticeDate = todayIST;
+        data.lastPracticeDate = eventDateIST;
         data.dailyPracticeSessionsCount = 1;
       }
     } else {
@@ -195,7 +201,7 @@ export class MasteryService {
 
     // Update question seen history (excluding disputed questions)
     let questionHistory: QuestionHistoryItem[] = data.questionHistory || [];
-    const seenAt = new Date();
+    const seenAt = eventDate;
     evaluations.forEach(ev => {
       if ((ev as any).isDisputed) return;
       const isPassed = (ev.marksAwarded !== undefined && ev.maxMarks !== undefined && ev.maxMarks > 0)
@@ -215,7 +221,7 @@ export class MasteryService {
     }
 
     data.lastExamCode = examId;
-    data.updatedAt = new Date();
+    data.updatedAt = eventDate;
 
     return data;
   }
@@ -598,7 +604,12 @@ export class MasteryService {
         };
 
         for (const sess of survivingSessions) {
-          currentState = MasteryService.calculateTopicMasteryUpdate(currentState, sess.evaluations, sess.examCode);
+          currentState = MasteryService.calculateTopicMasteryUpdate(
+            currentState,
+            sess.evaluations,
+            sess.examCode,
+            sess.ts > 0 ? new Date(sess.ts) : undefined
+          );
         }
         await masteryRef.set(currentState, { merge: false });
         updatedCount++;
