@@ -36,13 +36,28 @@ if (fs.existsSync(envPath)) {
 }
 
 async function main() {
+  const purgeCacheOnly = process.argv.includes('--purge-cache-only');
   const isExecute = process.argv.includes('--execute');
-  const isDryRun = !isExecute;
+  const isDryRun = !isExecute && !purgeCacheOnly;
 
   const { adminDb } = await import('@/lib/firebase/admin');
   const { MasteryService } = await import('@/services/mastery.service');
   const { deriveTopicCodeFromQuestionCode } = await import('@/lib/questionTypes');
   const { isDemoUser } = await import('@/lib/studentDb');
+
+  if (purgeCacheOnly) {
+    const cacheRefs = await adminDb.collection('reportCache').listDocuments();
+    if (cacheRefs.length > 0) {
+      const CHUNK_SIZE = 200;
+      for (let i = 0; i < cacheRefs.length; i += CHUNK_SIZE) {
+        const batch = adminDb.batch();
+        cacheRefs.slice(i, i + CHUNK_SIZE).forEach(ref => batch.delete(ref));
+        await batch.commit();
+      }
+    }
+    console.log(`✓ Purged ${cacheRefs.length} stale Firestore reportCache documents.`);
+    return;
+  }
 
   console.log(`=== studentTopicMastery Backfill (${isDryRun ? 'DRY RUN' : 'LIVE EXECUTE'}) ===`);
 
@@ -145,15 +160,18 @@ async function main() {
     }
   }
 
-  // 4. Purge stale Firestore reportCache entries
+  // 4. Purge stale Firestore reportCache entries in chunked batches
   if (isExecute) {
     try {
-      const cacheSnap = await adminDb.collection('reportCache').get();
-      if (!cacheSnap.empty) {
-        const batch = adminDb.batch();
-        cacheSnap.docs.forEach(d => batch.delete(d.ref));
-        await batch.commit();
-        console.log(`✓ Purged ${cacheSnap.size} stale Firestore reportCache documents.`);
+      const cacheRefs = await adminDb.collection('reportCache').listDocuments();
+      if (cacheRefs.length > 0) {
+        const CHUNK_SIZE = 200;
+        for (let i = 0; i < cacheRefs.length; i += CHUNK_SIZE) {
+          const batch = adminDb.batch();
+          cacheRefs.slice(i, i + CHUNK_SIZE).forEach(ref => batch.delete(ref));
+          await batch.commit();
+        }
+        console.log(`✓ Purged ${cacheRefs.length} stale Firestore reportCache documents.`);
       }
     } catch (err: any) {
       console.warn('Non-fatal reportCache purge error:', err?.message || err);
