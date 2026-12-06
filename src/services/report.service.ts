@@ -155,22 +155,15 @@ export class ReportService {
       const cached = ReportCacheManager.get(cacheKey);
       if (cached) return cached;
     }
-    const [aggSnap, reviewAggSnap, studentsSnap] = await Promise.all([
-      adminDb.collection('integrityScores').aggregate({
-        total: admin.firestore.AggregateField.count(),
-        avg: admin.firestore.AggregateField.average('integrityScore')
-      }).get(),
-      adminDb.collection('integrityScores').where('integrityScore', '<', 60).count().get(),
+    const [integritySnap, studentsSnap] = await Promise.all([
+      adminDb.collection('integrityScores')
+        .select('studentCode', 'integrityScore', 'overallScore', 'weekStart', 'calculatedAt', 'timestamp', 'createdAt')
+        .get(),
       adminDb.collection('users')
         .where('role', '==', 'student')
         .select('name', 'email', 'studentCode', 'rollNumber', 'class', 'status', 'isDemo')
         .get()
     ]);
-
-    const aggData = aggSnap.data();
-    const totalScores = aggData.total || 0;
-    const reviewCount = reviewAggSnap.data().count || 0;
-    const avgScore = aggData.avg !== null && !isNaN(aggData.avg) ? Math.round(aggData.avg) : 100;
 
     const students = studentsSnap.docs.map(doc => {
       const data = doc.data();
@@ -181,9 +174,41 @@ export class ReportService {
         studentCode: data.studentCode || '',
         rollNumber: data.rollNumber || '',
         class: data.class || '',
-        status: data.status || 'active'
+        status: data.status || 'active',
+        isDemo: data.isDemo
       };
     }).filter(s => s.status !== 'inactive' && !isDemoUser(s));
+
+    const activeCodes = new Set(students.map(s => s.studentCode).filter(Boolean));
+    const latestByStudent = new Map<string, { score: number; ts: number }>();
+
+    integritySnap.docs.forEach(doc => {
+      const d = doc.data();
+      if (!d.studentCode || !activeCodes.has(d.studentCode)) return;
+      const rawTs = d.weekStart || d.calculatedAt || d.timestamp || d.createdAt;
+      const ts = rawTs?.toDate ? rawTs.toDate().getTime() : (rawTs ? new Date(rawTs).getTime() : 0);
+      const score = typeof d.integrityScore === 'number'
+        ? d.integrityScore
+        : (typeof d.overallScore === 'number' ? d.overallScore : 100);
+      const prev = latestByStudent.get(d.studentCode);
+      if (!prev || ts >= prev.ts) {
+        latestByStudent.set(d.studentCode, { score, ts });
+      }
+    });
+
+    let totalScores = 0;
+    let reviewCount = 0;
+    let scoreSum = 0;
+
+    students.forEach(s => {
+      const latest = s.studentCode ? latestByStudent.get(s.studentCode) : undefined;
+      const resolved = latest ? latest.score : 100; // Default to 100% when no violations/logs exist
+      if (latest) totalScores++;
+      if (resolved < 60) reviewCount++;
+      scoreSum += resolved;
+    });
+
+    const avgScore = students.length > 0 ? Math.round(scoreSum / students.length) : 100;
 
     const result = {
       totalScores,
@@ -722,6 +747,7 @@ export class ReportService {
           overallQuotient: null,
           examScore: 0,
           practiceScore: 0,
+          qualityScore: 0,
           healthScore: 0,
           integrityScore: 100,
           parentName: pName,

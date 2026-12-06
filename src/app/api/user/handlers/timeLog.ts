@@ -115,12 +115,18 @@ export async function POST(req: NextRequest) {
     const { secondsToFlush, dateKey, currentPage, currentPagePath } = body;
     const presenceState = body.presenceState || 'active';
 
-    const numSeconds = Number(secondsToFlush) || 0;
+    const rawNumSeconds = Number(secondsToFlush) || 0;
+    const numSeconds = Math.min(180, Math.max(0, rawNumSeconds)); // Cap per-heartbeat flush at 180s
     if (numSeconds <= 0 && presenceState !== 'offline') {
       return NextResponse.json({ success: true, skipped: true });
     }
 
-    const key = dateKey || getDateKeyIST(new Date());
+    const now = new Date();
+    const serverTodayKey = getDateKeyIST(now);
+    const serverYesterdayKey = getDateKeyIST(new Date(now.getTime() - 86400000));
+    const key = (typeof dateKey === 'string' && (dateKey === serverTodayKey || dateKey === serverYesterdayKey))
+      ? dateKey
+      : serverTodayKey;
 
     if (numSeconds > 0) {
       const docId = `${uid}_${key}`;
@@ -131,12 +137,13 @@ export async function POST(req: NextRequest) {
       let reviewSecondsAdd = 0;
       let practiceSecondsAdd = 0;
 
-      if (currentPagePath) {
-        if (currentPagePath.includes('take-exam') || currentPagePath.includes('take-subjective-exam')) {
+      const pathStr = String(currentPagePath || '');
+      if (pathStr) {
+        if (pathStr.includes('take-exam') || pathStr.includes('take-subjective-exam')) {
           examSecondsAdd = numSeconds;
-        } else if (currentPagePath.includes('results')) {
+        } else if (pathStr.includes('results') || pathStr.includes('/parent/review') || pathStr.includes('/student/review')) {
           reviewSecondsAdd = numSeconds;
-        } else if (currentPagePath.includes('topic') || currentPagePath.includes('learning')) {
+        } else if (pathStr.includes('/student/learning') || pathStr.includes('/student/topic') || pathStr.includes('/practice')) {
           practiceSecondsAdd = numSeconds;
         }
       }
@@ -144,22 +151,23 @@ export async function POST(req: NextRequest) {
       await adminDb.runTransaction(async (tx) => {
         const snap = await tx.get(ref);
         const existingData = snap.exists ? snap.data()! : {};
-        const existingSeconds = existingData.seconds || 0;
-        const addedSeconds = Math.max(0, numSeconds);
+        const existingSeconds = Number(existingData.seconds) || 0;
+        const cappedAdded = Math.max(0, Math.min(numSeconds, Math.max(0, 86400 - existingSeconds)));
 
+        const ratio = numSeconds > 0 ? (cappedAdded / numSeconds) : 0;
         tx.set(ref, {
           uid,
           date: key,
-          seconds: existingSeconds + addedSeconds,
-          examSeconds: (existingData.examSeconds || 0) + examSecondsAdd,
-          reviewSeconds: (existingData.reviewSeconds || 0) + reviewSecondsAdd,
-          practiceSeconds: (existingData.practiceSeconds || 0) + practiceSecondsAdd,
+          seconds: existingSeconds + cappedAdded,
+          examSeconds: (Number(existingData.examSeconds) || 0) + Math.round(examSecondsAdd * ratio),
+          reviewSeconds: (Number(existingData.reviewSeconds) || 0) + Math.round(reviewSecondsAdd * ratio),
+          practiceSeconds: (Number(existingData.practiceSeconds) || 0) + Math.round(practiceSecondsAdd * ratio),
           updatedAt: admin.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
 
-        if (addedSeconds > 0) {
+        if (cappedAdded > 0) {
           tx.set(userRef, {
-            cumulativeSeconds: admin.firestore.FieldValue.increment(addedSeconds),
+            cumulativeSeconds: admin.firestore.FieldValue.increment(cappedAdded),
             currentPage: currentPage || '',
             currentPagePath: currentPagePath || '',
             currentPageAt: admin.firestore.FieldValue.serverTimestamp(),

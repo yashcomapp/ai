@@ -56,10 +56,44 @@ export interface ExtractConductedTopicCodesInput {
   objectiveReviews?: Array<{ topicCode?: string; resolvedTopicCode?: string; [key: string]: any }>;
 }
 
+/**
+ * Centralized Firestore `.select()` Field Constants (Query Integrity Contract)
+ */
+export const EXAM_ATTEMPT_SSOT_FIELDS = [
+  'studentCode', 'examId', 'score', 'maxMarks', 'totalMarks', 'percentage',
+  'completedAt', 'submittedAt', 'timestamp', 'createdAt', 'scheduledDate',
+  'status', 'examType', 'type', 'isEntrance', 'examCategory', 'isPractice'
+] as const;
+
+export const EVALUATION_SSOT_FIELDS = [
+  'studentCode', 'examId', 'attemptId', 'legacyId', 'score', 'maxMarks',
+  'totalMarksAwarded', 'totalMaxMarks', 'totalMarks', 'percentage', 'status',
+  'examType', 'type', 'isEntrance', 'examCategory', 'isPractice',
+  'submittedAt', 'evaluatedAt', 'createdAt', 'timestamp'
+] as const;
+
+export const PRACTICE_REVIEW_SSOT_FIELDS = [
+  'studentCode', 'topicCode', 'topicName', 'totalQuestions', 'questionsCount',
+  'correctCount', 'score', 'scorePercent', 'percentage', 'status', 'type',
+  'pacingScore', 'sincerityPacingScore', 'questions', 'questionDetails',
+  'isSolvedTooFast', 'isFastFluency', 'durationSpent', 'pacing',
+  'startedAt', 'timestamp', 'createdAt', 'submittedAt'
+] as const;
+
+export const ASSIGNMENT_SSOT_FIELDS = [
+  'studentCode', 'examId', 'status', 'assignedAt', 'createdAt', 'dueDate',
+  'targetBatches', 'targetStudents', 'examType', 'type', 'isEntrance',
+  'examCategory', 'isPractice'
+] as const;
+
+export const INTEGRITY_SSOT_FIELDS = [
+  'studentCode', 'examId', 'score', 'integrityScore', 'calculatedAt', 'timestamp', 'createdAt'
+] as const;
+
 function isCanonicalTopicCode(code?: string): boolean {
   if (!code || typeof code !== 'string') return false;
   const trimmed = code.trim();
-  return /^(CBSE|MH)-\d+-[A-Za-z0-9]+-\d+-[\d\.]+$/.test(trimmed);
+  return /^[A-Za-z]{2,10}-\d+-[A-Za-z0-9]+-[A-Za-z0-9]+-[\d\.]+$/.test(trimmed);
 }
 
 /**
@@ -100,26 +134,26 @@ export function isExamConductedOrPast(item: any, now: Date, todayIST: string): b
   const endAt = parseDateVal(item.endAt) || parseDateVal(item.availableUntil);
   const startAt = parseDateVal(item.startAt);
 
-  // Check if deadline/testing window has elapsed in the past
-  if (endAt && now > endAt) {
-    return true;
+  // If endAt exists, strictly past only when now > endAt (live/upcoming -> false)
+  if (endAt) {
+    return now.getTime() > endAt.getTime();
   }
 
-  // Check startAt BEFORE scheduledDate so evening exams today are not unlocked in the morning (Issue 1)
-  // and live ongoing exams (startAt <= now <= endAt) do not fall through (Issue 4)
+  // Else if startAt exists, derive end using duration if present, otherwise check startAt
   if (startAt) {
-    if (now < startAt) return false;
-    if (endAt && now <= endAt) return false; // Live / ongoing exam
-    return true;
+    if (item.duration != null && !isNaN(Number(item.duration)) && Number(item.duration) > 0) {
+      const derivedEndMs = startAt.getTime() + Number(item.duration) * 60000;
+      return now.getTime() > derivedEndMs;
+    }
+    return now.getTime() > startAt.getTime();
   }
 
-  // Fallback to scheduledDate only when explicit startAt/endAt timestamps are absent
+  // Else if scheduledDate exists, strictly past (< todayIST) unless explicit terminal status handled above
   if (item.scheduledDate && typeof item.scheduledDate === 'string') {
-    if (item.scheduledDate <= todayIST) return true;
-    return false;
+    return item.scheduledDate < todayIST;
   }
 
-  // Unscheduled / newly authored records without completion, conducted status, or schedule are NOT conducted (Issues 2, 3, 5)
+  // Unscheduled / newly authored records without completion, conducted status, or schedule are NOT conducted
   return false;
 }
 
@@ -535,8 +569,8 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
     ? (totalAssignedCount > 0 ? Math.min(100, Math.round(certifiedEffectiveSum / totalAssignedCount)) : overallMastery)
     : overallMastery;
   const averageRetention = srsEnabled
-    ? (totalAssignedCount > 0 ? Math.round(totalRetentionSum / totalAssignedCount) : 100)
-    : 100;
+    ? (totalAssignedCount > 0 ? Math.round(totalRetentionSum / totalAssignedCount) : 0)
+    : (totalAssignedCount > 0 ? 100 : 0);
 
   const uniqueTopicsPracticed = allClassified.filter(it => (it.practiceCount || 0) > 0).length;
 
@@ -570,8 +604,8 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
  * Partial projections will silently corrupt retention, SRS due counts, and mastery metrics.
  */
 export interface UnifiedMetricsInput {
-  objectiveReviews?: Array<{ percentage?: number | string; score?: number; totalMarks?: number; status?: string; [key: string]: any }>;
-  subjectiveEvaluations?: Array<{ percentage?: number | string; totalMarksAwarded?: number; totalMaxMarks?: number; [key: string]: any }>;
+  objectiveReviews?: Array<{ percentage?: number | string | null; score?: number; totalMarks?: number; status?: string; [key: string]: any }>;
+  subjectiveEvaluations?: Array<{ percentage?: number | string | null; totalMarksAwarded?: number; totalMaxMarks?: number; [key: string]: any }>;
   topicMasteries?: Array<{ 
     mastery?: number | string; 
     confidence?: number | string; 
@@ -604,13 +638,16 @@ export interface UnifiedMetricsResult {
   // 1. Average Marks
   averageMarks: number;
   examCount: number;
+  uniqueExamIdsAttempted: number;
   objectiveAvg: number;
   subjectiveAvg: number;
   practiceAvg: number;
 
-  // 2. Mastery / LQ Score (SRS Retention Integrated via classifyAssignedTopics)
+  // 2. Mastery / SRS Mastery (Retention Integrated via classifyAssignedTopics)
   overallMastery: number;       // Nominal Curriculum Mastery (0-100%)
-  lqScore: number;              // True Retained Learning Quotient (0-100%)
+  srsMastery: number;           // SRS-Retention-Adjusted Curriculum Mastery (0-100%)
+  /** @deprecated Alias for srsMastery kept for backward type compatibility; use srsMastery for Topic Mastery or QuotientResult.overallQuotient for 4-pillar LQ. */
+  lqScore: number;
   averageRetention: number;     // Average Memory Retention Index (0-100%)
   masteredTopicsCount: number;
   practicingTopicsCount: number;
@@ -645,26 +682,28 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
     totalSyllabusTopics
   } = input;
 
-  // --- 1. Average Marks Calculation (deduplicated by examId for objective exams) ---
+  // --- 1. Average Marks Calculation (deduplicated by examId for objective & subjective exams) ---
   const objByExamId = new Map<string, number>();
   const objUnkeyed: number[] = [];
+  const uniqueExamIdSet = new Set<string>();
   objectiveReviews.forEach(r => {
     // Explicitly exclude entrance/placement exams and informal practice sessions from primary curriculum average
     if (r.examType === 'entrance' || r.type === 'entrance' || r.isEntrance === true || r.examCategory === 'entrance') return;
     if (r.examType === 'practice' || r.isPractice === true || r.status === 'practice' || r.type === 'practice') return;
 
+    const denom = Number(r.totalMarks ?? (r as any).maxMarks ?? 0);
     let pct: number | null = null;
     if (r.percentage != null && !isNaN(Number(r.percentage))) {
       pct = Number(r.percentage);
-    } else if (r.score != null && r.totalMarks && r.totalMarks > 0) {
-      pct = (r.score / r.totalMarks) * 100;
-    } else if (r.score != null && (r as any).maxMarks && (r as any).maxMarks > 0) {
-      pct = (r.score / Number((r as any).maxMarks)) * 100;
+    } else if (r.score != null && denom > 0) {
+      pct = (Number(r.score) / denom) * 100;
     }
 
     if (pct !== null) {
       if ((r as any).examId) {
-        objByExamId.set(String((r as any).examId), pct);
+        const eid = String((r as any).examId);
+        uniqueExamIdSet.add(eid);
+        objByExamId.set(eid, pct);
       } else {
         objUnkeyed.push(pct);
       }
@@ -678,10 +717,14 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
     if (e.examType === 'entrance' || e.type === 'entrance' || e.isEntrance === true || e.examCategory === 'entrance') return;
     if (e.examType === 'practice' || e.isPractice === true || e.status === 'practice' || e.type === 'practice') return;
 
+    const awarded = e.totalMarksAwarded ?? (e as any).score ?? (e as any).marksAwarded;
+    const maxM = Number(e.totalMaxMarks ?? (e as any).maxMarks ?? (e as any).totalMarks ?? 0);
     if (e.percentage != null && !isNaN(Number(e.percentage))) {
       subPercentages.push(Number(e.percentage));
-    } else if (e.totalMarksAwarded != null && e.totalMaxMarks && e.totalMaxMarks > 0) {
-      subPercentages.push((e.totalMarksAwarded / e.totalMaxMarks) * 100);
+      if ((e as any).examId) uniqueExamIdSet.add(String((e as any).examId));
+    } else if (awarded != null && maxM > 0) {
+      subPercentages.push((Number(awarded) / maxM) * 100);
+      if ((e as any).examId) uniqueExamIdSet.add(String((e as any).examId));
     }
   });
 
@@ -765,10 +808,12 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
   return {
     averageMarks,
     examCount,
+    uniqueExamIdsAttempted: uniqueExamIdSet.size,
     objectiveAvg,
     subjectiveAvg,
     practiceAvg,
     overallMastery,
+    srsMastery: lqScore,
     lqScore,
     averageRetention,
     masteredTopicsCount,
@@ -804,9 +849,48 @@ export function getScoreColor(score: number): string {
  * Calculates Efforts Percentage bounded by conducted topics (Rule 2A)
  * (practicesCompletedCount / conductedTopicsCount) * 100, capped at 100%.
  */
+/**
+ * @deprecated Use `calculateUnifiedMetrics(...).effortsPercent` (60% coverage + 40% volume).
+ * Kept for backward compatibility; redirects to bounded percentage.
+ */
 export function calculateEffortsPercentage(practicesCompletedCount: number, conductedTopicsCount: number): number {
   if (conductedTopicsCount <= 0 || practicesCompletedCount <= 0) return 0;
   return Math.min(100, Math.round((practicesCompletedCount / conductedTopicsCount) * 100));
+}
+
+/**
+ * SINGLE SOURCE OF TRUTH (SSOT): Consecutive Practice/Study Streak in IST.
+ * Accepts Date objects, ISO strings, Firestore Timestamps, or YYYY-MM-DD IST date keys.
+ * Preserves yesterday's active streak until day-end IST if today has no activity yet.
+ */
+export function calculatePracticeStreakIST(
+  activityTimestampsOrDateKeys: Array<string | number | Date | { toDate?: () => Date } | null | undefined>,
+  now: Date = new Date()
+): number {
+  const activeDates = new Set<string>();
+  (activityTimestampsOrDateKeys || []).forEach(val => {
+    if (!val) return;
+    if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(val.trim())) {
+      activeDates.add(val.trim());
+      return;
+    }
+    const d = typeof (val as any)?.toDate === 'function' ? (val as any).toDate() : new Date(val as any);
+    if (!isNaN(d.getTime())) {
+      activeDates.add(getDateKeyIST(d));
+    }
+  });
+
+  const todayStr = getDateKeyIST(now);
+  const yesterdayStr = shiftDateKeyIST(todayStr, -1);
+  let cursorKey = activeDates.has(todayStr) ? todayStr : (activeDates.has(yesterdayStr) ? yesterdayStr : '');
+  if (!cursorKey) return 0;
+
+  let streakDays = 0;
+  while (streakDays < 365 && activeDates.has(cursorKey)) {
+    streakDays++;
+    cursorKey = shiftDateKeyIST(cursorKey, -1);
+  }
+  return streakDays;
 }
 
 /**

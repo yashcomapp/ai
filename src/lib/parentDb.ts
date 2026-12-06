@@ -140,15 +140,7 @@ export async function getParentDashboardData(
   ] = await Promise.all([
     adminDb.collection('reviews')
       .where('studentCode', '==', targetStudentCode)
-      .orderBy('completedAt', 'desc')
-      .limit(100)
-      .get()
-      .catch((err) => {
-        console.warn('[INDEX FALLBACK] reviews parentDb fell back to unbounded:', err?.message || err);
-        return adminDb.collection('reviews')
-          .where('studentCode', '==', targetStudentCode)
-          .get();
-      }),
+      .get(),
     adminDb.collection('parentReviews')
       .where('studentCode', '==', targetStudentCode)
       .where('type', '==', 'practice')
@@ -156,14 +148,7 @@ export async function getParentDashboardData(
       .get(),
     adminDb.collection('subjectiveAttempts')
       .where('studentCode', '==', targetStudentCode)
-      .orderBy('submittedAt', 'desc')
-      .limit(100)
-      .get()
-      .catch(() =>
-        adminDb.collection('subjectiveAttempts')
-          .where('studentCode', '==', targetStudentCode)
-          .get()
-      ),
+      .get(),
 
     // Batch & Subjective Assignments (via unified getAssignmentsForBatches)
     getAssignmentsForBatches(childBatchIds, {
@@ -214,15 +199,7 @@ export async function getParentDashboardData(
     // Evaluations (all evaluations regardless of evaluatorType)
     adminDb.collection('evaluations')
       .where('studentCode', '==', targetStudentCode)
-      .orderBy('createdAt', 'desc')
-      .limit(100)
       .get()
-      .catch((err) => {
-        console.warn('[INDEX FALLBACK] evaluations parentDb fell back to unbounded:', err?.message || err);
-        return adminDb.collection('evaluations')
-          .where('studentCode', '==', targetStudentCode)
-          .get();
-      })
   ]);
 
   const allExamResults = reviewsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() as any }));
@@ -336,17 +313,13 @@ export async function getParentDashboardData(
   const uniqueTopicCodes = Array.from(allTopicCodes);
   const syllabusMap = await fetchTopicIndexByCodes(uniqueTopicCodes);
 
-  // Distinct stats for Exams vs Self-Directed Practice
+  // Distinct stats for Exams vs Self-Directed Practice (never blend practiceScores into exam avgScore)
   const completedExams = examResults.filter((e: any) => e.percentage != null || e.score != null);
   const examScores = completedExams.map((e: any) => parseFloat(e.percentage) || 0);
   const practiceScores = parentReviews.map((p: any) => deriveScorePercent(p));
 
   const examAvgScore = completedExams.length ? Math.round(examScores.reduce((s, v) => s + v, 0) / completedExams.length) : 0;
   const practiceAvgScore = practiceScores.length ? Math.round(practiceScores.reduce((s, v) => s + v, 0) / practiceScores.length) : 0;
-  
-  const totalSessions = completedExams.length + practiceScores.length;
-  const allScores = [...examScores, ...practiceScores];
-  const avgScore = totalSessions ? Math.round(allScores.reduce((s, v) => s + v, 0) / totalSessions) : 0;
 
   // Helper to resolve dates from diverse schemas
   const getResolvedDate = (item: any) => {
@@ -458,8 +431,8 @@ export async function getParentDashboardData(
         ? examData.availableUntil.toDate() 
         : examData.availableUntil 
           ? new Date(examData.availableUntil) 
-          : new Date(`${examData.scheduledDate}T23:00:00.000Z`);
-      const isPast = now > untilDate;
+          : (examData.scheduledDate ? new Date(`${examData.scheduledDate}T23:59:59+05:30`) : null);
+      const isPast = untilDate ? (now > untilDate) : false;
       if (isPast) {
         const attempted = subjectiveAttemptsSnapshot.docs.some(a => a.data().examId === doc.id);
         const attemptedInEval = evaluationsSnapshot.docs.some((d: any) => {
@@ -654,8 +627,8 @@ export async function getParentDashboardData(
         ? examData.availableUntil.toDate() 
         : examData.availableUntil 
           ? new Date(examData.availableUntil) 
-          : new Date(`${examData.scheduledDate}T23:00:00.000Z`);
-      const isPast = now > untilDate;
+          : (examData.scheduledDate ? new Date(`${examData.scheduledDate}T23:59:59+05:30`) : null);
+      const isPast = untilDate ? (now > untilDate) : false;
       if (isPast) {
         const attempted = subjectiveAttemptsSnapshot.docs.some(a => a.data().examId === doc.id);
         const attemptedInEval = evaluationsSnapshot.docs.some((d: any) => {

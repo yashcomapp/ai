@@ -10,7 +10,7 @@ import { isExamConductedOrPast } from '@/lib/dashboardMetrics';
  */
 function isCanonicalTopicCode(code?: string): boolean {
   if (!code || typeof code !== 'string') return false;
-  return /^(CBSE|MH)-\d+-[A-Za-z0-9]+-\d+-[\d\.]+$/.test(code.trim());
+  return /^[A-Za-z]{2,10}-\d+-[A-Za-z0-9]+-[A-Za-z0-9]+-[\d\.]+$/.test(code.trim());
 }
 
 /**
@@ -62,34 +62,48 @@ export async function getConductedTopicCodesForBatches(
   // Process uncached batches in parallel
   await Promise.all(
     uncachedBatchIds.map(async bId => {
-      // 1. Fetch batch assignments and subjective exams for this batch
-      const [baTargetSnap, baDirectSnap, subjTestSnap, subjHomeSnap] = await Promise.all([
+      // 1. Fetch batch assignments, direct exams, and subjective exams for this batch
+      const [
+        baTargetSnap,
+        baDirectSnap,
+        directExamsTargetSnap,
+        directExamsBatchSnap,
+        subjBatchSnap,
+        subjTargetSnap
+      ] = await Promise.all([
         adminDb.collection('batchAssignments').where('targetBatches', 'array-contains', bId).get().catch(() => ({ docs: [] } as any)),
         adminDb.collection('batchAssignments').where('batchId', '==', bId).get().catch(() => ({ docs: [] } as any)),
-        adminDb.collection('subjectiveExams').where('type', '==', 'classroom_test').where('batchId', '==', bId).get().catch(() => ({ docs: [] } as any)),
-        adminDb.collection('subjectiveExams').where('type', '==', 'home_practice').where('batchId', '==', bId).get().catch(() => ({ docs: [] } as any))
+        adminDb.collection('exams').where('targetBatches', 'array-contains', bId).get().catch(() => ({ docs: [] } as any)),
+        adminDb.collection('exams').where('batchId', '==', bId).get().catch(() => ({ docs: [] } as any)),
+        adminDb.collection('subjectiveExams').where('batchId', '==', bId).get().catch(() => ({ docs: [] } as any)),
+        adminDb.collection('subjectiveExams').where('targetBatches', 'array-contains', bId).get().catch(() => ({ docs: [] } as any))
       ]);
 
-      const assignmentMap = new Map<string, any>();
+      const assignmentList: any[] = [];
+      const seenAssignmentIds = new Set<string>();
       [...baTargetSnap.docs, ...baDirectSnap.docs].forEach((d: any) => {
-        assignmentMap.set(d.id, d.data());
+        if (!seenAssignmentIds.has(d.id)) {
+          seenAssignmentIds.add(d.id);
+          assignmentList.push({ id: d.id, ...d.data() });
+        }
       });
 
       const examIds = new Set<string>();
-      const assignmentMeta = new Map<string, any>();
+      const assignmentMetaListByExam = new Map<string, any[]>();
 
-      assignmentMap.forEach(a => {
+      assignmentList.forEach(a => {
         if (a.examId) {
           examIds.add(a.examId);
-          if (!assignmentMeta.has(a.examId)) {
-            assignmentMeta.set(a.examId, {
-              startAt: a.startAt,
-              endAt: a.endAt,
-              scheduledDate: a.scheduledDate,
-              openMode: a.openMode,
-              status: a.status
-            });
+          if (!assignmentMetaListByExam.has(a.examId)) {
+            assignmentMetaListByExam.set(a.examId, []);
           }
+          assignmentMetaListByExam.get(a.examId)!.push({
+            startAt: a.startAt,
+            endAt: a.endAt,
+            scheduledDate: a.scheduledDate,
+            openMode: a.openMode,
+            status: a.status
+          });
         }
       });
 
@@ -101,66 +115,86 @@ export async function getConductedTopicCodesForBatches(
         }
       };
 
-      // 2. Hydrate and evaluate objective exams
+      const extractExamTopics = (examData: any) => {
+        addCode(examData.topicCode);
+        addCode(examData.resolvedTopicCode);
+        if (Array.isArray(examData.topicCodes)) examData.topicCodes.forEach(addCode);
+        if (Array.isArray(examData.topics)) examData.topics.forEach(addCode);
+        if (Array.isArray(examData.questionCodes)) {
+          examData.questionCodes.forEach((qc: string) => addCode(deriveTopicCodeFromQuestionCode(qc)));
+        }
+        if (Array.isArray(examData.questionIds)) {
+          examData.questionIds.forEach((qid: string) => addCode(deriveTopicCodeFromQuestionCode(qid)));
+        }
+        if (Array.isArray(examData.questions)) {
+          examData.questions.forEach((q: any) => {
+            if (q?.topicCode) addCode(q.topicCode);
+            if (q?.questionCode) addCode(deriveTopicCodeFromQuestionCode(q.questionCode));
+          });
+        }
+      };
+
+      // Direct exams matching batchId / targetBatches
+      const directExamDocsMap = new Map<string, any>();
+      [...directExamsTargetSnap.docs, ...directExamsBatchSnap.docs].forEach((doc: any) => {
+        directExamDocsMap.set(doc.id, { id: doc.id, ...doc.data() });
+      });
+      directExamDocsMap.forEach((examData) => {
+        if (isExamConductedOrPast(examData, now, todayIST)) {
+          extractExamTopics(examData);
+        }
+      });
+
+      // 2. Hydrate and evaluate objective exams from batchAssignments (assignmentMeta overrides template timestamps)
       if (examIds.size > 0) {
-        const examIdArr = Array.from(examIds);
+        const examIdArr = Array.from(examIds).filter(id => !directExamDocsMap.has(id));
         const chunks: string[][] = [];
         for (let i = 0; i < examIdArr.length; i += 30) {
           chunks.push(examIdArr.slice(i, i + 30));
         }
 
-        const examSnaps = await Promise.all(
-          chunks.map(chunk =>
-            adminDb.collection('exams').where('__name__', 'in', chunk).get().catch(() => ({ docs: [] } as any))
-          )
-        );
+        const examSnaps = examIdArr.length > 0
+          ? await Promise.all(
+              chunks.map(chunk =>
+                adminDb.collection('exams').where('__name__', 'in', chunk).get().catch(() => ({ docs: [] } as any))
+              )
+            )
+          : [];
 
+        const hydratedExams = new Map<string, any>(directExamDocsMap);
         examSnaps.forEach((snap: any) => {
           snap.docs.forEach((doc: any) => {
-            const examData = { id: doc.id, ...doc.data() };
-            const meta = assignmentMeta.get(doc.id);
-            if (meta) {
-              if (meta.startAt && !examData.startAt) examData.startAt = meta.startAt;
-              if (meta.endAt && !examData.endAt) examData.endAt = meta.endAt;
-              if (meta.scheduledDate && !examData.scheduledDate) examData.scheduledDate = meta.scheduledDate;
-            }
-
-            if (isExamConductedOrPast(examData, now, todayIST)) {
-              addCode(examData.topicCode);
-              addCode(examData.resolvedTopicCode);
-              if (Array.isArray(examData.topicCodes)) examData.topicCodes.forEach(addCode);
-              if (Array.isArray(examData.topics)) examData.topics.forEach(addCode);
-              if (Array.isArray(examData.questionCodes)) {
-                examData.questionCodes.forEach((qc: string) => addCode(deriveTopicCodeFromQuestionCode(qc)));
-              }
-              if (Array.isArray(examData.questionIds)) {
-                examData.questionIds.forEach((qid: string) => addCode(deriveTopicCodeFromQuestionCode(qid)));
-              }
-            }
+            hydratedExams.set(doc.id, { id: doc.id, ...doc.data() });
           });
+        });
+
+        assignmentMetaListByExam.forEach((metaList, eId) => {
+          const baseExam = hydratedExams.get(eId);
+          if (!baseExam) return;
+          const anyConducted = metaList.some(meta => {
+            const merged = {
+              ...baseExam,
+              ...(meta.startAt !== undefined ? { startAt: meta.startAt } : {}),
+              ...(meta.endAt !== undefined ? { endAt: meta.endAt } : {}),
+              ...(meta.scheduledDate !== undefined ? { scheduledDate: meta.scheduledDate } : {}),
+              ...(meta.status !== undefined ? { status: meta.status } : {})
+            };
+            return isExamConductedOrPast(merged, now, todayIST);
+          });
+          if (anyConducted) {
+            extractExamTopics(baseExam);
+          }
         });
       }
 
-      // 3. Evaluate subjective exams
-      [...subjTestSnap.docs, ...subjHomeSnap.docs].forEach((doc: any) => {
-        const examData = { id: doc.id, ...doc.data() };
+      // 3. Evaluate subjective exams (all types)
+      const subjDocsMap = new Map<string, any>();
+      [...subjBatchSnap.docs, ...subjTargetSnap.docs].forEach((doc: any) => {
+        subjDocsMap.set(doc.id, { id: doc.id, ...doc.data() });
+      });
+      subjDocsMap.forEach((examData) => {
         if (isExamConductedOrPast(examData, now, todayIST)) {
-          addCode(examData.topicCode);
-          addCode(examData.resolvedTopicCode);
-          if (Array.isArray(examData.topicCodes)) examData.topicCodes.forEach(addCode);
-          if (Array.isArray(examData.topics)) examData.topics.forEach(addCode);
-          if (Array.isArray(examData.questionCodes)) {
-            examData.questionCodes.forEach((qc: string) => addCode(deriveTopicCodeFromQuestionCode(qc)));
-          }
-          if (Array.isArray(examData.questionIds)) {
-            examData.questionIds.forEach((qid: string) => addCode(deriveTopicCodeFromQuestionCode(qid)));
-          }
-          if (Array.isArray(examData.questions)) {
-            examData.questions.forEach((q: any) => {
-              if (q?.topicCode) addCode(q.topicCode);
-              if (q?.questionCode) addCode(deriveTopicCodeFromQuestionCode(q.questionCode));
-            });
-          }
+          extractExamTopics(examData);
         }
       });
 
@@ -189,7 +223,7 @@ export async function getConductedTopicCodesForStudent(params: {
   const { studentCode, batchIds = [], bypassCache = false } = params;
   if (!studentCode && batchIds.length === 0) return new Set();
 
-  const cacheKey = `student_conducted_topics_v3_${studentCode || 'unknown'}_${batchIds.sort().join('_')}`;
+  const cacheKey = `student_conducted_topics_v3_${studentCode || 'unknown'}_${[...batchIds].sort().join('_')}`;
   if (!bypassCache) {
     const cached = getFromCache<string[]>(cacheKey);
     if (cached && Array.isArray(cached)) {
@@ -208,17 +242,16 @@ export async function getConductedTopicCodesForStudent(params: {
     }
   });
 
-  // 2. Union direct student-specific assignments or attempts if any
+  // 2. Union direct student-specific conducted exam assignments if any (never pending assignedPractices, keeping batch denominator consistent)
   if (studentCode) {
     try {
-      const [directAssignmentsSnap, assignedPracticesSnap] = await Promise.all([
+      const [directAssignmentsSnap, directSubjSnap] = await Promise.all([
         adminDb.collection('batchAssignments')
           .where('targetStudents', 'array-contains', studentCode)
           .get()
           .catch(() => ({ docs: [] } as any)),
-        adminDb.collection('assignedPractices')
-          .where('studentCode', '==', studentCode)
-          .where('status', '==', 'pending')
+        adminDb.collection('subjectiveExams')
+          .where('targetStudents', 'array-contains', studentCode)
           .get()
           .catch(() => ({ docs: [] } as any))
       ]);
@@ -230,17 +263,40 @@ export async function getConductedTopicCodesForStudent(params: {
         }
       };
 
-      // Assigned practices
-      assignedPracticesSnap.docs.forEach((d: any) => {
-        const tc = d.data().topicCode;
-        if (tc) addCode(tc);
+      const now = new Date();
+      const todayIST = getDateKeyIST(now);
+
+      directSubjSnap.docs.forEach((doc: any) => {
+        const data = { id: doc.id, ...doc.data() };
+        if (isExamConductedOrPast(data, now, todayIST)) {
+          addCode(data.topicCode);
+          addCode(data.resolvedTopicCode);
+          if (Array.isArray(data.topicCodes)) data.topicCodes.forEach(addCode);
+          if (Array.isArray(data.topics)) data.topics.forEach(addCode);
+          if (Array.isArray(data.questionCodes)) {
+            data.questionCodes.forEach((qc: string) => addCode(deriveTopicCodeFromQuestionCode(qc)));
+          }
+          if (Array.isArray(data.questionIds)) {
+            data.questionIds.forEach((qid: string) => addCode(deriveTopicCodeFromQuestionCode(qid)));
+          }
+          if (Array.isArray(data.questions)) {
+            data.questions.forEach((q: any) => {
+              if (q?.topicCode) addCode(q.topicCode);
+              if (q?.questionCode) addCode(deriveTopicCodeFromQuestionCode(q.questionCode));
+            });
+          }
+        }
       });
 
       // Direct student exam assignments that are conducted
       const directExamIds = new Set<string>();
+      const directMetaByExam = new Map<string, any>();
       directAssignmentsSnap.docs.forEach((d: any) => {
         const aData = d.data();
-        if (aData.examId) directExamIds.add(aData.examId);
+        if (aData.examId) {
+          directExamIds.add(aData.examId);
+          directMetaByExam.set(aData.examId, aData);
+        }
       });
 
       if (directExamIds.size > 0) {
@@ -250,22 +306,28 @@ export async function getConductedTopicCodesForStudent(params: {
         const directExams = await Promise.all(
           chunks.map(chunk => adminDb.collection('exams').where('__name__', 'in', chunk).get().catch(() => ({ docs: [] } as any)))
         );
-        const now = new Date();
-        const todayIST = getDateKeyIST(now);
 
         directExams.forEach((snap: any) => {
           snap.docs.forEach((doc: any) => {
-            const data = doc.data();
-            if (isExamConductedOrPast(data, now, todayIST)) {
-              addCode(data.topicCode);
-              addCode(data.resolvedTopicCode);
-              if (Array.isArray(data.topicCodes)) data.topicCodes.forEach(addCode);
-              if (Array.isArray(data.topics)) data.topics.forEach(addCode);
-              if (Array.isArray(data.questionCodes)) {
-                data.questionCodes.forEach((qc: string) => addCode(deriveTopicCodeFromQuestionCode(qc)));
+            const baseData = doc.data();
+            const meta = directMetaByExam.get(doc.id);
+            const merged = meta ? {
+              id: doc.id,
+              ...baseData,
+              ...(meta.startAt !== undefined ? { startAt: meta.startAt } : {}),
+              ...(meta.endAt !== undefined ? { endAt: meta.endAt } : {}),
+              ...(meta.scheduledDate !== undefined ? { scheduledDate: meta.scheduledDate } : {})
+            } : { id: doc.id, ...baseData };
+            if (isExamConductedOrPast(merged, now, todayIST)) {
+              addCode(baseData.topicCode);
+              addCode(baseData.resolvedTopicCode);
+              if (Array.isArray(baseData.topicCodes)) baseData.topicCodes.forEach(addCode);
+              if (Array.isArray(baseData.topics)) baseData.topics.forEach(addCode);
+              if (Array.isArray(baseData.questionCodes)) {
+                baseData.questionCodes.forEach((qc: string) => addCode(deriveTopicCodeFromQuestionCode(qc)));
               }
-              if (Array.isArray(data.questionIds)) {
-                data.questionIds.forEach((qid: string) => addCode(deriveTopicCodeFromQuestionCode(qid)));
+              if (Array.isArray(baseData.questionIds)) {
+                baseData.questionIds.forEach((qid: string) => addCode(deriveTopicCodeFromQuestionCode(qid)));
               }
             }
           });

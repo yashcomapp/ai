@@ -74,7 +74,7 @@ export const ParentGlanceCard = React.memo(function ParentGlanceCard({
           border: '1px solid var(--border)',
           whiteSpace: 'nowrap'
         }}>
-          This Month / इस महीने
+          Overall / समग्र
         </span>
       </div>
 
@@ -107,7 +107,7 @@ export const ParentGlanceCard = React.memo(function ParentGlanceCard({
             {lqScore}%
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text)', fontWeight: 800 }}>
-            LQ Score / LOS
+            Topic Mastery (LOS)
           </div>
           <div style={{ fontSize: '9.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
             टॉपिक मास्टरी

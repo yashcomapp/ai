@@ -253,7 +253,7 @@ export async function loadStudentCoreData(
         Promise.resolve({ docs: [] } as any),
         adminDb.collection('examAttempts')
           .where('studentCode', '==', studentCode)
-          .select('examId', 'status', 'completedAt', 'score', 'totalMarks', 'percentage', 'scheduledDate')
+          .select('examId', 'status', 'completedAt', 'score', 'totalMarks', 'maxMarks', 'percentage', 'scheduledDate', 'examType', 'type', 'isEntrance', 'examCategory', 'isPractice')
           .get(),
         Promise.resolve({ docs: [] } as any),
         Promise.resolve([] as any[]),
@@ -265,10 +265,7 @@ export async function loadStudentCoreData(
     : await Promise.all([
         adminDb.collection('reviews')
           .where('studentCode', '==', studentCode)
-          .orderBy('completedAt', 'desc')
-          .limit(100)
-          .get()
-          .catch(() => adminDb.collection('reviews').where('studentCode', '==', studentCode).get()),
+          .get(),
         adminDb.collection('peerAssignments')
           .where('reviewerStudentCode', '==', studentCode)
           .where('status', '==', 'pending')
@@ -280,14 +277,11 @@ export async function loadStudentCoreData(
         Promise.resolve({ docs: [] } as any), // Rule C1: dropped subjectiveAttempts
         adminDb.collection('examAttempts')
           .where('studentCode', '==', studentCode)
-          .select('examId', 'status', 'completedAt', 'score', 'totalMarks', 'percentage', 'scheduledDate')
+          .select('examId', 'status', 'completedAt', 'score', 'totalMarks', 'maxMarks', 'percentage', 'scheduledDate', 'examType', 'type', 'isEntrance', 'examCategory', 'isPractice')
           .get(),
         adminDb.collection('evaluations')
           .where('studentCode', '==', studentCode)
-          .orderBy('createdAt', 'desc')
-          .limit(100)
-          .get()
-          .catch(() => adminDb.collection('evaluations').where('studentCode', '==', studentCode).get()),
+          .get(),
         getCachedSyllabus(),
         batchIds.length > 0
           ? adminDb.collection('subjectiveExams')
@@ -559,8 +553,8 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
           ? examData.availableUntil.toDate() 
           : examData.availableUntil 
             ? new Date(examData.availableUntil) 
-            : new Date(`${examData.scheduledDate}T23:00:00.000Z`);
-        const isPast = now > untilDate;
+            : (examData.scheduledDate ? new Date(`${examData.scheduledDate}T23:59:59+05:30`) : null);
+        const isPast = untilDate ? (now > untilDate) : isExamConductedOrPast({ ...examData, id: doc.id }, now, todayDateStr);
         if (isPast) {
           const attempted = attemptsSnapshot.docs.some((a: any) => a.data().examId === doc.id);
           const attemptedInEval = evaluationsSnapshot.docs.some((d: any) => {
@@ -725,10 +719,19 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
       !r.isPractice && 
       r.status !== 'practice'
     );
-    const objPercentages = completedObjective.map((r: any) => parseFloat(r.percentage) || 0);
+    const objPercentages = completedObjective.map((r: any) => {
+      if (r.percentage != null && !isNaN(Number(r.percentage))) return Number(r.percentage);
+      const denom = Number(r.totalMarks ?? r.maxMarks ?? 0);
+      return denom > 0 && r.score != null ? (Number(r.score) / denom) * 100 : 0;
+    });
     const evalPercentages = subjectiveEvaluationsList
       .filter((e: any) => e.examType !== 'entrance' && !e.isPractice && e.status !== 'practice')
-      .map((e: any) => parseFloat(e.percentage) || 0);
+      .map((e: any) => {
+        if (e.percentage != null && !isNaN(Number(e.percentage))) return Number(e.percentage);
+        const awarded = e.totalMarksAwarded ?? e.score ?? e.marksAwarded;
+        const maxM = Number(e.totalMaxMarks ?? e.maxMarks ?? e.totalMarks ?? 0);
+        return awarded != null && maxM > 0 ? (Number(awarded) / maxM) * 100 : 0;
+      });
     const allPercentages = [...objPercentages, ...evalPercentages];
     
     const evalMap = new Set(

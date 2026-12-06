@@ -692,7 +692,7 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                         {Math.round((profile as any)?.lqScore ?? profile?.overallMastery ?? 0)}%
                       </div>
                       <div style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                        LQ Score
+                        Topic Mastery (LOS)
                       </div>
                       {Boolean((profile as any)?.srsEnabled) ? (
                         <div style={{ fontSize: '9.5px', color: 'var(--text-secondary)', fontWeight: 600 }}>

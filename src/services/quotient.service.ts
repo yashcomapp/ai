@@ -12,7 +12,17 @@ import {
 } from '@/types/quotient.types';
 import { evaluateSessionSincerity } from '@/lib/practiceTimeUtils';
 import { isDemoUser, getRequiredConfidence } from '@/lib/studentDb';
-import { calculateUnifiedMetrics, extractConductedTopicCodes, isExamConductedOrPast, MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
+import {
+  calculateUnifiedMetrics,
+  extractConductedTopicCodes,
+  isExamConductedOrPast,
+  MASTERY_THRESHOLDS,
+  EXAM_ATTEMPT_SSOT_FIELDS,
+  EVALUATION_SSOT_FIELDS,
+  PRACTICE_REVIEW_SSOT_FIELDS,
+  ASSIGNMENT_SSOT_FIELDS,
+  INTEGRITY_SSOT_FIELDS
+} from '@/lib/dashboardMetrics';
 import { getCachedSyllabusTopicsMap } from '@/lib/syllabusServerUtils';
 import { getAssignmentsForBatches } from '@/services/exam.service';
 import { getConductedTopicCodesForBatches, getConductedTopicCodesForStudent, resolveLeafTopicCodes } from '@/lib/conductedTopicsServerUtils';
@@ -880,35 +890,9 @@ export class QuotientService {
     // 5. Practice reviews filter
     const filteredReviews = this.filterByDate(rawReviews, ['timestamp', 'createdAt'], startDate);
 
-    // 6. Active topics in window (normalized, combining practice reviews + exam attempts + subjective evaluations)
-    const activeWindowTopics = new Set<string>();
-    const addWindowTopic = (tc?: string) => {
-      if (tc && typeof tc === 'string') {
-        const norm = normalizeTopicCode(tc.trim());
-        if (norm) activeWindowTopics.add(norm);
-      }
-    };
-    filteredReviews.forEach((r: any) => addWindowTopic(r.topicCode));
-    filteredAttempts.forEach((att: any) => {
-      const ex = examsMap.get(att.examId);
-      if (ex) getObjectiveExamTopics(ex).forEach(addWindowTopic);
-    });
-    filteredEvaluations.forEach((ev: any) => {
-      addWindowTopic(ev.topicCode);
-      if (Array.isArray(ev.topicCodes)) ev.topicCodes.forEach(addWindowTopic);
-    });
-
-    const filteredPractice = startDate
-      ? rawPractice.filter((rec: any) => {
-          if (!rec.topicCode) return false;
-          const normRec = normalizeTopicCode(String(rec.topicCode).trim());
-          if (activeWindowTopics.has(normRec)) return true;
-          for (const wt of activeWindowTopics) {
-            if (wt.startsWith(normRec + '.') || normRec.startsWith(wt + '.')) return true;
-          }
-          return false;
-        })
-      : rawPractice;
+    // 6. Keep full cumulative studentTopicMastery (rawPractice) so windowed durations never wipe prior mastery
+    // while dividing by all-time conductedTopicCodes (Phase 0 Invariant 2 / Bug 23)
+    const filteredPractice = rawPractice;
 
     // Single Source of Truth Topic Extraction
     const conductedTopicCodes = prebuiltAssignedTopics && prebuiltAssignedTopics.size > 0
@@ -1357,15 +1341,15 @@ export class QuotientService {
       baResult,
       batchConductedTopicsMap
     ] = await Promise.all([
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('examAttempts').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'score', 'maxMarks', 'totalMarks', 'percentage', 'completedAt', 'submittedAt', 'timestamp', 'createdAt', 'status', 'examType', 'type', 'isEntrance', 'examCategory', 'isPractice').get().catch(() => null as any))),
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('assignments').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'status', 'assignedAt', 'createdAt', 'dueDate', 'targetBatches', 'targetStudents', 'examType', 'type', 'isEntrance', 'examCategory', 'isPractice').get().catch(() => null as any))),
+      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('examAttempts').where('studentCode', 'in', chunk).select(...EXAM_ATTEMPT_SSOT_FIELDS).get().catch(() => null as any))),
+      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('assignments').where('studentCode', 'in', chunk).select(...ASSIGNMENT_SSOT_FIELDS).get().catch(() => null as any))),
       // studentTopicMastery: Full document required per Query Integrity Contract (practiceQuestionsAttempted, dailyPracticeSessionsCount, examQuestionsAttempted, lastScore, questionsCorrect, SRS fields)
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('studentTopicMastery').where('studentCode', 'in', chunk).get().catch(() => null as any))),
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('integrityScores').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'score', 'integrityScore', 'calculatedAt', 'timestamp', 'createdAt').get().catch(() => null as any))),
+      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('integrityScores').where('studentCode', 'in', chunk).select(...INTEGRITY_SSOT_FIELDS).get().catch(() => null as any))),
       // parentReviews: Targeted fields for calculateUnifiedMetrics and PracticeQualityCalculator
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('parentReviews').where('studentCode', 'in', chunk).select('studentCode', 'topicCode', 'topicName', 'totalQuestions', 'questionsCount', 'correctCount', 'score', 'scorePercent', 'percentage', 'status', 'type', 'pacingScore', 'sincerityPacingScore', 'questions', 'questionDetails', 'isSolvedTooFast', 'isFastFluency', 'durationSpent', 'pacing', 'startedAt', 'timestamp', 'createdAt', 'submittedAt').get().catch(() => null as any))),
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('evaluations').where('studentCode', 'in', chunk).select('studentCode', 'examId', 'score', 'maxMarks', 'totalMarksAwarded', 'totalMaxMarks', 'percentage', 'status', 'examType', 'type', 'isEntrance', 'examCategory', 'isPractice', 'submittedAt', 'evaluatedAt', 'createdAt').get().catch(() => null as any))),
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('assignedPractices').where('studentCode', 'in', chunk).where('status', '==', 'pending').select('studentCode', 'topicCode').get().catch(() => null as any))),
+      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('parentReviews').where('studentCode', 'in', chunk).select(...PRACTICE_REVIEW_SSOT_FIELDS).get().catch(() => null as any))),
+      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('evaluations').where('studentCode', 'in', chunk).select(...EVALUATION_SSOT_FIELDS).get().catch(() => null as any))),
+      Promise.resolve([] as any[]),
       objExamsPromise,
       subjExamsPromise,
       baPromise,
@@ -1534,9 +1518,6 @@ export class QuotientService {
       if (directTopics) {
         directTopics.forEach(t => rawAssignedSet.add(t));
       }
-      (assignedPracticesMap[code] || []).forEach((ap: any) => {
-        if (ap.topicCode) rawAssignedSet.add(ap.topicCode);
-      });
       const assignedTopicsSet = resolveLeafTopicCodes(rawAssignedSet);
 
       resultsMap[code] = this.computeStudentQuotientScore(

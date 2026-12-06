@@ -640,13 +640,15 @@ export async function exportBatchLqCardImage(params: BatchLqCardExportParams): P
   }
 
   // Sort descending by overallQuotient
-  const sorted = [...students].sort((a, b) => (b.overallQuotient ?? 0) - (a.overallQuotient ?? 0));
+  const sorted = [...students].sort((a, b) => (b.overallQuotient ?? -1) - (a.overallQuotient ?? -1));
   const totalStudents = sorted.length;
-  const batchAvgLQ = Math.round(sorted.reduce((sum, s) => sum + (s.overallQuotient ?? 0), 0) / (totalStudents || 1));
-  const topLQ = sorted.length > 0 ? (sorted[0].overallQuotient ?? 0) : 0;
-  const avgExam = Math.round(sorted.reduce((sum, s) => sum + (s.examScore ?? 0), 0) / (totalStudents || 1));
-  const avgEfforts = Math.round(sorted.reduce((sum, s) => sum + (s.practiceScore ?? 0), 0) / (totalStudents || 1));
-  const avgQuality = Math.round(sorted.reduce((sum, s) => sum + (s.qualityScore ?? 0), 0) / (totalStudents || 1));
+  const scoredStudents = sorted.filter(s => s.overallQuotient !== null && s.overallQuotient !== undefined);
+  const scoredCount = scoredStudents.length;
+  const batchAvgLQ = scoredCount > 0 ? Math.round(scoredStudents.reduce((sum, s) => sum + (s.overallQuotient as number), 0) / scoredCount) : 0;
+  const topLQ = scoredCount > 0 ? (scoredStudents[0].overallQuotient as number) : 0;
+  const avgExam = scoredCount > 0 ? Math.round(scoredStudents.reduce((sum, s) => sum + (s.examScore ?? 0), 0) / scoredCount) : 0;
+  const avgEfforts = scoredCount > 0 ? Math.round(scoredStudents.reduce((sum, s) => sum + (s.practiceScore ?? 0), 0) / scoredCount) : 0;
+  const avgQuality = scoredCount > 0 ? Math.round(scoredStudents.reduce((sum, s) => sum + (s.qualityScore ?? 0), 0) / scoredCount) : 0;
 
   const todayFormatted = formatDateDMY(new Date());
   const durationLabel = typeof duration === 'number'
@@ -1010,7 +1012,10 @@ export async function exportBatchPracticeTracksImage(params: BatchPracticeTracks
     : sorted.filter(s => (practiceStats[s.studentCode]?.totalSessions || 0) > 0).length;
 
   const batchAvgMastery = Math.round(sorted.reduce((sum, s) => sum + (masteryStats[s.studentCode]?.avgMastery || 0), 0) / (totalStudents || 1));
-  const batchAvgQuality = Math.round(sorted.reduce((sum, s) => sum + (masteryStats[s.studentCode]?.avgQuality ?? 100), 0) / (totalStudents || 1));
+  const practicedStudentsForQuality = sorted.filter(s => (practiceStats[s.studentCode]?.totalSessions || 0) > 0);
+  const batchAvgQuality = practicedStudentsForQuality.length > 0
+    ? Math.round(practicedStudentsForQuality.reduce((sum, s) => sum + (masteryStats[s.studentCode]?.avgQuality ?? 0), 0) / practicedStudentsForQuality.length)
+    : 0;
   const batchAvgEfforts = Math.round(sorted.reduce((sum, s) => {
     const m = masteryStats[s.studentCode];
     return sum + Number(m?.efforts ?? 0);
@@ -1206,12 +1211,12 @@ export async function exportBatchPracticeTracksImage(params: BatchPracticeTracks
       const rowBg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
 
       const pStat = practiceStats[s.studentCode] || { totalSessions: 0, questionsAttempted: 0, avgScore: 0, lastActive: null };
-      const mStat = masteryStats[s.studentCode] || { avgMastery: 0, avgQuality: 100, efforts: 0, mastered: 0, practicing: 0, needsAttention: 0, totalAssigned: 0 };
+      const mStat = masteryStats[s.studentCode] || { avgMastery: 0, avgQuality: 0, efforts: 0, mastered: 0, practicing: 0, needsAttention: 0, totalAssigned: 0 };
       
       const rawAssigned = mStat.mastered + mStat.practicing + mStat.needsAttention;
       const targetTotal = mStat.totalAssigned || (batchMaxTopics > 0 ? batchMaxTopics : rawAssigned);
       const adjustedNeedsAttention = mStat.needsAttention;
-      const quality = mStat.avgQuality ?? 100;
+      const quality = mStat.avgQuality ?? 0;
       const efforts = Number(mStat.efforts ?? 0);
 
       let lastActiveText = 'Never';
@@ -1534,7 +1539,7 @@ export async function exportStudentPracticeCardImage(params: StudentPracticeCard
   const pStat = practiceStats || { totalSessions: 0, questionsAttempted: 0, avgScore: 0, lastActive: null };
   const mStat = masteryStats || {
     avgMastery: 0,
-    avgQuality: 100,
+    avgQuality: 0,
     mastered: topicDetails?.mastered.length || 0,
     practicing: topicDetails?.practicing.length || 0,
     needsAttention: topicDetails?.needsAttention.length || 0
@@ -1543,7 +1548,7 @@ export async function exportStudentPracticeCardImage(params: StudentPracticeCard
   const masteredCount = topicDetails?.mastered.length ?? mStat.mastered;
   const practicingCount = topicDetails?.practicing.length ?? mStat.practicing;
   const needsAttentionCount = topicDetails?.needsAttention.length ?? mStat.needsAttention;
-  const totalAssigned = masteredCount + practicingCount + needsAttentionCount;
+  const totalAssigned = (mStat as any).totalAssigned ?? (masteredCount + practicingCount + needsAttentionCount);
 
   const masteredPct = totalAssigned > 0 ? Math.round((masteredCount / totalAssigned) * 100) : 0;
   const practicingPct = totalAssigned > 0 ? Math.round((practicingCount / totalAssigned) * 100) : 0;
