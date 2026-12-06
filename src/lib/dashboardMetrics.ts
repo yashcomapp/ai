@@ -733,14 +733,8 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
   const safeTotalTopics = Math.max(1, classified.totalAssignedCount);
 
   // --- 3. Efforts Calculation ---
-  // Collect unique topics practiced via self-practice (practiceReviews)
-  const practicedTopicCodes = new Set<string>();
-  practiceReviews.forEach(p => {
-    if (p.topicCode && typeof p.topicCode === 'string') {
-      practicedTopicCodes.add(p.topicCode.trim());
-    }
-  });
-  const uniqueTopicsPracticed = practicedTopicCodes.size;
+  // Use SSOT uniqueTopicsPracticed from classifyAssignedTopics (normalized, leaf-resolved, assigned-only)
+  const uniqueTopicsPracticed = classified.uniqueTopicsPracticed;
 
   const practicesCompletedCount = practiceReviews.length;
   const coveragePercent = safeTotalTopics > 0

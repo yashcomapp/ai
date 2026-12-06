@@ -972,13 +972,13 @@ export class QuotientService {
         details: {
           totalQuestionsAttempted: unifiedMetrics.totalQuestionsPracticed,
           averagePracticeScore: unifiedMetrics.practiceAvg,
-          topicsAttemptedCount: practicedTopics.size,
+          topicsAttemptedCount: unifiedMetrics.classifiedTopics?.uniqueTopicsPracticed ?? unifiedMetrics.uniqueTopicsPracticed ?? 0,
           totalAssignedTopics: unifiedMetrics.totalTopicsCount,
-          coveragePercent: Math.min(100, Math.round((practicedTopics.size / unifiedMetrics.totalTopicsCount) * 100)),
+          coveragePercent: unifiedMetrics.coveragePercent ?? 0,
           volumeEffortPercent: unifiedMetrics.effortsPercent,
           practicesCompletedCount: unifiedMetrics.practicesCompletedCount,
-          averageQuestionsPerTopic: practicedTopics.size > 0
-            ? Math.round((unifiedMetrics.totalQuestionsPracticed / practicedTopics.size) * 10) / 10
+          averageQuestionsPerTopic: (unifiedMetrics.classifiedTopics?.uniqueTopicsPracticed ?? unifiedMetrics.uniqueTopicsPracticed ?? 0) > 0
+            ? Math.round((unifiedMetrics.totalQuestionsPracticed / (unifiedMetrics.classifiedTopics?.uniqueTopicsPracticed ?? unifiedMetrics.uniqueTopicsPracticed ?? 1)) * 10) / 10
             : 0
         }
       },
