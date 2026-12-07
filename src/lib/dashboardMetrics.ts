@@ -110,6 +110,18 @@ export const INTEGRITY_SSOT_FIELDS = [
   'studentCode', 'examId', 'score', 'integrityScore', 'calculatedAt', 'timestamp', 'createdAt'
 ] as const;
 
+export const STUDENT_TOPIC_MASTERY_SSOT_FIELDS = [
+  'studentCode', 'topicCode', 'mastery', 'masteryScore', 'confidence',
+  'attempts', 'attemptCount', 'totalAttempts', 'questionsAttempted',
+  'questionsCorrect', 'questionsWrong', 'practiceQuestionsAttempted',
+  'examQuestionsAttempted', 'practiceSessionsCount', 'practiceCount',
+  'dailyPracticeSessionsCount', 'lastScore', 'requiredConfidence',
+  'subjectCode', 'subjectName', 'chapterName', 'topicName', 'topicClassification',
+  'lastPracticedAt', 'lastPracticeDate', 'updatedAt',
+  'srsIntervalDays', 'srsNextReviewAt', 'srsEaseFactor', 'srsRepetitionCount',
+  'dailyLockedUntil', 'cooldownUntil', 'isDemo'
+] as const;
+
 function isCanonicalTopicCode(code?: string): boolean {
   if (!code || typeof code !== 'string') return false;
   const trimmed = code.trim();

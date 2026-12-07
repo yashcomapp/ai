@@ -11,7 +11,9 @@ import { QuotientResult } from '@/types/quotient.types';
 import { chunkArray } from '@/lib/firestoreUtils';
 import { getCachedBatches } from '@/lib/firebase/cache';
 import { ChunkedBatch } from '@/lib/firebase/batch';
-import { getConductedTopicCodesForBatches } from '@/lib/conductedTopicsServerUtils';
+import { getConductedTopicCodesForBatches, resolveLeafTopicCodes } from '@/lib/conductedTopicsServerUtils';
+import { calculateUnifiedMetrics, STUDENT_TOPIC_MASTERY_SSOT_FIELDS } from '@/lib/dashboardMetrics';
+import { getCachedSyllabusTopicsMap } from '@/lib/syllabusServerUtils';
 
 export class ReportService {
 
@@ -234,7 +236,7 @@ export class ReportService {
         } else if (data.scheduledDate) {
           this.cachedEarliestExamDate = data.scheduledDate;
         } else if (data.createdAt?.toDate) {
-          this.cachedEarliestExamDate = data.createdAt.toDate().toISOString().slice(0, 10);
+          this.cachedEarliestExamDate = getDateKeyIST(data.createdAt.toDate());
         }
       }
     } catch (err) {
@@ -400,26 +402,69 @@ export class ReportService {
       }
     }
 
-    // Resolve Topic Assignment & Completion Metrics via SSOT
+    // Resolve Topic Assignment & Completion Metrics via SSOT (fast path without 10-collection LQ overhead)
     const studentCodes = activeStudents.map(s => s.studentCode);
     const activeBatchIds = Array.from(new Set(activeStudents.flatMap(s => s.batchIds || []).filter(Boolean)));
-    const [batchConductedTopicsMap, quotientsMapResult] = await Promise.all([
+    const allClasses = Array.from(new Set(
+      activeStudents.map(s => String(s.className || '').replace(/\D/g, '')).filter(Boolean)
+    ));
+
+    const bulkLqCacheKey = `bulk-learning-quotients-v4-report-all`;
+    const [batchConductedTopicsMap, cachedQuotientsMap] = await Promise.all([
       getConductedTopicCodesForBatches(activeBatchIds),
-      (async () => {
-        const bulkLqCacheKey = `bulk-learning-quotients-v4-report-all`;
-        let qMap = !forceRefresh ? await ReportCacheManager.getReport<Record<string, any>>(bulkLqCacheKey) : null;
-        if (!qMap && studentCodes.length > 0) {
-          try {
-            qMap = await QuotientService.calculateBulkQuotients(studentCodes, 'all');
-            await ReportCacheManager.setReport(bulkLqCacheKey, qMap, 1800);
-          } catch (err) {
-            console.warn('[ReportService.getDailyPracticeReport] Error fetching quotientsMap:', err);
-          }
-        }
-        return qMap;
-      })()
+      !forceRefresh ? ReportCacheManager.getReport<Record<string, any>>(bulkLqCacheKey) : Promise.resolve(null)
     ]);
-    const quotientsMap = quotientsMapResult;
+    const quotientsMap = cachedQuotientsMap;
+
+    const studentMasteriesByCode: Record<string, any[]> = {};
+    const studentAllReviewsByCode: Record<string, any[]> = {};
+    let syllabusTopicsMap = new Map<string, any>();
+
+    if (!quotientsMap && studentCodes.length > 0) {
+      const studentChunks = chunkArray(studentCodes, 30);
+      const [masterySnaps, allReviewsSnaps, loadedSyllabusMap] = await Promise.all([
+        Promise.all(
+          studentChunks.map(chunk =>
+            adminDb.collection('studentTopicMastery')
+              .where('studentCode', 'in', chunk)
+              .select(...STUDENT_TOPIC_MASTERY_SSOT_FIELDS)
+              .get()
+              .catch(() => null as any)
+          )
+        ),
+        Promise.all(
+          studentChunks.map(chunk =>
+            adminDb.collection('parentReviews')
+              .where('studentCode', 'in', chunk)
+              .select('studentCode', 'topicCode', 'totalQuestions', 'questionsCount', 'type')
+              .get()
+              .catch(() => null as any)
+          )
+        ),
+        getCachedSyllabusTopicsMap(allClasses)
+      ]);
+      syllabusTopicsMap = loadedSyllabusMap;
+
+      masterySnaps.filter(Boolean).forEach((snap: any) => {
+        snap.docs.forEach((d: any) => {
+          const data = d.data();
+          if (data.studentCode && !isDemoUser(data)) {
+            if (!studentMasteriesByCode[data.studentCode]) studentMasteriesByCode[data.studentCode] = [];
+            studentMasteriesByCode[data.studentCode].push(data);
+          }
+        });
+      });
+
+      allReviewsSnaps.filter(Boolean).forEach((snap: any) => {
+        snap.docs.forEach((d: any) => {
+          const data = d.data();
+          if (data.studentCode && data.type === 'practice' && !isDemoUser(data)) {
+            if (!studentAllReviewsByCode[data.studentCode]) studentAllReviewsByCode[data.studentCode] = [];
+            studentAllReviewsByCode[data.studentCode].push(data);
+          }
+        });
+      });
+    }
 
     const studentSummaries = activeStudents.map(student => {
       const studentCode = student.studentCode;
@@ -461,27 +506,51 @@ export class ReportService {
       const practiceCompObj = lqData?.components?.find((c: any) => c.parameterId === 'practice');
       const practiceComp = practiceCompObj?.details;
 
-      let totalAssignedTopics = Number(topicHealth?.totalTopics ?? practiceComp?.totalAssignedTopics ?? 0);
-      if (totalAssignedTopics === 0 && Array.isArray(student.batchIds) && student.batchIds.length > 0) {
-        const batchTopics = new Set<string>();
-        student.batchIds.forEach((bId: string) => {
-          const bSet = batchConductedTopicsMap.get(bId);
-          if (bSet) bSet.forEach(t => batchTopics.add(t));
-        });
-        totalAssignedTopics = batchTopics.size;
-      }
-      let fallbackAttemptedCount = 0;
-      for (const mDoc of activeMasteryDocs.values()) {
-        if (mDoc.studentCode === studentCode && (Number(mDoc.practiceSessionsCount || mDoc.practiceCount || 0) > 0 || Number(mDoc.confidence || 0) > 0)) {
-          fallbackAttemptedCount++;
+      let totalAssignedTopics: number;
+      let topicsAttemptedCount: number;
+      let masteredTopicsCount: number;
+      let coveragePercent: number;
+      let effortsPercent: number;
+
+      if (lqData) {
+        totalAssignedTopics = Number(topicHealth?.totalTopics ?? practiceComp?.totalAssignedTopics ?? 0);
+        if (totalAssignedTopics === 0 && Array.isArray(student.batchIds) && student.batchIds.length > 0) {
+          const batchTopics = new Set<string>();
+          student.batchIds.forEach((bId: string) => {
+            const bSet = batchConductedTopicsMap.get(bId);
+            if (bSet) bSet.forEach(t => batchTopics.add(t));
+          });
+          totalAssignedTopics = resolveLeafTopicCodes(batchTopics).size;
         }
+        topicsAttemptedCount = Number(practiceComp?.topicsAttemptedCount ?? 0);
+        masteredTopicsCount = Number(topicHealth?.masteredCount ?? 0);
+        coveragePercent = Number(practiceComp?.coveragePercent ?? (totalAssignedTopics > 0 ? Math.round((topicsAttemptedCount / totalAssignedTopics) * 100) : 0));
+        effortsPercent = Number(practiceCompObj?.score ?? practiceComp?.volumeEffortPercent ?? coveragePercent);
+      } else {
+        const batchTopics = new Set<string>();
+        if (Array.isArray(student.batchIds)) {
+          student.batchIds.forEach((bId: string) => {
+            const bSet = batchConductedTopicsMap.get(bId);
+            if (bSet) bSet.forEach(t => batchTopics.add(t));
+          });
+        }
+        const resolvedAssigned = resolveLeafTopicCodes(batchTopics);
+        const unified = calculateUnifiedMetrics({
+          topicMasteries: studentMasteriesByCode[studentCode] || [],
+          practiceReviews: studentAllReviewsByCode[studentCode] || [],
+          assignedTopicCodes: resolvedAssigned,
+          syllabusTopicsMap,
+          isTimeWindowed: false
+        });
+        totalAssignedTopics = unified.totalTopicsCount ?? 0;
+        topicsAttemptedCount = unified.uniqueTopicsPracticed ?? 0;
+        masteredTopicsCount = unified.masteredTopicsCount ?? 0;
+        coveragePercent = unified.coveragePercent ?? (totalAssignedTopics > 0 ? Math.round((topicsAttemptedCount / totalAssignedTopics) * 100) : 0);
+        effortsPercent = unified.effortsPercent ?? coveragePercent;
       }
-      const topicsAttemptedCount = Number(practiceComp?.topicsAttemptedCount ?? fallbackAttemptedCount);
+
       const actualPendingCount = Math.max(0, totalAssignedTopics - topicsAttemptedCount);
       const unattemptedTopicsCount = actualPendingCount;
-      const masteredTopicsCount = Number(topicHealth?.masteredCount ?? 0);
-      const coveragePercent = Number(practiceComp?.coveragePercent ?? (totalAssignedTopics > 0 ? Math.round((topicsAttemptedCount / totalAssignedTopics) * 100) : 0));
-      const effortsPercent = Number(practiceCompObj?.score ?? practiceComp?.volumeEffortPercent ?? coveragePercent);
 
       // Strictly: student has practiced all assigned topics ONLY IF totalAssignedTopics > 0 AND topicsAttemptedCount >= totalAssignedTopics AND actualPendingCount === 0!
       const hasPracticedAllAssigned = totalAssignedTopics > 0 && topicsAttemptedCount >= totalAssignedTopics && actualPendingCount === 0;

@@ -1,7 +1,7 @@
 'use client';
 
 import DateInputDMY from '@/components/DateInputDMY';
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import { formatDateDMY, getDateKeyIST } from '@/lib/dateUtils';
@@ -337,6 +337,9 @@ export default function DailyPracticeSummaryPage() {
   const [exportingImage, setExportingImage] = useState(false);
   const [copiedRecently, setCopiedRecently] = useState(false);
 
+  const requestIdRef = useRef(0);
+  const abortControllerRef = useRef<AbortController | null>(null);
+
   // Client-side authentication check
   useEffect(() => {
     if (user && (user as any).role !== 'admin') {
@@ -346,6 +349,13 @@ export default function DailyPracticeSummaryPage() {
 
   const loadData = async (startVal: string, endVal: string, forceRefresh: boolean = false) => {
     if (!firebaseUser) return;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+    }
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
+    const reqId = ++requestIdRef.current;
+
     setLoading(true);
     setLoadError(null);
     try {
@@ -354,6 +364,8 @@ export default function DailyPracticeSummaryPage() {
       const res = await fetch(
         `/api/admin/reports/daily-practice?startDate=${encodeURIComponent(startVal)}&endDate=${encodeURIComponent(endVal)}${refreshParam}`,
         {
+          cache: 'no-store',
+          signal: controller.signal,
           headers: {
             'Authorization': `Bearer ${idToken}`
           }
@@ -364,17 +376,44 @@ export default function DailyPracticeSummaryPage() {
         throw new Error(errBody?.message || errBody?.error || `Failed to load report (HTTP ${res.status})`);
       }
       const data = await res.json();
+      if (reqId !== requestIdRef.current) return;
       setStudents(data.students || []);
       setBatches(sortBatchesAscending(data.batches || []));
       if (data.earliestExamDate) {
         setEarliestExamDate(data.earliestExamDate);
       }
     } catch (e: any) {
+      if (e?.name === 'AbortError' || reqId !== requestIdRef.current) return;
       console.error('Error loading practice summary:', e);
+      setStudents([]);
       setLoadError(e?.message || 'Failed to load practice summary. Please try again.');
     } finally {
-      setLoading(false);
+      if (reqId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
+  };
+
+  const handleRefresh = () => {
+    if (durationPreset === 'today') {
+      const todayStr = getTodayISTStr();
+      const s = todayStr < earliestExamDate ? earliestExamDate : todayStr;
+      setStartDate(s);
+      setEndDate(todayStr);
+      loadData(s, todayStr, true);
+      return;
+    }
+    if (durationPreset === 'yesterday') {
+      const y = new Date();
+      y.setDate(y.getDate() - 1);
+      const yStr = getDateKeyIST(y);
+      const s = yStr < earliestExamDate ? earliestExamDate : yStr;
+      setStartDate(s);
+      setEndDate(s);
+      loadData(s, s, true);
+      return;
+    }
+    loadData(startDate, endDate, true);
   };
 
   // Preset switcher helper with earliest exam bound protection
@@ -1118,7 +1157,7 @@ export default function DailyPracticeSummaryPage() {
               </span>
               <button
                 type="button"
-                onClick={() => loadData(startDate, endDate, true)}
+                onClick={handleRefresh}
                 disabled={loading}
                 title="Force refresh live database records"
                 style={{
@@ -1308,7 +1347,7 @@ export default function DailyPracticeSummaryPage() {
             <span>⚠️ {loadError}</span>
             <button
               type="button"
-              onClick={() => loadData(startDate, endDate, true)}
+              onClick={handleRefresh}
               style={{
                 padding: '5px 12px',
                 borderRadius: 'var(--radius-sm)',

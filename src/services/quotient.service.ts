@@ -21,7 +21,8 @@ import {
   EVALUATION_SSOT_FIELDS,
   PRACTICE_REVIEW_SSOT_FIELDS,
   ASSIGNMENT_SSOT_FIELDS,
-  INTEGRITY_SSOT_FIELDS
+  INTEGRITY_SSOT_FIELDS,
+  STUDENT_TOPIC_MASTERY_SSOT_FIELDS
 } from '@/lib/dashboardMetrics';
 import { getCachedSyllabusTopicsMap } from '@/lib/syllabusServerUtils';
 import { getAssignmentsForBatches } from '@/services/exam.service';
@@ -1175,7 +1176,7 @@ export class QuotientService {
       adminDb.collection('examAttempts').where('studentCode', '==', studentCode).get(),
       adminDb.collection('assignments').where('studentCode', '==', studentCode).get(),
       // studentTopicMastery: Full document required for retention, SRS schedule, attempts, and confidence calculations
-      adminDb.collection('studentTopicMastery').where('studentCode', '==', studentCode).get(),
+      adminDb.collection('studentTopicMastery').where('studentCode', '==', studentCode).select(...STUDENT_TOPIC_MASTERY_SSOT_FIELDS).get(),
       adminDb.collection('integrityScores').where('studentCode', '==', studentCode).get(),
       // parentReviews: Full document required for calculateUnifiedMetrics (scorePercent, percentage, totalQuestions, questionsCount, topicCode, status) and PracticeQualityCalculator (pacing, sincerity)
       adminDb.collection('parentReviews').where('studentCode', '==', studentCode).get(),
@@ -1400,7 +1401,7 @@ export class QuotientService {
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('examAttempts').where('studentCode', 'in', chunk).select(...EXAM_ATTEMPT_SSOT_FIELDS).get().catch(() => null as any))),
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('assignments').where('studentCode', 'in', chunk).select(...ASSIGNMENT_SSOT_FIELDS).get().catch(() => null as any))),
       // studentTopicMastery: Full document required per Query Integrity Contract (practiceQuestionsAttempted, dailyPracticeSessionsCount, examQuestionsAttempted, lastScore, questionsCorrect, SRS fields)
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('studentTopicMastery').where('studentCode', 'in', chunk).get().catch(() => null as any))),
+      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('studentTopicMastery').where('studentCode', 'in', chunk).select(...STUDENT_TOPIC_MASTERY_SSOT_FIELDS).get().catch(() => null as any))),
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('integrityScores').where('studentCode', 'in', chunk).select(...INTEGRITY_SSOT_FIELDS).get().catch(() => null as any))),
       // parentReviews: Targeted fields for calculateUnifiedMetrics and PracticeQualityCalculator
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('parentReviews').where('studentCode', 'in', chunk).select(...PRACTICE_REVIEW_SSOT_FIELDS).get().catch(() => null as any))),

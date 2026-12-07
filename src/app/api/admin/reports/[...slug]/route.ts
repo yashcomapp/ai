@@ -70,7 +70,7 @@ async function handleDailyPractice(req: NextRequest) {
   if (!refresh) {
     const cached = getFromCache<any>(cacheKey);
     if (cached) {
-      return NextResponse.json(cached, { headers: REPORT_CACHE_HEADERS });
+      return NextResponse.json(cached, { headers: NO_CACHE_HEADERS });
     }
   }
 
@@ -80,7 +80,7 @@ async function handleDailyPractice(req: NextRequest) {
     forceRefresh: refresh
   });
   setInCache(cacheKey, report, STANDARD_REPORT_TTL_MS);
-  return NextResponse.json(report, { headers: REPORT_CACHE_HEADERS });
+  return NextResponse.json(report, { headers: NO_CACHE_HEADERS });
 }
 
 // ── 2. Learning Quotient Report Handler (GET & POST) ──────────────────
