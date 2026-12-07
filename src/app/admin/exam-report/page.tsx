@@ -20,7 +20,6 @@ import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/comm
 const EXAM_WA_FIELDS: WhatsAppFieldOption[] = [
   { key: 'criticalInsights', label: 'Critical Exam Analysis & Alert Banner', description: 'Hindi alert for blind guessing, rushed paper & penalty traps' },
   { key: 'kpiSummary', label: 'KPI Summary Bar', description: 'Assigned, Submitted, Absent, Highest, Batch Avg' },
-  { key: 'attemptedTable', label: 'Attempted Students Table', description: 'Show the table of students who submitted' },
   { key: 'rank', label: 'Rank', description: 'Student rank in exam' },
   { key: 'score', label: 'Score & Percentage', description: 'Marks obtained and % chip' },
   { key: 'breakdown', label: 'Question Breakdown', description: 'Correct ✅ / Wrong ❌ / Unattempted ⚪' },
@@ -968,6 +967,7 @@ function ExamReportContent() {
       return;
     }
     const hasField = (key: string) => !selectedFields || selectedFields.includes(key);
+    const showAttemptedTable = ['rank', 'score', 'breakdown', 'accuracy', 'avgPace', 'timeTaken', 'remark'].some(k => hasField(k));
 
     setExportingImage(true);
 
@@ -1302,7 +1302,7 @@ function ExamReportContent() {
 
           ${hasField('criticalInsights') ? topHindiAlertHtml : ''}
 
-          ${hasField('attemptedTable') ? `
+          ${showAttemptedTable ? `
           <!-- Table with Executive Dark Navy Header for Maximum Legibility -->
           <table style="width: 100%; border-collapse: collapse; border: 1.5px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
             <thead>

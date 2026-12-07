@@ -16,7 +16,6 @@ const DAILY_PRACTICE_WA_FIELDS: WhatsAppFieldOption[] = [
   { key: 'coveredSection', label: 'All Assigned Topics Practiced Section', description: 'Students who have 0 pending topics' },
   { key: 'pendingSection', label: 'Absent / Did Not Practice Card', description: 'Students who have unattempted assigned topics' },
   { key: 'pendingTopicsCount', label: 'Pending Topics Count in Absent Card', description: 'Show (X pending) next to each student in Absent / Did Not Practice card' },
-  { key: 'activeTable', label: 'Active Students Table', description: 'Show the table of students who practiced' },
   { key: 'rank', label: 'Rank / #', description: 'Student rank or row number' },
   { key: 'topicCoverage', label: 'Topic Coverage', description: 'Practiced, mastered, and pending topic counts' },
   { key: 'sessions', label: 'Sessions', description: 'Practice sessions count' },
@@ -735,6 +734,7 @@ export default function DailyPracticeSummaryPage() {
       return;
     }
     const hasField = (key: string) => !selectedFields || selectedFields.includes(key);
+    const showActiveTable = ['rank', 'topicCoverage', 'sessions', 'questions', 'accuracy', 'efforts', 'mastery', 'time', 'remark'].some(k => hasField(k));
 
     setExportingImage(true);
 
@@ -886,7 +886,7 @@ export default function DailyPracticeSummaryPage() {
         ${hasField('pendingSection') ? pendingSectionHtml : ''}
 
         <!-- Active Students Table -->
-        ${hasField('activeTable') ? (sortedActiveStudents.length > 0 ? `
+        ${showActiveTable ? (sortedActiveStudents.length > 0 ? `
           <div style="border-radius: 8px; border: 1.5px solid #e2e8f0; overflow: hidden; margin-bottom: 14px;">
             <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
               <thead>
