@@ -537,15 +537,26 @@ export default function ParentLearningClient() {
                                       expText = `${practiceCount}/2 practices done (${mastery}% accuracy). Needs attention in weak concepts.`;
                                     }
                                   } else if (state === 'practicing' || state === 'continuePractice' || state === 'revision') {
-                                    if (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && attempts < 12) {
+                                    const isSprintEligible = Boolean((topic as any).isSprintEligible);
+                                    if (isSprintEligible) {
+                                      expIcon = '🎯';
+                                      expColor = '#8b5cf6';
+                                      expText = `🌟 Bonus 3-Question Precision Sprint unlocked (${mastery}% accuracy) — needs 3/3 (100%) to clinch Mastered.`;
+                                    } else if (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && attempts < 12) {
                                       const needed = Math.max(1, 12 - attempts);
                                       expIcon = '📖';
                                       expColor = 'var(--accent)';
-                                      expText = `High accuracy (${mastery}%), but needs ${needed} more verified question(s) for Certified Mastered.`;
+                                      expText = `High accuracy (${mastery}%), but needs ${needed} more verified question(s) across 2 sets for Certified Mastered.`;
+                                    } else if (practiceCount === 1) {
+                                      expIcon = '📈';
+                                      expColor = 'var(--warning)';
+                                      expText = `Set 1 complete (${mastery}% calibrated). Complete Set 2 (6 Qs) with higher-order (Hard / Apply–Create) depth to reach Mastered (90%+).`;
                                     } else if (practiceCount >= 2) {
                                       expIcon = '🔒';
                                       expColor = 'var(--text-muted)';
-                                      expText = `2/2 practices done (${mastery}% accuracy). Practice quota completed.`;
+                                      expText = mastery >= 80
+                                        ? `2/2 practices done (${mastery}% accuracy). Mastered (90%+) requires higher-order (Hard / Apply–Create) depth or a 3/3 Precision Sprint.`
+                                        : `2/2 practices done (${mastery}% accuracy). Practice quota completed.`;
                                     } else {
                                       expIcon = '📈';
                                       expColor = 'var(--warning)';

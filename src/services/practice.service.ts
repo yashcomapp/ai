@@ -16,10 +16,7 @@ import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { assertCanonicalStudentCode, assertCanonicalTopicCode } from '@/lib/canonicalValidation';
 
-const DIFFICULTY_WEIGHTS: Record<string, number> = { easy: 1, medium: 2, hard: 3 };
-const BLOOM_WEIGHTS: Record<string, number> = {
-  Remember: 1, Understand: 2, Apply: 3, Analyze: 4, Evaluate: 5, Create: 6
-};
+// Mastery weights are owned by MasteryService.evaluateQuestionDelta (SSOT)
 
 export class PracticeService {
   /**
@@ -116,6 +113,8 @@ export class PracticeService {
     let questionsWrongDelta = 0;
     let weightedPointsEarnedDelta = 0;
     let weightedPointsPossibleDelta = 0;
+    let sessionHigherOrderAttempted = 0;
+    let sessionHigherOrderCorrect = 0;
 
     answers.forEach(ans => {
       const qData = questionsMap.get(ans.questionId);
@@ -205,21 +204,22 @@ export class PracticeService {
       });
 
       if (!isDisputed) {
-        if (isCorrect) correctCount++;
+        const delta = MasteryService.evaluateQuestionDelta({
+          id: ans.questionId,
+          difficulty: qData.difficulty || 'medium',
+          bloomLevel: qData.bloomLevel || 'Understand',
+          isCorrect,
+          examCategory: qData.examCategory || 'standard'
+        });
 
-        const diffWeight = DIFFICULTY_WEIGHTS[qData.difficulty || 'medium'] || 1;
-        const bloomWeight = BLOOM_WEIGHTS[qData.bloomLevel || 'Understand'] || 1;
-        const questionWeight = diffWeight * bloomWeight;
-
-        questionsAttemptedDelta++;
-        weightedPointsPossibleDelta += questionWeight;
-
-        if (isCorrect) {
-          questionsCorrectDelta++;
-          weightedPointsEarnedDelta += questionWeight;
-        } else {
-          questionsWrongDelta++;
-        }
+        if (delta.isPassed) correctCount++;
+        questionsAttemptedDelta += delta.questionsAttemptedDelta;
+        questionsCorrectDelta += delta.questionsCorrectDelta;
+        questionsWrongDelta += delta.questionsWrongDelta;
+        weightedPointsEarnedDelta += delta.weightedPointsEarnedDelta;
+        weightedPointsPossibleDelta += delta.weightedPointsPossibleDelta;
+        sessionHigherOrderAttempted += delta.higherOrderAttemptedDelta;
+        sessionHigherOrderCorrect += delta.higherOrderCorrectDelta;
       }
     });
 
@@ -414,14 +414,6 @@ export class PracticeService {
       const sessionAccuracy = evaluations.length > 0 ? (correctCount / evaluations.length) * 100 : 0;
 
       // Persist accurate practiceCount & higher-order cognitive depth solved on studentTopicMastery
-      const higherOrderBlooms = ['Apply', 'Analyze', 'Evaluate', 'Create'];
-      const sessionHigherOrderAttempted = evaluations.filter(
-        ev => !ev.isDisputed && (ev.difficulty === 'hard' || higherOrderBlooms.includes(ev.bloomLevel))
-      ).length;
-      const sessionHigherOrderCorrect = evaluations.filter(
-        ev => !ev.isDisputed && ev.isCorrect === true && (ev.difficulty === 'hard' || higherOrderBlooms.includes(ev.bloomLevel))
-      ).length;
-
       updatedData.practiceCount = (Number(existing?.practiceCount || 0)) + (isRushedSession ? 0 : 1);
       if (!isRushedSession) {
         updatedData.higherOrderCorrectCount = (Number(existing?.higherOrderCorrectCount || 0)) + sessionHigherOrderCorrect;

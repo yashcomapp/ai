@@ -859,7 +859,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                         if (isSprintEligible) {
                                           expIcon = '🎯';
                                           expColor = '#8b5cf6';
-                                          expText = `🌟 MERIT BONUS UNLOCKED! Consistent effort (${mastery}% accuracy) earned you an exclusive 3-Question Sprint to clinch Mastered!`;
+                                          expText = `🌟 MERIT BONUS UNLOCKED! Consistent effort (${mastery}% accuracy) earned a 3-Question Precision Sprint — score 3/3 (100%) to clinch Mastered!`;
                                         } else if (practiceCount === 0 && mastery >= 90) {
                                           expIcon = '📝';
                                           expColor = 'var(--accent)';
@@ -868,11 +868,17 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                           const needed = Math.max(1, reqMasteryQs - attempts);
                                           expIcon = '📖';
                                           expColor = 'var(--accent)';
-                                          expText = `High accuracy (${mastery}%), but needs ${needed} more verified question(s) to reach full confidence for Mastered.`;
+                                          expText = `High accuracy (${mastery}%), but needs ${needed} more verified question(s) across 2 sets for Certified Mastered.`;
+                                        } else if (practiceCount === 1) {
+                                          expIcon = '📈';
+                                          expColor = 'var(--warning)';
+                                          expText = `Set 1 complete (${mastery}% calibrated). Complete Set 2 (6 Qs) with higher-order (Hard / Apply–Create) depth to reach Mastered (90%+).`;
                                         } else if (isLimitReached) {
                                           expIcon = '🔒';
                                           expColor = 'var(--text-muted)';
-                                          expText = `${practiceCount}/${maxPractices} practices done (${mastery}% accuracy). Practice quota completed.`;
+                                          expText = mastery >= 80
+                                            ? `${practiceCount}/${maxPractices} practices done (${mastery}% accuracy). Mastered (90%+) requires higher-order (Hard / Apply–Create) depth or a 3/3 Precision Sprint.`
+                                            : `${practiceCount}/${maxPractices} practices done (${mastery}% accuracy). Practice quota completed.`;
                                         } else {
                                           expIcon = '📈';
                                           expColor = 'var(--warning)';

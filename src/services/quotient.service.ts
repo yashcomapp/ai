@@ -472,8 +472,6 @@ export class IntegrityScoreCalculator implements ParameterCalculator {
   }
 }
 
-const getTopicCodeFromQuestionCode = deriveTopicCodeFromQuestionCode;
-
 function resolveSubjectCode(subjectName: string, classNum?: string | number): string {
   const s = String(subjectName || '').toLowerCase();
   const c = String(classNum || '');
@@ -705,6 +703,70 @@ function getRelevantExamsForStudent(index: ExamIndex, studentCode: string, bIds:
   });
 
   return Array.from(matchedMap.values());
+}
+
+async function hydrateMissingExamsByIds(
+  collectionName: 'exams' | 'subjectiveExams',
+  referencedIds: Set<string>,
+  targetMap: Map<string, any>
+): Promise<void> {
+  const missingIds = Array.from(referencedIds).filter(id => !targetMap.has(id));
+  if (missingIds.length === 0) return;
+
+  const chunks = chunkArray(missingIds, 100);
+  const missingDocs = (
+    await Promise.all(
+      chunks.map(chunk => adminDb.getAll(...chunk.map(id => adminDb.collection(collectionName).doc(id))))
+    )
+  ).flat();
+
+  missingDocs.forEach(doc => {
+    if (doc && doc.exists) {
+      targetMap.set(doc.id, { id: doc.id, ...doc.data() });
+    }
+  });
+}
+
+function mergeBatchAssignmentsIntoExams(
+  docs: any[],
+  targetMap: Map<string, any>,
+  options?: { useDocIdFallback?: boolean; mergeDuration?: boolean }
+): void {
+  const useDocIdFallback = Boolean(options?.useDocIdFallback);
+  const mergeDuration = options?.mergeDuration !== false;
+
+  docs.forEach((doc: any) => {
+    const bData = doc.data();
+    const examKey = useDocIdFallback ? (bData?.examId || doc.id) : bData?.examId;
+    if (!examKey || !targetMap.has(examKey)) return;
+
+    const ex = targetMap.get(examKey);
+    ex.targetBatches = Array.from(new Set([...(ex.targetBatches || []), ...(bData.targetBatches || [])]));
+    ex.targetStudents = Array.from(new Set([...(ex.targetStudents || []), ...(bData.targetStudents || [])]));
+    if (bData.startAt && !ex.startAt) ex.startAt = bData.startAt;
+    if (bData.endAt && !ex.endAt) ex.endAt = bData.endAt;
+    if (bData.scheduledDate && !ex.scheduledDate) ex.scheduledDate = bData.scheduledDate;
+    if (mergeDuration && (bData.examDuration || bData.duration) && !ex.duration) {
+      ex.duration = bData.examDuration || bData.duration;
+    }
+  });
+}
+
+function mergeBatchOverrideForConductedCheck(exam: any, bData: any): any {
+  return {
+    ...exam,
+    ...(bData.startAt !== undefined ? { startAt: bData.startAt } : {}),
+    ...(bData.endAt !== undefined ? { endAt: bData.endAt } : {}),
+    ...(bData.scheduledDate !== undefined ? { scheduledDate: bData.scheduledDate } : {}),
+    ...(bData.examDuration !== undefined || bData.duration !== undefined
+      ? { duration: bData.examDuration ?? bData.duration }
+      : {}),
+    ...(bData.status !== undefined ? { status: bData.status } : {})
+  };
+}
+
+function filterNonEntranceRecords(records: any[], excludeDemoUsers: boolean = false): any[] {
+  return records.filter(item => item.examType !== 'entrance' && (!excludeDemoUsers || !isDemoUser(item)));
 }
 
 export class QuotientService {
@@ -1174,31 +1236,8 @@ export class QuotientService {
     attemptsSnap.docs.forEach(d => { const eId = d.data().examId; if (eId) referencedExamIds.add(eId); });
     assignmentsSnap.docs.forEach(d => { const eId = d.data().examId; if (eId) referencedExamIds.add(eId); });
     baResult.objectiveDocs.forEach((d: any) => { const eId = d.data()?.examId; if (eId) referencedExamIds.add(eId); });
-    const missingExamIds = Array.from(referencedExamIds).filter(id => !examsMap.has(id));
-    if (missingExamIds.length > 0) {
-      const refs = missingExamIds.map(id => adminDb.collection('exams').doc(id));
-      const missingDocs = await adminDb.getAll(...refs);
-      missingDocs.forEach(doc => {
-        if (doc.exists) {
-          examsMap.set(doc.id, { id: doc.id, ...doc.data() });
-        }
-      });
-    }
-
-    baResult.objectiveDocs.forEach(doc => {
-      const bData = doc.data();
-      if (bData.examId && examsMap.has(bData.examId)) {
-        const ex = examsMap.get(bData.examId);
-        const tBatches = new Set([...(ex.targetBatches || []), ...(bData.targetBatches || [])]);
-        const tStudents = new Set([...(ex.targetStudents || []), ...(bData.targetStudents || [])]);
-        ex.targetBatches = Array.from(tBatches);
-        ex.targetStudents = Array.from(tStudents);
-        if (bData.startAt && !ex.startAt) ex.startAt = bData.startAt;
-        if (bData.endAt && !ex.endAt) ex.endAt = bData.endAt;
-        if (bData.scheduledDate && !ex.scheduledDate) ex.scheduledDate = bData.scheduledDate;
-        if ((bData.examDuration || bData.duration) && !ex.duration) ex.duration = bData.examDuration || bData.duration;
-      }
-    });
+    await hydrateMissingExamsByIds('exams', referencedExamIds, examsMap);
+    mergeBatchAssignmentsIntoExams(baResult.objectiveDocs, examsMap);
 
     // Hydrate subjective exams and any referenced subjective exams not in class subset
     const subjectiveExamsMap = new Map<string, any>();
@@ -1208,35 +1247,12 @@ export class QuotientService {
     const referencedSubjIds = new Set<string>();
     evaluationsSnap.docs.forEach(d => { const eId = d.data().examId; if (eId) referencedSubjIds.add(eId); });
     baResult.subjectiveDocs.forEach((d: any) => { const eId = d.data()?.examId; if (eId) referencedSubjIds.add(eId); });
-    const missingSubjIds = Array.from(referencedSubjIds).filter(id => !subjectiveExamsMap.has(id));
-    if (missingSubjIds.length > 0) {
-      const refs = missingSubjIds.map(id => adminDb.collection('subjectiveExams').doc(id));
-      const missingDocs = await adminDb.getAll(...refs);
-      missingDocs.forEach(doc => {
-        if (doc.exists) {
-          subjectiveExamsMap.set(doc.id, { id: doc.id, ...doc.data() });
-        }
-      });
-    }
-    baResult.subjectiveDocs.forEach((doc: any) => {
-      const bData = doc.data();
-      const sId = bData?.examId || doc.id;
-      if (sId && subjectiveExamsMap.has(sId)) {
-        const subEx = subjectiveExamsMap.get(sId);
-        const tBatches = new Set([...(subEx.targetBatches || []), ...(bData.targetBatches || [])]);
-        const tStudents = new Set([...(subEx.targetStudents || []), ...(bData.targetStudents || [])]);
-        subEx.targetBatches = Array.from(tBatches);
-        subEx.targetStudents = Array.from(tStudents);
-        if (bData.startAt && !subEx.startAt) subEx.startAt = bData.startAt;
-        if (bData.endAt && !subEx.endAt) subEx.endAt = bData.endAt;
-        if (bData.scheduledDate && !subEx.scheduledDate) subEx.scheduledDate = bData.scheduledDate;
-        if ((bData.examDuration || bData.duration) && !subEx.duration) subEx.duration = bData.examDuration || bData.duration;
-      }
-    });
+    await hydrateMissingExamsByIds('subjectiveExams', referencedSubjIds, subjectiveExamsMap);
+    mergeBatchAssignmentsIntoExams(baResult.subjectiveDocs, subjectiveExamsMap, { useDocIdFallback: true });
     const subjectiveExamsList = Array.from(subjectiveExamsMap.values());
 
-    const rawAttempts = attemptsSnap.docs.map((doc: any) => doc.data() as any).filter((att: any) => att.examType !== 'entrance');
-    const rawAssignments = assignmentsSnap.docs.map((doc: any) => doc.data() as any).filter((ass: any) => ass.examType !== 'entrance');
+    const rawAttempts = filterNonEntranceRecords(attemptsSnap.docs.map((doc: any) => doc.data() as any));
+    const rawAssignments = filterNonEntranceRecords(assignmentsSnap.docs.map((doc: any) => doc.data() as any));
     const rawPractice = practiceSnap.docs.map((doc: any) => doc.data() as any);
     const rawIntegrity = integritySnap.docs.map((doc: any) => doc.data() as any);
     const rawObservations: any[] = [];
@@ -1361,7 +1377,6 @@ export class QuotientService {
       integritySnaps,
       reviewsSnaps,
       evaluationsSnaps,
-      assignedPracticesSnaps,
       examsSnap,
       subjectiveExamsSnap,
       baResult,
@@ -1375,7 +1390,6 @@ export class QuotientService {
       // parentReviews: Targeted fields for calculateUnifiedMetrics and PracticeQualityCalculator
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('parentReviews').where('studentCode', 'in', chunk).select(...PRACTICE_REVIEW_SSOT_FIELDS).get().catch(() => null as any))),
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('evaluations').where('studentCode', 'in', chunk).select(...EVALUATION_SSOT_FIELDS).get().catch(() => null as any))),
-      Promise.resolve([] as any[]),
       objExamsPromise,
       subjExamsPromise,
       baPromise,
@@ -1394,14 +1408,13 @@ export class QuotientService {
 
     // Flatten chunked student documents
     const flattenDocs = (snaps: any[]) => snaps.filter(Boolean).flatMap(s => s.docs);
-    const rawAttempts = flattenDocs(attemptsSnaps).map((d: any) => d.data()).filter((att: any) => att.examType !== 'entrance' && !isDemoUser(att));
-    const rawAssignments = flattenDocs(assignmentsSnaps).map((d: any) => d.data()).filter((ass: any) => ass.examType !== 'entrance' && !isDemoUser(ass));
+    const rawAttempts = filterNonEntranceRecords(flattenDocs(attemptsSnaps).map((d: any) => d.data()), true);
+    const rawAssignments = filterNonEntranceRecords(flattenDocs(assignmentsSnaps).map((d: any) => d.data()), true);
     const rawPractice = flattenDocs(practiceSnaps).map((d: any) => d.data()).filter((p: any) => !isDemoUser(p));
     const rawIntegrity = flattenDocs(integritySnaps).map((d: any) => d.data()).filter((i: any) => !isDemoUser(i));
     const rawObservations: any[] = [];
     const rawReviews = flattenDocs(reviewsSnaps).map((d: any) => d.data()).filter((r: any) => !isDemoUser(r) && r.type === 'practice');
     const rawEvaluations = flattenDocs(evaluationsSnaps).map((d: any) => d.data()).filter((e: any) => !isDemoUser(e));
-    const rawAssignedPractices = flattenDocs(assignedPracticesSnaps).map((d: any) => d.data());
 
     // Hydrate any referenced objective exams missing from class query (from attempts, assignments & batch assignments)
     const referencedExamIds = new Set<string>();
@@ -1411,35 +1424,8 @@ export class QuotientService {
       const bData = doc.data();
       if (bData?.examId) referencedExamIds.add(bData.examId);
     });
-
-    const missingExamIds = Array.from(referencedExamIds).filter(id => !examsMap.has(id));
-    if (missingExamIds.length > 0) {
-      const chunks: string[][] = [];
-      for (let i = 0; i < missingExamIds.length; i += 100) {
-        chunks.push(missingExamIds.slice(i, i + 100));
-      }
-      const missingDocs = (await Promise.all(chunks.map(chunk => adminDb.getAll(...chunk.map(id => adminDb.collection('exams').doc(id)))))).flat();
-      missingDocs.forEach(doc => {
-        if (doc && doc.exists) {
-          examsMap.set(doc.id, { id: doc.id, ...doc.data() });
-        }
-      });
-    }
-
-    // Process batch assignments into examsMap
-    baResult.objectiveDocs.forEach((doc: any) => {
-      const bData = doc.data();
-      if (bData.examId && examsMap.has(bData.examId)) {
-        const ex = examsMap.get(bData.examId);
-        const tBatches = new Set([...(ex.targetBatches || []), ...(bData.targetBatches || [])]);
-        const tStudents = new Set([...(ex.targetStudents || []), ...(bData.targetStudents || [])]);
-        ex.targetBatches = Array.from(tBatches);
-        ex.targetStudents = Array.from(tStudents);
-        if (bData.startAt && !ex.startAt) ex.startAt = bData.startAt;
-        if (bData.endAt && !ex.endAt) ex.endAt = bData.endAt;
-        if (bData.scheduledDate && !ex.scheduledDate) ex.scheduledDate = bData.scheduledDate;
-      }
-    });
+    await hydrateMissingExamsByIds('exams', referencedExamIds, examsMap);
+    mergeBatchAssignmentsIntoExams(baResult.objectiveDocs, examsMap, { mergeDuration: false });
 
     // Hydrate any referenced subjective exams missing from class query (from evaluations & batch assignments)
     const referencedSubjIds = new Set<string>();
@@ -1448,34 +1434,8 @@ export class QuotientService {
       const bData = doc.data();
       if (bData?.examId) referencedSubjIds.add(bData.examId);
     });
-    const missingSubjIds = Array.from(referencedSubjIds).filter(id => !subjectiveExamsMap.has(id));
-    if (missingSubjIds.length > 0) {
-      const chunks: string[][] = [];
-      for (let i = 0; i < missingSubjIds.length; i += 100) {
-        chunks.push(missingSubjIds.slice(i, i + 100));
-      }
-      const missingDocs = (await Promise.all(chunks.map(chunk => adminDb.getAll(...chunk.map(id => adminDb.collection('subjectiveExams').doc(id)))))).flat();
-      missingDocs.forEach(doc => {
-        if (doc && doc.exists) {
-          subjectiveExamsMap.set(doc.id, { id: doc.id, ...doc.data() });
-        }
-      });
-    }
-    baResult.subjectiveDocs.forEach((doc: any) => {
-      const bData = doc.data();
-      const sId = bData?.examId || doc.id;
-      if (sId && subjectiveExamsMap.has(sId)) {
-        const subEx = subjectiveExamsMap.get(sId);
-        const tBatches = new Set([...(subEx.targetBatches || []), ...(bData.targetBatches || [])]);
-        const tStudents = new Set([...(subEx.targetStudents || []), ...(bData.targetStudents || [])]);
-        subEx.targetBatches = Array.from(tBatches);
-        subEx.targetStudents = Array.from(tStudents);
-        if (bData.startAt && !subEx.startAt) subEx.startAt = bData.startAt;
-        if (bData.endAt && !subEx.endAt) subEx.endAt = bData.endAt;
-        if (bData.scheduledDate && !subEx.scheduledDate) subEx.scheduledDate = bData.scheduledDate;
-        if ((bData.examDuration || bData.duration) && !subEx.duration) subEx.duration = bData.examDuration || bData.duration;
-      }
-    });
+    await hydrateMissingExamsByIds('subjectiveExams', referencedSubjIds, subjectiveExamsMap);
+    mergeBatchAssignmentsIntoExams(baResult.subjectiveDocs, subjectiveExamsMap, { useDocIdFallback: true });
 
     const subjectiveExamsList = Array.from(subjectiveExamsMap.values());
 
@@ -1498,7 +1458,6 @@ export class QuotientService {
     const observationsMap = groupByStudent(rawObservations);
     const parentReviewsMap = groupByStudent(rawReviews);
     const evaluationsMap = groupByStudent(rawEvaluations);
-    const assignedPracticesMap = groupByStudent(rawAssignedPractices);
 
     // Precompute direct student conducted exam topics from baResult (objective + subjective) and subjectiveExamsList
     const directStudentTopicsMap = new Map<string, Set<string>>();
@@ -1515,14 +1474,7 @@ export class QuotientService {
       if (targetStudents.length === 0 || !bData.examId) return;
       const ex = examsMap.get(bData.examId);
       if (!ex) return;
-      const merged = {
-        ...ex,
-        ...(bData.startAt !== undefined ? { startAt: bData.startAt } : {}),
-        ...(bData.endAt !== undefined ? { endAt: bData.endAt } : {}),
-        ...(bData.scheduledDate !== undefined ? { scheduledDate: bData.scheduledDate } : {}),
-        ...(bData.examDuration !== undefined || bData.duration !== undefined ? { duration: bData.examDuration ?? bData.duration } : {}),
-        ...(bData.status !== undefined ? { status: bData.status } : {})
-      };
+      const merged = mergeBatchOverrideForConductedCheck(ex, bData);
       if (!isExamConductedOrPast(merged, nowBulk, todayISTBulk)) return;
       const tCodes = getObjectiveExamTopics(ex);
       targetStudents.forEach((sc: string) => addDirectTopics(sc, tCodes));
@@ -1532,14 +1484,7 @@ export class QuotientService {
       const targetStudents: string[] = Array.isArray(bData.targetStudents) ? bData.targetStudents : [];
       if (targetStudents.length === 0) return;
       const subEx = subjectiveExamsMap.get(bData.examId || doc.id) || { id: doc.id, ...bData };
-      const merged = {
-        ...subEx,
-        ...(bData.startAt !== undefined ? { startAt: bData.startAt } : {}),
-        ...(bData.endAt !== undefined ? { endAt: bData.endAt } : {}),
-        ...(bData.scheduledDate !== undefined ? { scheduledDate: bData.scheduledDate } : {}),
-        ...(bData.examDuration !== undefined || bData.duration !== undefined ? { duration: bData.examDuration ?? bData.duration } : {}),
-        ...(bData.status !== undefined ? { status: bData.status } : {})
-      };
+      const merged = mergeBatchOverrideForConductedCheck(subEx, bData);
       if (!isExamConductedOrPast(merged, nowBulk, todayISTBulk)) return;
       const tCodes = getSubjectiveExamTopics(subEx);
       targetStudents.forEach((sc: string) => addDirectTopics(sc, tCodes));

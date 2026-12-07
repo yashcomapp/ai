@@ -119,6 +119,16 @@ export function PracticeCompletionView({
         <p style={{ margin: '8px 0', fontSize: '14px' }}>
           Mastery: {topicData.masteryAtStart}% → {finalResult.mastery}% ({masteryChange >= 0 ? `+${masteryChange}` : masteryChange}%)
         </p>
+        {!finalResult.isRushedDisqualified && practiceNum === 1 && finalResult.mastery < 90 && (
+          <p style={{ margin: '4px 0 8px 0', fontSize: '12px', color: 'var(--warning)', fontWeight: 600 }}>
+            📈 Set 1 calibrated at {finalResult.mastery}%. Complete Set 2 (6 Qs) with higher-order (Hard / Apply–Create) depth to reach Mastered (90%+).
+          </p>
+        )}
+        {!finalResult.isRushedDisqualified && practiceNum >= 2 && finalResult.mastery >= 80 && finalResult.mastery < 90 && (
+          <p style={{ margin: '4px 0 8px 0', fontSize: '12px', color: 'var(--warning)', fontWeight: 600 }}>
+            🎯 Practicing ({finalResult.mastery}%). Crossing 90% Mastered requires higher-order (Hard / Apply–Create) mastery across 2 sets or a 3/3 Precision Sprint.
+          </p>
+        )}
         <p style={{ margin: '4px 0', fontSize: '13px', color: 'var(--text-muted)' }}>
           ⏱️ Time: {formatDuration(totalSeconds)} / Ideal: {formatDuration(topicData.idealTimeSeconds)} ({efficiency}% efficiency)
         </p>
@@ -137,7 +147,7 @@ export function PracticeCompletionView({
               ⚠️ Session Disqualified from Green Mastery
             </div>
             <div style={{ fontSize: '12px', lineHeight: '1.5' }}>
-              {finalResult.disqualificationReason || 'Practice was solved too quickly without deliberation (< 10s per question). Green Mastery requires deliberate reading and thoughtful solving.'}
+              {finalResult.disqualificationReason || 'This session was completed below the minimum realistic deliberation threshold for these question types with low accuracy. Topic mastery has not advanced, and a 30-minute review cooldown has been applied.'}
             </div>
           </div>
         )}

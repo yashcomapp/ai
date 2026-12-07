@@ -41,6 +41,93 @@ export class MasteryService {
     return (bloomLevel && bloomWeights[bloomLevel]) ? bloomWeights[bloomLevel] : 2;
   }
 
+  static readonly HIGHER_ORDER_BLOOMS = ['Apply', 'Analyze', 'Evaluate', 'Create'];
+
+  static isHigherOrderQuestion(difficulty?: string, bloomLevel?: string): boolean {
+    return difficulty === 'hard' || (!!bloomLevel && MasteryService.HIGHER_ORDER_BLOOMS.includes(bloomLevel));
+  }
+
+  /**
+   * Single Source of Truth for evaluating a single non-disputed question's mastery deltas.
+   */
+  static evaluateQuestionDelta(
+    ev: {
+      id: string;
+      difficulty?: string;
+      bloomLevel?: string;
+      isCorrect?: boolean;
+      marksAwarded?: number;
+      maxMarks?: number;
+      isDisputed?: boolean;
+      examCategory?: string;
+    },
+    prevAttempt?: QuestionHistoryItem
+  ) {
+    const diffWeight = ev.difficulty === 'easy' ? 1 : (ev.difficulty === 'hard' ? 3 : 2);
+    const bloomWeight = this.getBloomWeight(ev.bloomLevel || 'Understand');
+    const weight = diffWeight * bloomWeight;
+    const isFoundation = ev.examCategory === 'foundation';
+    const isHigherOrder = MasteryService.isHigherOrderQuestion(ev.difficulty, ev.bloomLevel);
+
+    // Handle subjective partial credit or objective boolean isCorrect
+    let earnedRatio: number;
+    let isPassed: boolean;
+    if (ev.marksAwarded !== undefined && ev.maxMarks !== undefined && ev.maxMarks > 0) {
+      earnedRatio = Math.max(0, Math.min(1, ev.marksAwarded / ev.maxMarks));
+      isPassed = earnedRatio >= 0.5;
+    } else {
+      isPassed = !!ev.isCorrect;
+      earnedRatio = isPassed ? 1 : 0;
+    }
+
+    const isRemediation = Boolean(prevAttempt && !prevAttempt.wasCorrect && isPassed);
+    const isRegression = Boolean(prevAttempt && prevAttempt.wasCorrect && !isPassed);
+
+    let questionsCorrectDelta = 0;
+    let questionsWrongDelta = 0;
+    let weightedPointsEarnedDelta = 0;
+    let weightedPointsPossibleDelta = 0;
+
+    if (isRemediation) {
+      // Remediated previous mistake: convert previous wrong into correct
+      questionsCorrectDelta = 1;
+      questionsWrongDelta = -1;
+      weightedPointsEarnedDelta = weight * earnedRatio;
+    } else if (isRegression) {
+      // Regressed on previously correct question: decrement correct, increment wrong
+      questionsCorrectDelta = -1;
+      questionsWrongDelta = 1;
+      weightedPointsEarnedDelta = -weight;
+    } else if (prevAttempt && prevAttempt.wasCorrect && isPassed) {
+      // Repeatedly correct on the same question: already counted in earned and possible
+    } else if (isPassed) {
+      // Fresh question passed
+      questionsCorrectDelta = 1;
+      weightedPointsEarnedDelta = weight * earnedRatio;
+      weightedPointsPossibleDelta = weight;
+    } else {
+      // Fresh question missed
+      questionsWrongDelta = 1;
+      weightedPointsPossibleDelta = isFoundation ? weight * 0.3 : weight;
+    }
+
+    return {
+      weight,
+      earnedRatio,
+      isPassed,
+      isRemediation,
+      isRegression,
+      isHigherOrder,
+      questionsAttemptedDelta: 1,
+      questionsCorrectDelta,
+      questionsWrongDelta,
+      weightedPointsEarnedDelta,
+      weightedPointsPossibleDelta,
+      higherOrderCorrectDelta: isHigherOrder && isPassed ? 1 : 0,
+      higherOrderAttemptedDelta: isHigherOrder ? 1 : 0
+    };
+  }
+
   /**
    * Aggregates points and computes updated mastery values for a topic
    */
@@ -83,55 +170,16 @@ export class MasteryService {
     evaluations.forEach(ev => {
       if ((ev as any).isDisputed) return;
 
-      const diffWeight = ev.difficulty === 'easy' ? 1 : (ev.difficulty === 'hard' ? 3 : 2);
-      const bloomWeight = this.getBloomWeight(ev.bloomLevel || 'Understand');
-      const weight = diffWeight * bloomWeight;
-      const isFoundation = (ev as any).examCategory === 'foundation';
-
-      questionsAttemptedDelta += 1;
-      sessionAttemptedCount += 1;
-
-      // Handle subjective partial credit or objective boolean isCorrect
-      let earnedRatio: number;
-      let isPassed: boolean;
-      if (ev.marksAwarded !== undefined && ev.maxMarks !== undefined && ev.maxMarks > 0) {
-        earnedRatio = Math.max(0, Math.min(1, ev.marksAwarded / ev.maxMarks));
-        isPassed = earnedRatio >= 0.5;
-      } else {
-        isPassed = !!ev.isCorrect;
-        earnedRatio = isPassed ? 1 : 0;
-      }
-      if (isPassed) sessionCorrectCount += 1;
-
       const prevAttempt = existingHistoryMap.get(ev.id);
-      const isRemediation = Boolean(prevAttempt && !prevAttempt.wasCorrect && isPassed);
-      const isRegression = Boolean(prevAttempt && prevAttempt.wasCorrect && !isPassed);
+      const delta = this.evaluateQuestionDelta(ev, prevAttempt);
 
-      if (isRemediation) {
-        // Remediated previous mistake: convert previous wrong into correct
-        questionsCorrectDelta += 1;
-        questionsWrongDelta -= 1;
-        // The question's weight was already in weightedPointsPossible from the previous failed attempt.
-        // Award the earned points now without double-counting possible points in the denominator.
-        weightedPointsEarnedDelta += weight * earnedRatio;
-      } else if (isRegression) {
-        // Regressed on previously correct question: decrement correct, increment wrong
-        questionsCorrectDelta -= 1;
-        questionsWrongDelta += 1;
-        weightedPointsEarnedDelta -= weight;
-      } else if (prevAttempt && prevAttempt.wasCorrect && isPassed) {
-        // Repeatedly correct on the same question: already counted in earned and possible
-        // No duplicate denominator inflation needed
-      } else if (isPassed) {
-        // Fresh question passed
-        questionsCorrectDelta += 1;
-        weightedPointsEarnedDelta += weight * earnedRatio;
-        weightedPointsPossibleDelta += weight;
-      } else {
-        // Fresh question missed
-        questionsWrongDelta += 1;
-        weightedPointsPossibleDelta += isFoundation ? weight * 0.3 : weight;
-      }
+      questionsAttemptedDelta += delta.questionsAttemptedDelta;
+      sessionAttemptedCount += 1;
+      if (delta.isPassed) sessionCorrectCount += 1;
+      questionsCorrectDelta += delta.questionsCorrectDelta;
+      questionsWrongDelta += delta.questionsWrongDelta;
+      weightedPointsEarnedDelta += delta.weightedPointsEarnedDelta;
+      weightedPointsPossibleDelta += delta.weightedPointsPossibleDelta;
     });
 
     const isPractice = (examId || '').toUpperCase().includes('PRACTICE') || (examId || '').startsWith('ST-');
@@ -589,19 +637,9 @@ export class MasteryService {
         // Replay each surviving session chronologically
         const existingData = existingEntry ? existingEntry.data : {};
         let currentState: any = {
-          studentCode,
-          topicCode: tCode,
-          mastery: 0,
-          confidence: 0,
-          questionsAttempted: 0,
-          questionsCorrect: 0,
-          questionsWrong: 0,
-          weightedPointsEarned: 0,
-          weightedPointsPossible: 0,
+          ...MasteryService.buildInitialTopicMastery(studentCode, tCode),
           practiceQuestionsAttempted: 0,
           examQuestionsAttempted: 0,
-          lastExamCode: '',
-          questionHistory: [] as any[],
           createdAt: existingData.createdAt || new Date(),
           topicName: existingData.topicName || '',
           chapterName: existingData.chapterName || '',
