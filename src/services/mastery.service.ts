@@ -158,6 +158,8 @@ export class MasteryService {
     let questionsWrongDelta = 0;
     let weightedPointsPossibleDelta = 0;
     let weightedPointsEarnedDelta = 0;
+    let higherOrderCorrectDelta = 0;
+    let higherOrderAttemptedDelta = 0;
     let sessionAttemptedCount = 0;
     let sessionCorrectCount = 0;
 
@@ -180,6 +182,8 @@ export class MasteryService {
       questionsWrongDelta += delta.questionsWrongDelta;
       weightedPointsEarnedDelta += delta.weightedPointsEarnedDelta;
       weightedPointsPossibleDelta += delta.weightedPointsPossibleDelta;
+      higherOrderCorrectDelta += delta.higherOrderCorrectDelta;
+      higherOrderAttemptedDelta += delta.higherOrderAttemptedDelta;
     });
 
     const isPractice = (examId || '').toUpperCase().includes('PRACTICE') || (examId || '').startsWith('ST-');
@@ -201,6 +205,8 @@ export class MasteryService {
     data.questionsWrong = Math.max(0, (data.questionsWrong || 0) + questionsWrongDelta);
     data.weightedPointsEarned = Math.max(0, (data.weightedPointsEarned || 0) + weightedPointsEarnedDelta);
     data.weightedPointsPossible = Math.max(0, (data.weightedPointsPossible || 0) + weightedPointsPossibleDelta);
+    data.higherOrderCorrectCount = Math.max(0, (Number(data.higherOrderCorrectCount) || 0) + higherOrderCorrectDelta);
+    data.higherOrderAttemptedCount = Math.max(0, (Number(data.higherOrderAttemptedCount) || 0) + higherOrderAttemptedDelta);
 
     // Guard against potential rounding/overflow where earned slightly exceeds possible
     if (data.weightedPointsEarned > data.weightedPointsPossible) {
@@ -291,10 +297,35 @@ export class MasteryService {
       questionsWrong: 0,
       weightedPointsEarned: 0,
       weightedPointsPossible: 0,
+      higherOrderCorrectCount: 0,
+      higherOrderAttemptedCount: 0,
       lastExamCode: '',
       questionHistory: [] as any[],
       createdAt: new Date()
     };
+  }
+
+  /**
+   * Shared helper to resolve canonical topic codes and group question evaluations by topicCode.
+   */
+  static groupQuestionEvaluationsByTopic(evaluations: any[]): { [topicCode: string]: any[] } {
+    const topicBuckets: { [topicCode: string]: any[] } = {};
+    if (!Array.isArray(evaluations)) return topicBuckets;
+
+    evaluations.forEach(ev => {
+      if (!ev) return;
+      let topicCode = ev.topicCode || '';
+      if ((!topicCode || topicCode.split('-').length < 5) && ev.questionCode) {
+        topicCode = deriveTopicCodeFromQuestionCode(String(ev.questionCode));
+      }
+      if (topicCode) {
+        assertCanonicalTopicCode(topicCode);
+        if (!topicBuckets[topicCode]) topicBuckets[topicCode] = [];
+        topicBuckets[topicCode].push({ ...ev, topicCode });
+      }
+    });
+
+    return topicBuckets;
   }
 
   static groupSubjectiveEvaluationsByTopic(
@@ -348,13 +379,14 @@ export class MasteryService {
    */
   static async processSubjectiveMasteryUpdate(params: {
     studentCode: string;
+    studentId?: string;
     examId: string;
     questions: any[];
     questionReviews: { questionId: string; marksAwarded: number; maxMarks: number; feedback?: string }[];
     studentClass?: string;
     tx?: admin.firestore.Transaction;
   }): Promise<{ updatedCount: number; isClass10: boolean }> {
-    const { studentCode, examId, questions, questionReviews, studentClass, tx } = params;
+    const { studentCode, studentId, examId, questions, questionReviews, studentClass, tx } = params;
     if (!studentCode || !questionReviews || questionReviews.length === 0) {
       return { updatedCount: 0, isClass10: false };
     }
@@ -364,13 +396,21 @@ export class MasteryService {
     let resolvedClass = studentClass;
     if (!resolvedClass) {
       try {
-        const userSnap = await adminDb.collection('users')
-          .where('role', '==', 'student')
-          .where('studentCode', '==', studentCode)
-          .limit(1)
-          .get();
-        if (!userSnap.empty) {
-          resolvedClass = userSnap.docs[0].data()?.class;
+        if (studentId) {
+          const directSnap = await adminDb.collection('users').doc(studentId).get();
+          if (directSnap.exists) {
+            resolvedClass = directSnap.data()?.class;
+          }
+        }
+        if (!resolvedClass) {
+          const userSnap = await adminDb.collection('users')
+            .where('role', '==', 'student')
+            .where('studentCode', '==', studentCode)
+            .limit(1)
+            .get();
+          if (!userSnap.empty) {
+            resolvedClass = userSnap.docs[0].data()?.class;
+          }
         }
       } catch (err) {
         console.warn('Could not resolve student class for mastery:', err);

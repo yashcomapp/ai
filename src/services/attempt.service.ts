@@ -136,18 +136,10 @@ export class AttemptService {
       });
 
       if (q.questionCode) {
-        let topicCode = q.topicCode || '';
-        if (!topicCode || topicCode.split('-').length < 5) {
-          topicCode = deriveTopicCodeFromQuestionCode(String(q.questionCode));
-        }
-        if (topicCode) {
-          assertCanonicalTopicCode(topicCode);
-        }
-
         questionEvaluations.push({
           id: q.id,
           questionCode: q.questionCode,
-          topicCode: topicCode,
+          topicCode: q.topicCode || '',
           difficulty: q.difficulty ?? 'medium',
           bloomLevel: q.bloomLevel ?? 'Understand',
           isCorrect: isCorrect,
@@ -184,14 +176,8 @@ export class AttemptService {
     const reviewRef = adminDb.collection('reviews').doc(`${examId}_${studentCode}`);
     const userRef = studentId ? adminDb.collection('users').doc(studentId) : null;
 
-    // Group topic masteries
-    const topicBuckets: { [key: string]: any[] } = {};
-    questionEvaluations.forEach(ev => {
-      if (ev.topicCode) {
-        if (!topicBuckets[ev.topicCode]) topicBuckets[ev.topicCode] = [];
-        topicBuckets[ev.topicCode].push(ev);
-      }
-    });
+    // Group topic masteries using shared MasteryService helper
+    const topicBuckets = MasteryService.groupQuestionEvaluationsByTopic(questionEvaluations);
 
     const now = new Date();
     const { year, week } = IntegrityService.getWeekDetails(now);

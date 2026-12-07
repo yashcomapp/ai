@@ -76,6 +76,7 @@ export class PracticeService {
    */
   static async submitPracticeGrade(params: {
     studentCode: string;
+    studentId?: string;
     studentName: string;
     topicCode: string;
     category: string;
@@ -86,7 +87,7 @@ export class PracticeService {
     proctoringViolationTriggered?: boolean;
     disputedQuestionIds?: string[];
   }) {
-    const { studentCode, studentName, topicCode, category, answers, durationSpent, violations, sessionId, proctoringViolationTriggered, disputedQuestionIds = [] } = params;
+    const { studentCode, studentId, studentName, topicCode, category, answers, durationSpent, violations, sessionId, proctoringViolationTriggered, disputedQuestionIds = [] } = params;
     assertCanonicalStudentCode(studentCode);
     assertCanonicalTopicCode(topicCode);
     const disputedSet = new Set((disputedQuestionIds || []).map(id => String(id).trim().toLowerCase()));
@@ -114,7 +115,6 @@ export class PracticeService {
     let weightedPointsEarnedDelta = 0;
     let weightedPointsPossibleDelta = 0;
     let sessionHigherOrderAttempted = 0;
-    let sessionHigherOrderCorrect = 0;
 
     answers.forEach(ans => {
       const qData = questionsMap.get(ans.questionId);
@@ -219,7 +219,6 @@ export class PracticeService {
         weightedPointsEarnedDelta += delta.weightedPointsEarnedDelta;
         weightedPointsPossibleDelta += delta.weightedPointsPossibleDelta;
         sessionHigherOrderAttempted += delta.higherOrderAttemptedDelta;
-        sessionHigherOrderCorrect += delta.higherOrderCorrectDelta;
       }
     });
 
@@ -235,14 +234,25 @@ export class PracticeService {
     let finalConfidence = 0;
     let existingMastery = 0;
     let isAlreadySubmitted = false;
+    let appliedHigherOrderCorrectDelta = 0;
+    let appliedHigherOrderAttemptedDelta = 0;
 
     // Fetch student profile to determine SRS activation (default off) and autonomous mode
-    const studentUserSnap = await adminDb.collection('users')
-      .where('studentCode', '==', studentCode)
-      .where('role', '==', 'student')
-      .limit(1)
-      .get();
-    const studentDocData = !studentUserSnap.empty ? studentUserSnap.docs[0].data() : {};
+    let studentDocData: any = {};
+    if (studentId) {
+      const directUserSnap = await adminDb.collection('users').doc(studentId).get();
+      if (directUserSnap.exists) {
+        studentDocData = directUserSnap.data() || {};
+      }
+    }
+    if (!studentDocData || Object.keys(studentDocData).length === 0) {
+      const studentUserSnap = await adminDb.collection('users')
+        .where('studentCode', '==', studentCode)
+        .where('role', '==', 'student')
+        .limit(1)
+        .get();
+      studentDocData = !studentUserSnap.empty ? (studentUserSnap.docs[0].data() || {}) : {};
+    }
     const isSrsEnabled = Boolean(studentDocData?.srsEnabled);
     const isAutonomous = studentDocData?.autonomous === true;
     const finalStudentName = studentName || studentDocData?.name || studentDocData?.displayName || studentCode;
@@ -413,12 +423,9 @@ export class PracticeService {
 
       const sessionAccuracy = evaluations.length > 0 ? (correctCount / evaluations.length) * 100 : 0;
 
-      // Persist accurate practiceCount & higher-order cognitive depth solved on studentTopicMastery
+      // Persist accurate practiceCount & preserve higher-order depth counters (computed by MasteryService.calculateTopicMasteryUpdate)
       updatedData.practiceCount = (Number(existing?.practiceCount || 0)) + (isRushedSession ? 0 : 1);
-      if (!isRushedSession) {
-        updatedData.higherOrderCorrectCount = (Number(existing?.higherOrderCorrectCount || 0)) + sessionHigherOrderCorrect;
-        updatedData.higherOrderAttemptedCount = (Number(existing?.higherOrderAttemptedCount || 0)) + sessionHigherOrderAttempted;
-      } else {
+      if (isRushedSession) {
         updatedData.higherOrderCorrectCount = Number(existing?.higherOrderCorrectCount || 0);
         updatedData.higherOrderAttemptedCount = Number(existing?.higherOrderAttemptedCount || 0);
       }
@@ -535,6 +542,24 @@ export class PracticeService {
 
       finalMastery = updatedData.mastery;
       finalConfidence = updatedData.confidence;
+
+      if (isRushedSession) {
+        questionsAttemptedDelta = 0;
+        questionsCorrectDelta = 0;
+        questionsWrongDelta = 0;
+        weightedPointsEarnedDelta = 0;
+        weightedPointsPossibleDelta = 0;
+        appliedHigherOrderCorrectDelta = 0;
+        appliedHigherOrderAttemptedDelta = 0;
+      } else {
+        questionsAttemptedDelta = (Number(updatedData.questionsAttempted) || 0) - (Number(existing?.questionsAttempted) || 0);
+        questionsCorrectDelta = (Number(updatedData.questionsCorrect) || 0) - (Number(existing?.questionsCorrect) || 0);
+        questionsWrongDelta = (Number(updatedData.questionsWrong) || 0) - (Number(existing?.questionsWrong) || 0);
+        weightedPointsEarnedDelta = (Number(updatedData.weightedPointsEarned) || 0) - (Number(existing?.weightedPointsEarned) || 0);
+        weightedPointsPossibleDelta = (Number(updatedData.weightedPointsPossible) || 0) - (Number(existing?.weightedPointsPossible) || 0);
+        appliedHigherOrderCorrectDelta = (Number(updatedData.higherOrderCorrectCount) || 0) - (Number(existing?.higherOrderCorrectCount) || 0);
+        appliedHigherOrderAttemptedDelta = (Number(updatedData.higherOrderAttemptedCount) || 0) - (Number(existing?.higherOrderAttemptedCount) || 0);
+      }
       // Lever 1: Generative Reflection Gate for Autonomous students with missed questions
       const wrongCount = Math.max(0, validQuestionsCount - correctCount);
       const needsStudentReflection = wrongCount > 0 && scorePercent < 80;
@@ -637,7 +662,11 @@ export class PracticeService {
               questionsCorrectDelta,
               questionsWrongDelta,
               weightedPointsEarnedDelta,
-              weightedPointsPossibleDelta
+              weightedPointsPossibleDelta,
+              higherOrderCorrectDelta: appliedHigherOrderCorrectDelta,
+              higherOrderAttemptedDelta: appliedHigherOrderAttemptedDelta,
+              masteryBefore: existingMastery,
+              masteryAfter: finalMastery
             }
           },
           reversed: false,
