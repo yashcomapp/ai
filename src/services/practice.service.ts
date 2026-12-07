@@ -289,9 +289,16 @@ export class PracticeService {
       throw new Error(`[CRITICAL INVARIANT] Practice score calculation error: correctCount is ${correctCount}/${validQuestionsCount} but scorePercent computed as 0%`);
     }
 
-    // Anti-Rushing Gate: If student spent less than 18 seconds per question on average AND score < 50%, void the session to protect quota and enforce 30-min cooldown.
-    // Note: If score >= 50%, high solving speed reflects genuine fluency rather than reckless guessing.
-    const isRushedSession = (totalDuration === 0 || avgSecondsPerQ < 18) && scorePercent < 50;
+    // Evaluate Time Sincerity and Complexity-Aware Pacing
+    const sincerity = evaluateSessionSincerity({
+      questions: evaluations,
+      durationSpent: totalDuration,
+      scorePercent
+    });
+
+    // Anti-Rushing Gate: Complexity-aware pacing check against minRealisticTimeSeconds AND score < 40%.
+    // Void the session to protect quota and enforce 30-min cooldown when rushed with low score.
+    const isRushedSession = (totalDuration === 0 || totalDuration < sincerity.minRealisticTimeSeconds) && scorePercent < 40;
 
     const strengths: string[] = [];
     const needsAttention: string[] = [];
@@ -328,13 +335,6 @@ export class PracticeService {
         suspiciousLevel = 'yellow';
       }
     }
-
-    // Evaluate Time Sincerity and Pacing Velocity
-    const sincerity = evaluateSessionSincerity({
-      questions: evaluations,
-      durationSpent: Number(durationSpent || 0),
-      scorePercent
-    });
 
     if (sincerity.isSolvedTooFast && suspiciousLevel === 'green') {
       suspiciousLevel = 'yellow';
@@ -413,6 +413,24 @@ export class PracticeService {
 
       const sessionAccuracy = evaluations.length > 0 ? (correctCount / evaluations.length) * 100 : 0;
 
+      // Persist accurate practiceCount & higher-order cognitive depth solved on studentTopicMastery
+      const higherOrderBlooms = ['Apply', 'Analyze', 'Evaluate', 'Create'];
+      const sessionHigherOrderAttempted = evaluations.filter(
+        ev => !ev.isDisputed && (ev.difficulty === 'hard' || higherOrderBlooms.includes(ev.bloomLevel))
+      ).length;
+      const sessionHigherOrderCorrect = evaluations.filter(
+        ev => !ev.isDisputed && ev.isCorrect === true && (ev.difficulty === 'hard' || higherOrderBlooms.includes(ev.bloomLevel))
+      ).length;
+
+      updatedData.practiceCount = (Number(existing?.practiceCount || 0)) + (isRushedSession ? 0 : 1);
+      if (!isRushedSession) {
+        updatedData.higherOrderCorrectCount = (Number(existing?.higherOrderCorrectCount || 0)) + sessionHigherOrderCorrect;
+        updatedData.higherOrderAttemptedCount = (Number(existing?.higherOrderAttemptedCount || 0)) + sessionHigherOrderAttempted;
+      } else {
+        updatedData.higherOrderCorrectCount = Number(existing?.higherOrderCorrectCount || 0);
+        updatedData.higherOrderAttemptedCount = Number(existing?.higherOrderAttemptedCount || 0);
+      }
+
       // Regular Topic Mastery System: Once a topic is mastered (>= 90% mastery AND confidence >= reqConf), it stays Mastered!
       const existingConf = existing ? (existing.confidence || (existing as any).verifiedAttempts || 0) : 0;
       const targetReqConf = updatedData.requiredConfidence || fallbackRequiredConfidence;
@@ -428,48 +446,65 @@ export class PracticeService {
         updatedData.mastery = Math.max(updatedData.mastery, existingMastery);
       }
 
-      // Practice Mastery Acceleration:
-      // High accuracy in a genuine (non-rushed) practice session represents proven current competence.
-      // Do not allow historical denominator accumulation from old diagnostic exams to trap students below mastery.
+      // Pedagogically Calibrated Practice Mastery Progression:
+      // Enforces 2-set depth (12 questions) and higher-order competence instead of easy shortcuts.
       if (!isRushedSession && sessionAccuracy >= 80) {
         let acceleratedMastery = updatedData.mastery;
-        if (sessionAccuracy >= 100) {
-          // 6/6 (100% correct): Substantial leap towards or into Mastered band
-          const gain = Math.max(15, Math.round((100 - existingMastery) * 0.6));
+        const isSprintSession = evaluations.length === 3;
+
+        if (isSprintSession) {
+          // Set 3 Precision Sprint: require 3/3 (100%) and !isRushedSession to clinch Mastered
+          if (correctCount === 3) {
+            acceleratedMastery = Math.max(acceleratedMastery, MASTERY_THRESHOLDS.MASTERED_MIN);
+          }
+        } else if (sessionAccuracy >= 100) {
+          // 6/6 (100% correct): Genuine remediation boost; clinch Mastered only on practiceNumber >= 2 AND existingMastery >= 75
+          const gain = Math.max(12, Math.round((100 - existingMastery) * 0.5));
           acceleratedMastery = Math.min(100, Math.max(updatedData.mastery, existingMastery + gain));
-          if (existingMastery >= 75 || practiceNumber >= 2 || (existingConf >= 6)) {
+          if (practiceNumber >= 2 && existingMastery >= 75) {
             acceleratedMastery = Math.max(acceleratedMastery, MASTERY_THRESHOLDS.MASTERED_MIN);
           }
         } else if (sessionAccuracy >= 80) {
-          // 5/6 (83.3% correct): Substantial positive progression (+8% to +12%)
-          const gain = Math.max(8, Math.round((sessionAccuracy - existingMastery) * 0.5));
-          acceleratedMastery = Math.min(95, Math.max(updatedData.mastery, existingMastery + gain));
-          if (practiceNumber >= 2 && (existingMastery >= 80 || sessionAccuracy >= 83)) {
-            // Sincere completion of 2 workouts with high accuracy clinches mastery
-            acceleratedMastery = Math.max(acceleratedMastery, MASTERY_THRESHOLDS.MASTERED_MIN);
+          // 80%–99% (e.g. 5/6): Modest positive progression capped at 88 unless weighted mastery itself reaches >= 90 on practiceNumber >= 2
+          const gain = Math.max(5, Math.round((sessionAccuracy - existingMastery) * 0.35));
+          const cappedProgression = Math.min(88, existingMastery + gain);
+          if (practiceNumber >= 2 && updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN) {
+            acceleratedMastery = Math.max(updatedData.mastery, cappedProgression);
+          } else {
+            acceleratedMastery = Math.max(Math.min(updatedData.mastery, 88), cappedProgression);
           }
         }
 
-        // Set 3 Precision Sprint Mastery Clinch:
-        // If this is a 3-question adaptive sprint and student got >= 2/3 (>= 66%), clinch Mastered!
-        const isSprintSession = evaluations.length === 3;
-        if (isSprintSession && correctCount >= 2 && !isRushedSession) {
-          acceleratedMastery = Math.max(acceleratedMastery, MASTERY_THRESHOLDS.MASTERED_MIN);
-        }
-
         updatedData.mastery = Math.min(100, Math.max(existingMastery, acceleratedMastery));
+      }
 
-        if (updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN) {
+      // No Set-1 Mastery Certification: Cap Set 1 mastery at 85 so Set 1 calibrates without prematurely certifying Mastery
+      if (!isMasteredTopic && practiceNumber < 2 && (updatedData.practiceQuestionsAttempted || 0) < 12) {
+        updatedData.mastery = Math.min(updatedData.mastery, 85);
+      }
+
+      // Cognitive Depth Gate: Require >= 2 higher-order questions solved correctly to cross 90% when higher-order questions were attempted
+      const hasHigherOrderAttempted =
+        (updatedData.higherOrderAttemptedCount || 0) > 0 ||
+        (updatedData.higherOrderCorrectCount || 0) > 0 ||
+        sessionHigherOrderAttempted > 0;
+      if (!isMasteredTopic && updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && hasHigherOrderAttempted) {
+        if ((updatedData.higherOrderCorrectCount || 0) < 2) {
+          updatedData.mastery = 88;
+        }
+      }
+
+      // Re-calibrate confidence & weighted points after all mastery gates
+      if (!isRushedSession) {
+        if (updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && ((updatedData.practiceCount || 0) >= 2 || (updatedData.practiceQuestionsAttempted || 0) >= 12)) {
           updatedData.confidence = Math.max(updatedData.confidence || 0, 12);
         }
-
-        // Re-calibrate weighted points so earned / possible accurately reflects the accelerated mastery
         if (updatedData.weightedPointsPossible > 0) {
           updatedData.weightedPointsEarned = Math.round((updatedData.mastery / 100) * updatedData.weightedPointsPossible);
         }
       }
 
-      // Enforce Deliberation Gate: Rushed sessions (< 18s/question) do NOT advance mastery & trigger 30-min cooldown
+      // Enforce Deliberation Gate: Rushed sessions (< minRealisticTimeSeconds) do NOT advance mastery & trigger 30-min cooldown
       if (isRushedSession) {
         if (!isMasteredTopic) {
           updatedData.mastery = existingMastery;
@@ -542,8 +577,8 @@ export class PracticeService {
         isFastFluency: sincerity.isFastFluency,
         isSolvedTooFast: sincerity.isSolvedTooFast,
         feedbackBadge: isRushedSession ? '⚠️ Rushed Attempt (Voided)' : (sincerity.feedbackBadge || null),
-        parentAdvisory: isRushedSession ? `This session was completed in only ${totalDuration}s (${Math.round(avgSecondsPerQ)}s/question), which is below the minimum genuine deliberation threshold (18s/question). The session has been voided to preserve your practice quota. Topic mastery has not advanced, and a 30-minute review cooldown has been applied.` : (sincerity.parentAdvisory || null),
-        parentAdvisoryMr: isRushedSession ? `हे सराव सत्र फक्त ${totalDuration} सेकंदात पूर्ण केले गेले (${Math.round(avgSecondsPerQ)} से/प्रश्न), जे किमान विचारपूर्वक सोडवण्याच्या निकषांपेक्षा (१८ से/प्रश्न) कमी आहे. तुमचा सराव कोटा सुरक्षित ठेवण्यासाठी हे सत्र रद्द (voided) केले गेले आहे आणि ३० मिनिटांचा विश्राम कालावधी लागू केला आहे.` : (sincerity.parentAdvisoryMr || null),
+        parentAdvisory: isRushedSession ? `This session was completed in only ${totalDuration}s, which is below the minimum genuine deliberation threshold (${sincerity.minRealisticTimeSeconds}s). The session has been voided to preserve your practice quota. Topic mastery has not advanced, and a 30-minute review cooldown has been applied.` : (sincerity.parentAdvisory || null),
+        parentAdvisoryMr: isRushedSession ? `हे सराव सत्र फक्त ${totalDuration} सेकंदात पूर्ण केले गेले, जे किमान विचारपूर्वक सोडवण्याच्या निकषांपेक्षा (${sincerity.minRealisticTimeSeconds} सेकंद) कमी आहे. तुमचा सराव कोटा सुरक्षित ठेवण्यासाठी हे सत्र रद्द (voided) केले गेले आहे आणि ३० मिनिटांचा विश्राम कालावधी लागू केला आहे.` : (sincerity.parentAdvisoryMr || null),
         suspiciousLevel,
         integrityScore,
         strengths: strengths.slice(0, 3),
@@ -587,7 +622,7 @@ export class PracticeService {
         tabViolations: violations?.tabOutCount || 0,
         proctoringViolationTriggered: Boolean(proctoringViolationTriggered),
         isRushedDisqualified: isRushedSession,
-        disqualificationReason: isRushedSession ? `Rushed practice session: Average solving time was only ${Math.round(avgSecondsPerQ)}s per question (< 18s). Session voided to preserve quota. A 30-minute review cooldown has been applied.` : null
+        disqualificationReason: isRushedSession ? `Rushed practice session: Completed in ${totalDuration}s (< ${sincerity.minRealisticTimeSeconds}s minimum deliberation threshold). Session voided to preserve quota. A 30-minute review cooldown has been applied.` : null
       };
 
       // Atomic Writes in Single Transaction: SSOT parentReviews and studentTopicMastery
@@ -672,7 +707,7 @@ export class PracticeService {
       questions: evaluations,
       isRushedDisqualified: isRushedSession,
       isVoided: isRushedSession,
-      disqualificationReason: isRushedSession ? `Rushed practice session: Average solving time was only ${Math.round(avgSecondsPerQ)}s per question (< 18s). Your practice quota has been preserved, but this topic is in a 30-minute review cooldown.` : null
+      disqualificationReason: isRushedSession ? `Rushed practice session: Completed in ${totalDuration}s (< ${sincerity.minRealisticTimeSeconds}s minimum deliberation threshold). Your practice quota has been preserved, but this topic is in a 30-minute review cooldown.` : null
     };
   }
 }

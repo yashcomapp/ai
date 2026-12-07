@@ -196,7 +196,7 @@ export class MasteryService {
     // Automatic Quota Fulfillment: Completing full practice quota (>= 2 sets) with high mastery (>= 90%)
     // guarantees certified confidence (at least 12 units).
     const isQuotaMastered = Boolean(
-      ((data.dailyPracticeSessionsCount || 0) >= 2 || (data.practiceCount || 0) >= 2 || (data.practiceQuestionsAttempted || 0) >= 10) &&
+      ((data.dailyPracticeSessionsCount || 0) >= 2 || (data.practiceCount || 0) >= 2 || (data.practiceQuestionsAttempted || 0) >= 12) &&
       data.mastery >= 90
     );
 

@@ -506,9 +506,9 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
     // 1. Standard Certified Mastery: Mastery >= 90% and Confidence >= reqConf (12)
     const isStandardMastered = mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && confidence >= reqConf;
 
-    // 2. Practice Quota Mastery: If student completed their 2 assigned practice workouts (or >= 10 practice questions)
+    // 2. Practice Quota Mastery: If student completed their 2 assigned practice workouts (or >= 12 practice questions)
     // with mastery >= 90%, they are certified Mastered!
-    const isQuotaMastered = Boolean((practiceCount >= 2 || practiceQuestionsAttempted >= 10) && mastery >= MASTERY_THRESHOLDS.MASTERED_MIN);
+    const isQuotaMastered = Boolean((practiceCount >= 2 || practiceQuestionsAttempted >= 12) && mastery >= MASTERY_THRESHOLDS.MASTERED_MIN);
 
     // 3. Exam Merit Grace: For fence-sitters (80% <= mastery < 90%) after completing 2 practice sets,
     // if they had strong proctored exam performance (>= 90%), award Exam Merit Grace and promote to Mastered!
@@ -516,7 +516,7 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
     const lastScore = Number(mData?.lastScore || 0);
     const hasStrongExam = examQuestions > 0 ? (lastScore >= 90 || (mData?.questionsCorrect || 0) >= examQuestions) : (mastery >= 90);
     const isExamMeritGrace = Boolean(
-      (practiceCount >= 2 || practiceQuestionsAttempted >= 10) &&
+      (practiceCount >= 2 || practiceQuestionsAttempted >= 12) &&
       mastery >= 80 &&
       mastery < MASTERY_THRESHOLDS.MASTERED_MIN &&
       hasStrongExam
