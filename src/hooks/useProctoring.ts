@@ -327,9 +327,17 @@ export function useProctoring({
   }, [onViolation, processGazeAndPose, updateStatus, takeSnapshot]);
 
   const onFaceMeshResultsRef = useRef(onFaceMeshResults);
+  const onViolationRef = useRef(onViolation);
+  const takeSnapshotRef = useRef(takeSnapshot);
   useEffect(() => {
     onFaceMeshResultsRef.current = onFaceMeshResults;
   }, [onFaceMeshResults]);
+  useEffect(() => {
+    onViolationRef.current = onViolation;
+  }, [onViolation]);
+  useEffect(() => {
+    takeSnapshotRef.current = takeSnapshot;
+  }, [takeSnapshot]);
 
   const startProctoring = useCallback(() => {
     const w = window as any;
@@ -397,8 +405,8 @@ export function useProctoring({
                   if (nowDetect - lastPhoneDetectLogRef.current > 8000) {
                     lastPhoneDetectLogRef.current = nowDetect;
                     const confidencePct = Math.round(result.score * 100);
-                    onViolation?.('cell_phone', `Secondary mobile device detected (${confidencePct}% confidence)`, null);
-                    takeSnapshot('cell_phone', `Secondary mobile device detected (${confidencePct}% confidence)`);
+                    onViolationRef.current?.('cell_phone', `Secondary mobile device detected (${confidencePct}% confidence)`, null);
+                    takeSnapshotRef.current('cell_phone', `Secondary mobile device detected (${confidencePct}% confidence)`);
                   }
                 }
               })

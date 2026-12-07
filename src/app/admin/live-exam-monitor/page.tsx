@@ -359,6 +359,11 @@ export default function AdminLiveMonitorPage() {
 
   // Helper to persist manual captures without bloating liveExamSessions stream
   const saveManualCapture = async (capture: ManualCapture) => {
+    if (capture.dataUrl && capture.dataUrl.length > 750000) {
+      setCaptureFeedback('⚠️ Capture exceeds 750 KB Firestore safety limit. Record a shorter clip.');
+      setTimeout(() => setCaptureFeedback(null), 4000);
+      return;
+    }
     const sId = getSessionDocId(videoModal.examId, videoModal.studentCode);
     try {
       // 1. Save capture in dedicated evidence doc
@@ -516,6 +521,12 @@ export default function AdminLiveMonitorPage() {
           const reader = new FileReader();
           reader.onloadend = async () => {
             const dataUrl = reader.result as string;
+            if (dataUrl && dataUrl.length > 750000) {
+              setCaptureFeedback('⚠️ Recording exceeds 750 KB Firestore limit and was not saved. Please record a shorter clip.');
+              setIsSavingCapture(false);
+              setTimeout(() => setCaptureFeedback(null), 4500);
+              return;
+            }
             const captureItem: ManualCapture = {
               id: `manual_${activeType}_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
               type: activeType,
@@ -548,8 +559,8 @@ export default function AdminLiveMonitorPage() {
         recordingSecondsRef.current += 1;
         setRecordingSeconds(recordingSecondsRef.current);
 
-        // Auto-stop at 60s max to prevent enormous memory usage
-        if (recordingSecondsRef.current >= 60) {
+        // Auto-stop at 15s max to prevent exceeding Firestore's 1 MB document limit
+        if (recordingSecondsRef.current >= 15) {
           handleStopRecording();
         }
       }, 1000);
@@ -575,6 +586,20 @@ export default function AdminLiveMonitorPage() {
       }
     }
   };
+
+  useEffect(() => {
+    return () => {
+      handleStopRecording();
+      if (activeCallRef.current) {
+        activeCallRef.current.close();
+        activeCallRef.current = null;
+      }
+      if (localAudioStreamRef.current) {
+        localAudioStreamRef.current.getTracks().forEach(t => t.stop());
+        localAudioStreamRef.current = null;
+      }
+    };
+  }, []);
 
   // Close peer connection and modal
   const handleCloseVideoModal = () => {

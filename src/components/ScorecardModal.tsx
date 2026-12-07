@@ -64,6 +64,11 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
   const [reviewedQuestionIds, setReviewedQuestionIds] = useState<Set<string>>(new Set());
   const [mistakeReasons, setMistakeReasons] = useState<Record<string, string>>({});
   const [mistakeNotes, setMistakeNotes] = useState<Record<string, string>>({});
+  const [isLocallyApproved, setIsLocallyApproved] = useState(false);
+
+  useEffect(() => {
+    setIsLocallyApproved(false);
+  }, [scorecard?.id]);
 
   useEffect(() => {
     if (!scorecard) return;
@@ -382,7 +387,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
             : '✅ Verified review submitted successfully!')
         );
         if (scorecard) {
-          scorecard.status = 'approved';
+          setIsLocallyApproved(true);
         }
       } else {
         alert('Error submitting review: ' + (data.message || 'Failed to submit review'));
@@ -1281,7 +1286,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                   type="button"
                   className="btn btn-primary btn-sm"
                   onClick={handleSubmitReview}
-                  disabled={reviewSubmitting || !canSubmitReview || scorecard?.status === 'approved'}
+                  disabled={reviewSubmitting || !canSubmitReview || isLocallyApproved || scorecard?.status === 'approved'}
                   style={{ fontWeight: 800, fontSize: '12px', padding: '6px 16px' }}
                 >
                   {reviewSubmitting 
@@ -1290,7 +1295,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                       ? `⏳ Reading & Reflection (${reviewSecondsRemaining}s)`
                       : !isReviewComplete
                         ? `🔍 Verify Mistakes (${reviewedMistakesCount}/${questionsNeedingReview.length})`
-                        : scorecard?.status === 'approved'
+                        : (isLocallyApproved || scorecard?.status === 'approved')
                           ? '✅ Review Verified & Approved'
                           : `🚀 Complete Verified Review (${reviewedMistakesCount}/${questionsNeedingReview.length})`
                   }

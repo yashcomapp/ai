@@ -292,11 +292,6 @@ function TopicPracticeContent() {
   };
 
   useEffect(() => {
-    if ((user as any)?.autonomous) {
-      setError('Access Denied. Practice sessions are restricted for this student account.');
-      setLoading(false);
-      return;
-    }
     if (topicCode) {
       fetchQuestions();
     } else {
@@ -308,8 +303,8 @@ function TopicPracticeContent() {
   
 
   const handleRunCheck = async () => {
-    const stream = await startCameraStream();
-    if (!stream) {
+    const res = await startCameraStream();
+    if (!res?.success) {
       const confirmBypass = window.confirm(
         "⚠️ Camera access failed or denied. Do you want to proceed with practice anyway?"
       );

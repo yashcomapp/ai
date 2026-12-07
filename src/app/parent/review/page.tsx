@@ -628,7 +628,7 @@ export default function ParentReviewPanel() {
       const { score, totalQuestions: qCount } = deriveScoreMetrics(item);
       g.totalQuestions += qCount;
       g.correctCount += score;
-      g.totalTimeSeconds += (qCount * 90); // Estimated 90s per question
+      g.totalTimeSeconds += Number(item.durationSpent) || (qCount * 90); // Fallback 90s per question
       const isItemApproved = isReviewApproved(item);
       if (!isItemApproved) {
         g.isApproved = false;

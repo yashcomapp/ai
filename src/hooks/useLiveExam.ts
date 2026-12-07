@@ -66,6 +66,7 @@ export function useLiveExam({
 
   const [violationLogs, setViolationLogs] = useState<ViolationLogEntry[]>([]);
   const violationLogsRef = useRef<ViolationLogEntry[]>([]);
+  const heartbeatIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const appendViolationLog = useCallback((entry: ViolationLogEntry) => {
     if (violationLogsRef.current.length >= 30) return;
@@ -472,10 +473,18 @@ export function useLiveExam({
     try {
       await createLiveSession(sId, initialData);
       
+      if (heartbeatIntervalRef.current) {
+        clearInterval(heartbeatIntervalRef.current);
+        heartbeatIntervalRef.current = null;
+      }
+
       // Fallback heartbeat only if a proctor is actively watching and no metrics have synced in the last 30 seconds
-      const heartbeatInterval = setInterval(async () => {
+      heartbeatIntervalRef.current = setInterval(async () => {
         if (!liveSessionActiveRef.current) {
-          clearInterval(heartbeatInterval);
+          if (heartbeatIntervalRef.current) {
+            clearInterval(heartbeatIntervalRef.current);
+            heartbeatIntervalRef.current = null;
+          }
           return;
         }
         if (!isProctorActiveRef.current) {
@@ -647,6 +656,10 @@ export function useLiveExam({
   };
 
   const cleanupProctoring = () => {
+    if (heartbeatIntervalRef.current) {
+      clearInterval(heartbeatIntervalRef.current);
+      heartbeatIntervalRef.current = null;
+    }
     if (syncTimeoutRef.current) {
       clearTimeout(syncTimeoutRef.current);
       syncTimeoutRef.current = null;
@@ -780,12 +793,13 @@ export function useLiveExam({
   };
 
   const stopCameraStream = () => {
+    const streamToStop = activeStreamRef.current || cameraStream;
     cleanupProctoring();
     activeStreamRef.current = null;
-    if (cameraStream) {
-      cameraStream.getTracks().forEach(track => track.stop());
-      setCameraStream(null);
+    if (streamToStop) {
+      streamToStop.getTracks().forEach(track => track.stop());
     }
+    setCameraStream(null);
   };
 
   return {

@@ -436,7 +436,6 @@ function TakeSubjectiveExamContent() {
   };
 
   const handleAutoSubmit = () => {
-    alert('⏰ Time is up! Submitting your subjective attempt now.');
     handleSubmitExam();
   };
 
