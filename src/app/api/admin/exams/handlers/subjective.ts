@@ -246,7 +246,7 @@ export async function GET(req: NextRequest) {
             );
           });
         }
-        fetchQueries.push(adminDb.collection('subjectiveReviews').where('examId', '==', examId).get());
+        fetchQueries.push(adminDb.collection('subjectiveReviews').where('examId', '==', resolvedExamId).get());
 
         const querySnaps = await Promise.all(fetchQueries);
         const classSnap = querySnaps[querySnaps.length - 1];
@@ -358,7 +358,7 @@ export async function GET(req: NextRequest) {
     let isCompleted = true;
     try {
       const assignmentsSnap = await adminDb.collection('subjectiveAssignments')
-        .where('examId', '==', examId)
+        .where('examId', '==', resolvedExamId)
         .get();
       assignmentsSnap.docs.forEach(doc => {
         const data = doc.data();

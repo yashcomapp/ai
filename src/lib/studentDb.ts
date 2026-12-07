@@ -282,7 +282,10 @@ export async function loadStudentCoreData(
         adminDb.collection('studentTopicMastery')
           .where('studentCode', '==', studentCode)
           .get(),
-        Promise.resolve({ docs: [] } as any), // Rule C1: dropped subjectiveAttempts
+        adminDb.collection('subjectiveAttempts')
+          .where('studentCode', '==', studentCode)
+          .select('examId', 'status', 'submittedAt', 'completedAt', 'createdAt', 'totalMarks', 'finalScore', 'parentScore', 'peerScore', 'isFinalReviewed', 'examTitle', 'subject', 'title')
+          .get(),
         adminDb.collection('examAttempts')
           .where('studentCode', '==', studentCode)
           .select(...EXAM_ATTEMPT_SSOT_FIELDS)

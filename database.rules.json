@@ -2,14 +2,14 @@
   "rules": {
     "webrtcSignaling": {
       "$sessionId": {
-        ".read": "auth != null",
-        ".write": "auth != null"
+        ".read": "auth != null && (auth.token.role == 'admin' || (auth.token.studentCode != null && $sessionId.endsWith('_' + auth.token.studentCode)))",
+        ".write": "auth != null && (auth.token.role == 'admin' || (auth.token.studentCode != null && $sessionId.endsWith('_' + auth.token.studentCode)))"
       }
     },
     "proctorPresence": {
       ".read": "auth != null",
       "$adminUid": {
-        ".write": "auth != null"
+        ".write": "auth != null && auth.uid == $adminUid && auth.token.role == 'admin'"
       }
     },
     ".read": false,

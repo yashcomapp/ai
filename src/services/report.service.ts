@@ -3,6 +3,7 @@ import { getStudentMode } from '@/types/user.types';
 import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
 import { isDemoUser } from '@/lib/studentDb';
+import { ExamService } from '@/services/exam.service';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { StudentRepository } from '@/repositories/student.repository';
@@ -1301,46 +1302,22 @@ export class ReportService {
     let deletedReviewsCount = 0;
     let deletedSubjAttemptsCount = 0;
 
-    if (objExamIds.length > 0) {
-      const chunks = chunkArray(objExamIds, 10);
-      const snaps = await Promise.all(
-        chunks.map(chunk => 
-          adminDb.collection('reviews')
-            .where('examId', 'in', chunk)
-            .get()
-        )
-      );
-
-      const allDocs = snaps.flatMap(snap => snap.docs);
-      deletedReviewsCount = allDocs.length;
-
-      for (let i = 0; i < allDocs.length; i += 500) {
-        const batch = adminDb.batch();
-        const docChunk = allDocs.slice(i, i + 500);
-        docChunk.forEach(doc => batch.delete(doc.ref));
-        await batch.commit();
-      }
+    for (const oExamId of objExamIds) {
+      const res = await ExamService.resetExamAttemptsAndRecordsForReassignment({
+        examId: oExamId,
+        type: 'objective',
+        targetType: 'batch'
+      });
+      deletedReviewsCount += res.reviewsDeleted;
     }
 
-    if (subjExamIds.length > 0) {
-      const chunks = chunkArray(subjExamIds, 10);
-      const snaps = await Promise.all(
-        chunks.map(chunk => 
-          adminDb.collection('subjectiveAttempts')
-            .where('examId', 'in', chunk)
-            .get()
-        )
-      );
-
-      const allDocs = snaps.flatMap(snap => snap.docs);
-      deletedSubjAttemptsCount = allDocs.length;
-
-      for (let i = 0; i < allDocs.length; i += 500) {
-        const batch = adminDb.batch();
-        const docChunk = allDocs.slice(i, i + 500);
-        docChunk.forEach(doc => batch.delete(doc.ref));
-        await batch.commit();
-      }
+    for (const sExamId of subjExamIds) {
+      const res = await ExamService.resetExamAttemptsAndRecordsForReassignment({
+        examId: sExamId,
+        type: 'subjective',
+        targetType: 'batch'
+      });
+      deletedSubjAttemptsCount += res.attemptsDeleted;
     }
 
     const cacheKey = `test-coverage-report-${subjectId}`;

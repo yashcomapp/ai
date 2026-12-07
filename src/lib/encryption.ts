@@ -8,7 +8,7 @@ function getEncryptionKey(): string {
   const key = process.env.ENCRYPTION_KEY;
   if (process.env.NODE_ENV === 'production') {
     if (!key || key === 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6') {
-      console.warn('⚠️ WARNING: ENCRYPTION_KEY environment variable is missing or insecure in production mode. Using default fallback key.');
+      throw new Error('FATAL: ENCRYPTION_KEY environment variable is missing or insecure in production mode.');
     }
   }
   return key || 'a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6';

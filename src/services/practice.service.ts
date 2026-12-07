@@ -402,7 +402,13 @@ export class PracticeService {
         createdAt: now
       };
       const recordToUpdate = existing || defaultRecord;
-      const updatedData = MasteryService.calculateTopicMasteryUpdate(recordToUpdate, evaluations, practiceExamCode);
+      const updatedData = MasteryService.calculateTopicMasteryUpdate(
+        recordToUpdate,
+        evaluations,
+        practiceExamCode,
+        now,
+        { skipPracticeAcceleration: true }
+      );
 
       // Ensure classification and required confidence are populated
       if (!updatedData.topicClassification) {

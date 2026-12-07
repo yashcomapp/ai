@@ -169,10 +169,7 @@ service cloud.firestore { match /databases/{database}/documents {
                        || (isParent() && isMyChildCode(resource.data.studentCode))
                        || (isStudent() && !isLimitedStudent()
                            && resource.data.studentCode == myStudentCode()));
-      allow create: if isAdmin()
-                    || (isStudent() && !isLimitedStudent()
-                        && isValidStudentCode(request.resource.data.studentCode)
-                        && request.resource.data.studentCode == myStudentCode());
+      allow create: if isAdmin();
       allow update: if isAdmin()
                     || (isStudent() && !isLimitedStudent()
                         && resource.data.studentCode == myStudentCode()
@@ -193,10 +190,7 @@ service cloud.firestore { match /databases/{database}/documents {
                        || (isParent() && isMyChildCode(resource.data.studentCode))
                        || (isStudent() && (!isLimitedStudent() || resource.data.status != 'completed')
                            && resource.data.studentCode == myStudentCode()));
-      allow create: if isAdmin()
-                    || (isStudent()
-                        && isValidStudentCode(request.resource.data.studentCode)
-                        && request.resource.data.studentCode == myStudentCode());
+      allow create: if isAdmin();
       allow update: if isAdmin()
                     || (isStudent()
                         && resource.data.studentCode == myStudentCode()
@@ -212,10 +206,7 @@ service cloud.firestore { match /databases/{database}/documents {
                        || (isParent() && isMyChildCode(resource.data.studentCode))
                        || (isStudent() && (!isLimitedStudent() || resource.data.status != 'completed')
                            && resource.data.studentCode == myStudentCode()));
-      allow create: if isAdmin()
-                    || (isStudent()
-                        && isValidStudentCode(request.resource.data.studentCode)
-                        && request.resource.data.studentCode == myStudentCode());
+      allow create: if isAdmin();
       allow update: if isAdmin()
                     || (isStudent()
                         && resource.data.studentCode == myStudentCode()
@@ -385,10 +376,7 @@ service cloud.firestore { match /databases/{database}/documents {
                        || (isParent() && isMyChildCode(resource.data.studentCode))
                        || (isStudent() && !isLimitedStudent()
                            && resource.data.studentCode == myStudentCode()));
-      allow create: if isAdmin()
-                    || (isStudent() && !isLimitedStudent()
-                        && isValidStudentCode(request.resource.data.studentCode)
-                        && request.resource.data.studentCode == myStudentCode());
+      allow create: if isAdmin();
       allow update: if isAdmin()
                     || (isParent()
                         && isMyChildCode(resource.data.studentCode)

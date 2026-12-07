@@ -132,7 +132,6 @@ export async function POST(request: Request) {
       
       await adminDb.collection('users').doc(studentId).update({
         rollNumber: rollNumber || '',
-        studentCode: rollNumber || '', // Keep studentCode synced as rollNumber
         feeStatus: feeStatus || 'pending',
         updatedAt: new Date()
       });

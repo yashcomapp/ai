@@ -136,28 +136,34 @@ export class InterventionService {
         });
 
         const FOURTEEN_DAYS_AGO = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
-        const pastExams = objectiveDocs.filter((ass: any) => {
-          const endAt = ass.endAt?.toDate ? ass.endAt.toDate() : new Date(ass.endAt);
-          return now > endAt && endAt > FOURTEEN_DAYS_AGO;
-        });
+        const pastExams = objectiveDocs
+          .map((doc: any) => (typeof doc.data === 'function' ? doc.data() : doc))
+          .filter((ass: any) => {
+            if (!ass || !ass.endAt) return false;
+            const endAt = ass.endAt?.toDate ? ass.endAt.toDate() : new Date(ass.endAt);
+            return !isNaN(endAt.getTime()) && now > endAt && endAt > FOURTEEN_DAYS_AGO;
+          });
 
         if (pastExams.length > 0) {
-          const pastExamIds = pastExams.map((e: any) => e.examId);
+          const pastExamIds = Array.from(new Set(pastExams.map((e: any) => e.examId).filter(Boolean))) as string[];
           const studentCodes = Array.from(studentMap.keys());
 
-          // Query reviews in chunks
+          // Query reviews in chunks of 10 for both studentCode and examId
           const chunkSize = 10;
           const attemptPromises: Promise<any>[] = [];
           for (let i = 0; i < studentCodes.length; i += chunkSize) {
-            const chunk = studentCodes.slice(i, i + chunkSize);
-            attemptPromises.push(
-              adminDb.collection('reviews')
-                .where('studentCode', 'in', chunk)
-                .where('examId', 'in', pastExamIds.slice(0, 10))
-                .select('studentCode', 'examId')
-                .get()
-                .catch(() => ({ docs: [] } as any))
-            );
+            const studentChunk = studentCodes.slice(i, i + chunkSize);
+            for (let j = 0; j < pastExamIds.length; j += chunkSize) {
+              const examChunk = pastExamIds.slice(j, j + chunkSize);
+              attemptPromises.push(
+                adminDb.collection('reviews')
+                  .where('studentCode', 'in', studentChunk)
+                  .where('examId', 'in', examChunk)
+                  .select('studentCode', 'examId')
+                  .get()
+                  .catch(() => ({ docs: [] } as any))
+              );
+            }
           }
 
           const attemptSnaps = await Promise.all(attemptPromises);

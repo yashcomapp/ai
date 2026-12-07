@@ -57,7 +57,8 @@ export class MasteryService {
       examCategory?: string;
     }[],
     examId: string,
-    sessionTimestamp?: Date | string | number
+    sessionTimestamp?: Date | string | number,
+    options?: { skipPracticeAcceleration?: boolean }
   ): any {
     const eventDate = (() => {
       if (!sessionTimestamp) return new Date();
@@ -70,6 +71,8 @@ export class MasteryService {
     let questionsWrongDelta = 0;
     let weightedPointsPossibleDelta = 0;
     let weightedPointsEarnedDelta = 0;
+    let sessionAttemptedCount = 0;
+    let sessionCorrectCount = 0;
 
     // Track previous attempt state per question to support remediation and prevent denominator inflation
     const existingHistoryMap = new Map<string, QuestionHistoryItem>();
@@ -86,6 +89,7 @@ export class MasteryService {
       const isFoundation = (ev as any).examCategory === 'foundation';
 
       questionsAttemptedDelta += 1;
+      sessionAttemptedCount += 1;
 
       // Handle subjective partial credit or objective boolean isCorrect
       let earnedRatio: number;
@@ -97,6 +101,7 @@ export class MasteryService {
         isPassed = !!ev.isCorrect;
         earnedRatio = isPassed ? 1 : 0;
       }
+      if (isPassed) sessionCorrectCount += 1;
 
       const prevAttempt = existingHistoryMap.get(ev.id);
       const isRemediation = Boolean(prevAttempt && !prevAttempt.wasCorrect && isPassed);
@@ -161,8 +166,8 @@ export class MasteryService {
     // Pedagogical Practice Acceleration Invariant:
     // When a student completes a practice session with high accuracy (>= 80% or 100%),
     // current demonstrated mastery must not be dampened by historical denominator inflation from old exam mistakes.
-    if (isPractice && evaluations.length > 0) {
-      const correctRatio = questionsAttemptedDelta > 0 ? (questionsCorrectDelta / questionsAttemptedDelta) : 0;
+    if (isPractice && evaluations.length > 0 && !options?.skipPracticeAcceleration) {
+      const correctRatio = sessionAttemptedCount > 0 ? (sessionCorrectCount / sessionAttemptedCount) : 0;
       if (correctRatio >= 0.8) {
         const prevMastery = Number(existing.mastery || 0);
         const gain = correctRatio >= 1

@@ -508,17 +508,43 @@ export class AttemptService {
         tx.set(m.ref, data, { merge: true });
       });
 
-      // Write 5. Update Proctoring Integrity Score
+      // Write 5. Update Proctoring Integrity Score (accumulate weekly totals across sessions)
       if (integrityRef) {
-        const { integrityScore } = IntegrityService.calculateScore(tabViolations, proctoringViolations);
+        const prevTab = Number(integrityData?.tabViolations || 0);
+        const prevNoFace = Number(integrityData?.noFaceCount || 0);
+        const prevMultipleFaces = Number(integrityData?.multipleFacesCount || 0);
+        const prevLookingAway = Number(integrityData?.lookingAwayCount || 0);
+        const prevHeadMovement = Number(integrityData?.headMovementCount || 0);
+        const prevSessions = Number(integrityData?.totalSessions || 0);
+
+        const totalTab = prevTab + (tabViolations || 0);
+        const totalNoFace = prevNoFace + (proctoringViolations?.noFace || 0);
+        const totalMultipleFaces = prevMultipleFaces + (proctoringViolations?.multipleFaces || 0);
+        const totalLookingAway = prevLookingAway + (proctoringViolations?.lookingAway || 0);
+        const totalHeadMovement = prevHeadMovement + (proctoringViolations?.headMovement || 0);
+
+        const { integrityScore } = IntegrityService.calculateScore(totalTab, {
+          noFace: totalNoFace,
+          multipleFaces: totalMultipleFaces,
+          lookingAway: totalLookingAway,
+          headMovement: totalHeadMovement
+        });
 
         tx.set(integrityRef, {
           studentCode,
           year,
           week,
-          integrityScore: integrityScore,
-          violationsCount: (tabViolations || 0) + (proctoringViolations?.noFace || 0) + (proctoringViolations?.lookingAway || 0) + (proctoringViolations?.multipleFaces || 0) + (proctoringViolations?.headMovement || 0),
-          weekStart: admin.firestore.FieldValue.serverTimestamp()
+          integrityScore,
+          score: integrityScore,
+          totalSessions: prevSessions + 1,
+          tabViolations: totalTab,
+          noFaceCount: totalNoFace,
+          multipleFacesCount: totalMultipleFaces,
+          lookingAwayCount: totalLookingAway,
+          headMovementCount: totalHeadMovement,
+          violationsCount: totalTab + totalNoFace + totalMultipleFaces + totalLookingAway + totalHeadMovement,
+          ...(integrityData ? {} : { weekStart: admin.firestore.FieldValue.serverTimestamp() }),
+          updatedAt: admin.firestore.FieldValue.serverTimestamp()
         }, { merge: true });
       }
 

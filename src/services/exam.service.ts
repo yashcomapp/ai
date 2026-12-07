@@ -256,8 +256,7 @@ export class ExamService {
       }
       const isApprovedByEval = evalMap.has(revDoc.id) || (data.examId && evalMap.has(data.examId));
       const hasCompletedReflection = Boolean(data.wrongAnswerReasons && Object.keys(data.wrongAnswerReasons).length > 0);
-      const isAwaitingParentOnly = data.status === 'pending';
-      if (isApprovedByEval || isAwaitingParentOnly || hasCompletedReflection || isAutonomous) {
+      if (isApprovedByEval || hasCompletedReflection || isAutonomous) {
         // Auto-heal status in Firestore
         revDoc.ref.update({ status: 'approved', updatedAt: new Date() }).catch(() => null);
       } else {

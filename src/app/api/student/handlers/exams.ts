@@ -280,7 +280,7 @@ export async function GET(req: NextRequest) {
               studentName,
               examId,
               examData,
-              questions: secureQuestions,
+              questions: rawQuestions,
               userAnswers,
               durationSpent: Math.floor(elapsedMs / 1000),
               tabViolations: attemptData.tabViolations || 0,
@@ -392,6 +392,20 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ message: 'Missing examId or studentCode' }, { status: 400 });
       }
       const attemptRef = adminDb.collection('examAttempts').doc(`${examId}_${studentCode}`);
+      const attemptSnap = await attemptRef.get();
+      if (!attemptSnap.exists) {
+        return NextResponse.json({ message: 'Attempt record not found.' }, { status: 404 });
+      }
+      const attemptData = attemptSnap.data()!;
+      if (attemptData.studentCode !== studentCode) {
+        return NextResponse.json({ message: 'Access denied to this attempt.' }, { status: 403 });
+      }
+      if (attemptData.status === 'in-progress') {
+        return NextResponse.json({ success: true, message: 'Exam already in progress.' });
+      }
+      if (attemptData.status !== 'precheck') {
+        return NextResponse.json({ message: 'Exam attempt cannot be started from its current state.' }, { status: 409 });
+      }
       await attemptRef.update({
         status: 'in-progress',
         startedAt: admin.firestore.FieldValue.serverTimestamp()

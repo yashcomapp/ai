@@ -500,6 +500,20 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ message: 'Missing parameters (attemptId, studentCode).' }, { status: 400 });
       }
       const attemptRef = adminDb.collection('subjectiveAttempts').doc(attemptId);
+      const snap = await attemptRef.get();
+      if (!snap.exists) {
+        return NextResponse.json({ message: 'Attempt document not found.' }, { status: 404 });
+      }
+      const attemptData = snap.data()!;
+      if (attemptData.studentCode !== studentCode) {
+        return NextResponse.json({ message: 'Access denied to this attempt.' }, { status: 403 });
+      }
+      if (attemptData.status === 'in-progress') {
+        return NextResponse.json({ success: true, message: 'Subjective exam already in progress.' });
+      }
+      if (attemptData.status !== 'precheck') {
+        return NextResponse.json({ message: 'Subjective exam cannot be started from its current state.' }, { status: 409 });
+      }
       await attemptRef.update({
         status: 'in-progress',
         startedAt: admin.firestore.FieldValue.serverTimestamp()
