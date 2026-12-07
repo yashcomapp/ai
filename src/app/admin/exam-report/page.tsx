@@ -15,6 +15,20 @@ import { Student } from '@/types/user.types';
 import { Exam } from '@/types/exam.types';
 import { sortBatchesAscending } from '@/lib/batchUtils';
 import { ViolationLogEntry } from '@/types/attempt.types';
+import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/common/WhatsAppFieldSelectModal';
+
+const EXAM_WA_FIELDS: WhatsAppFieldOption[] = [
+  { key: 'criticalInsights', label: 'Critical Exam Analysis & Alert Banner', description: 'Hindi alert for blind guessing, rushed paper & penalty traps' },
+  { key: 'kpiSummary', label: 'KPI Summary Bar', description: 'Assigned, Submitted, Absent, Highest, Batch Avg' },
+  { key: 'rank', label: 'Rank', description: 'Student rank in exam' },
+  { key: 'score', label: 'Score & Percentage', description: 'Marks obtained and % chip' },
+  { key: 'breakdown', label: 'Question Breakdown', description: 'Correct ✅ / Wrong ❌ / Unattempted ⚪' },
+  { key: 'accuracy', label: 'Accuracy %', description: 'Accuracy percentage chip' },
+  { key: 'avgPace', label: 'Pace (s/Q)', description: 'Average seconds per question' },
+  { key: 'timeTaken', label: 'Time Taken', description: 'Total time spent in exam' },
+  { key: 'remark', label: 'Insight / Remark', description: 'Performance badge (Outstanding, Strong, Penalty Trap, etc.)' },
+  { key: 'absentList', label: 'Absent Students Section', description: 'List of students who did not attempt' },
+];
 
 interface Attempt {
   id: string;
@@ -942,13 +956,16 @@ function ExamReportContent() {
     return 'var(--danger)';
   };
 
+  const [showExamWaFieldModal, setShowExamWaFieldModal] = useState(false);
+
   // High-Resolution WhatsApp Result Card Exporter
-  const handleExportWhatsAppImage = async () => {
+  const handleExportWhatsAppImage = async (selectedFields?: string[]) => {
     if (typeof window === 'undefined' || !exam) return;
     if (attempts.length === 0) {
       alert('No student submissions to export yet.');
       return;
     }
+    const hasField = (key: string) => !selectedFields || selectedFields.includes(key);
 
     setExportingImage(true);
 
@@ -1182,32 +1199,32 @@ function ExamReportContent() {
 
         return `
           <tr style="border-bottom: 1px solid #e2e8f0; height: 42px; ${blunderStyle}">
-            <td style="padding: 8px 10px; text-align: center; font-weight: 900; font-size: 13.5px; color: #0f172a;">${rankBadge}</td>
+            ${hasField('rank') ? `<td style="padding: 8px 10px; text-align: center; font-weight: 900; font-size: 13.5px; color: #0f172a;">${rankBadge}</td>` : ''}
             <td style="padding: 8px 14px; font-weight: 800; font-size: 14.5px; color: #0f172a; white-space: nowrap;">
               ${displayName}${modeBadge}
               ${a.isLate ? '<span style="margin-left: 6px; font-size: 10px; padding: 2px 6px; background: #fee2e2; color: #991b1b; border: 1.5px solid #fca5a5; border-radius: 4px; font-weight: 900;">LATE</span>' : ''}
             </td>
-            <td style="padding: 8px 12px; text-align: center; white-space: nowrap;">
+            ${hasField('score') ? `<td style="padding: 8px 12px; text-align: center; white-space: nowrap;">
               <strong style="font-size: 14.5px; color: ${(a.score ?? 0) < 0 ? '#991b1b' : '#0f172a'}; font-weight: 900;">${a.score ?? 0}</strong> <span style="font-size: 12px; color: #64748b; font-weight: 700;">/ ${a.totalMarks}</span>
               <span style="margin-left: 6px;">${getScoreChip(a.percentage)}</span>
-            </td>
-            <td style="padding: 8px 12px; text-align: center; font-size: 13px; white-space: nowrap;">
+            </td>` : ''}
+            ${hasField('breakdown') ? `<td style="padding: 8px 12px; text-align: center; font-size: 13px; white-space: nowrap;">
               <span style="color: #14532d; font-weight: 800;">${stats.correctCount}✅</span>
               <span style="color: #991b1b; font-weight: 800; margin-left: 6px;">${stats.wrongCount}❌</span>
               <span style="color: #475569; font-weight: 700; margin-left: 6px;">${stats.unattemptedCount}⚪</span>
-            </td>
-            <td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
+            </td>` : ''}
+            ${hasField('accuracy') ? `<td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
               ${getScoreChip(stats.accuracy)}
-            </td>
-            <td style="padding: 8px 10px; text-align: center; font-size: 13px; color: ${paceColorHex}; font-weight: 800; white-space: nowrap;">
+            </td>` : ''}
+            ${hasField('avgPace') ? `<td style="padding: 8px 10px; text-align: center; font-size: 13px; color: ${paceColorHex}; font-weight: 800; white-space: nowrap;">
               ${stats.avgPaceSec ? `${stats.avgPaceSec}s` : '-'}
-            </td>
-            <td style="padding: 8px 10px; text-align: center; font-size: 12.5px; color: #475569; font-weight: 700; white-space: nowrap;">
+            </td>` : ''}
+            ${hasField('timeTaken') ? `<td style="padding: 8px 10px; text-align: center; font-size: 12.5px; color: #475569; font-weight: 700; white-space: nowrap;">
               ${formatSeconds(getReviewTimeTaken(a))}
-            </td>
-            <td style="padding: 8px 12px; text-align: center; white-space: nowrap;">
+            </td>` : ''}
+            ${hasField('remark') ? `<td style="padding: 8px 12px; text-align: center; white-space: nowrap;">
               ${remarkHtml}
-            </td>
+            </td>` : ''}
           </tr>
         `;
       }).join('');
@@ -1250,6 +1267,7 @@ function ExamReportContent() {
             </div>
           </div>
 
+          ${hasField('kpiSummary') ? `
           <!-- KPI Summary: Single Compact Line (SS3 Standard) -->
           <div style="display: flex; align-items: center; justify-content: space-around; background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 7px 14px; margin-bottom: 12px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
             <div style="display: flex; align-items: baseline; gap: 5px;">
@@ -1278,22 +1296,22 @@ function ExamReportContent() {
               <strong style="font-size: 15px; font-weight: 900; color: ${getDeepScoreColor(avgPct)};">${avgPct}%</strong>
             </div>
           </div>
+          ` : ''}
 
-          <!-- Top Critical Exam Insights Alert Banner (Hindi) -->
-          ${topHindiAlertHtml}
+          ${hasField('criticalInsights') ? topHindiAlertHtml : ''}
 
           <!-- Table with Executive Dark Navy Header for Maximum Legibility -->
           <table style="width: 100%; border-collapse: collapse; border: 1.5px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
             <thead>
               <tr style="background: #0f172a; color: #ffffff; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; height: 42px;">
-                <th style="padding: 10px 10px; text-align: center; width: 55px;">Rank</th>
+                ${hasField('rank') ? '<th style="padding: 10px 10px; text-align: center; width: 55px;">Rank</th>' : ''}
                 <th style="padding: 10px 14px; text-align: left;">Student Name</th>
-                <th style="padding: 10px 12px; text-align: center; width: 145px;">Score</th>
-                <th style="padding: 10px 12px; text-align: center; width: 140px;">Breakdown</th>
-                <th style="padding: 10px 10px; text-align: center; width: 95px;">Accuracy</th>
-                <th style="padding: 10px 10px; text-align: center; width: 75px;">Pace</th>
-                <th style="padding: 10px 10px; text-align: center; width: 80px;">Time</th>
-                <th style="padding: 10px 12px; text-align: center; width: 190px;">Insight</th>
+                ${hasField('score') ? '<th style="padding: 10px 12px; text-align: center; width: 145px;">Score</th>' : ''}
+                ${hasField('breakdown') ? '<th style="padding: 10px 12px; text-align: center; width: 140px;">Breakdown</th>' : ''}
+                ${hasField('accuracy') ? '<th style="padding: 10px 10px; text-align: center; width: 95px;">Accuracy</th>' : ''}
+                ${hasField('avgPace') ? '<th style="padding: 10px 10px; text-align: center; width: 75px;">Pace</th>' : ''}
+                ${hasField('timeTaken') ? '<th style="padding: 10px 10px; text-align: center; width: 80px;">Time</th>' : ''}
+                ${hasField('remark') ? '<th style="padding: 10px 12px; text-align: center; width: 190px;">Insight</th>' : ''}
               </tr>
             </thead>
             <tbody>
@@ -1302,7 +1320,7 @@ function ExamReportContent() {
           </table>
 
           <!-- Absent Box -->
-          ${absentHtml}
+          ${hasField('absentList') ? absentHtml : ''}
 
           <!-- Footer -->
           <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 16px; font-size: 11.5px; color: #475569; border-top: 1.5px solid #e2e8f0; padding-top: 12px;">
@@ -1453,7 +1471,13 @@ function ExamReportContent() {
             
             <button 
               className="btn" 
-              onClick={handleExportWhatsAppImage}
+              onClick={() => {
+                if (attempts.length === 0) {
+                  alert('No student submissions to export yet.');
+                  return;
+                }
+                setShowExamWaFieldModal(true);
+              }}
               disabled={exportingImage}
               style={{ 
                 display: 'inline-flex', 
@@ -3158,6 +3182,19 @@ function ExamReportContent() {
         </div>
       )}
 
+      <WhatsAppFieldSelectModal
+        isOpen={showExamWaFieldModal}
+        title="Select Fields for Exam WhatsApp Card"
+        subtitle="Choose which sections and columns to include in the exam report image."
+        fields={EXAM_WA_FIELDS}
+        storageKey="los_wa_fields_exam_report"
+        confirmLabel="Export WhatsApp Image"
+        onClose={() => setShowExamWaFieldModal(false)}
+        onConfirm={(fields) => {
+          setShowExamWaFieldModal(false);
+          handleExportWhatsAppImage(fields);
+        }}
+      />
     </div>
   );
 }

@@ -120,6 +120,7 @@ export interface StudentLqCardExportParams {
   parentMobile?: string;
   whatsAppMode?: 'app' | 'web';
   triggerWhatsApp?: boolean;
+  selectedFields?: string[];
 }
 
 /**
@@ -143,8 +144,11 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
     commentsText = '',
     parentMobile = student.parentMobile || '',
     whatsAppMode = 'app',
-    triggerWhatsApp = true
+    triggerWhatsApp = true,
+    selectedFields
   } = params;
+
+  const hasField = (key: string) => !selectedFields || selectedFields.includes(key);
 
   const html2canvas = await loadHtml2Canvas();
   if (!html2canvas) {
@@ -250,8 +254,9 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
       </div>
 
       <!-- Hero Score & 4-Pillar KPI Overview -->
-      <div style="display: grid; grid-template-columns: 280px 1fr; gap: 18px; margin-bottom: 20px;">
+      <div style="display: grid; grid-template-columns: ${hasField('overallLq') ? '280px 1fr' : '1fr'}; gap: 18px; margin-bottom: 20px;">
         
+        ${hasField('overallLq') ? `
         <!-- Big Radial / Composite Score Card -->
         <div style="background: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 14px; padding: 20px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; box-shadow: 0 2px 8px rgba(0,0,0,0.04);">
           <div style="font-size: 11.5px; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 8px;">
@@ -267,10 +272,12 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
             Learning Quotient (LQ) • ${tierLabel}
           </div>
         </div>
+        ` : ''}
 
         <!-- 4 Quick Highlight Cards -->
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px;">
           
+          ${hasField('examAvg') ? `
           <!-- Exam Card -->
           <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
             <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -281,7 +288,9 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
               Attendance: <strong style="color: #0f172a;">${attendanceRate}%</strong> • Exams: <strong style="color: #0f172a;">${completedExams}/${totalExams}</strong>
             </div>
           </div>
+          ` : ''}
 
+          ${hasField('conceptHealth') ? `
           <!-- Topic Mastery Card -->
           <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
             <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -292,7 +301,9 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
               Mastered: <strong style="color: #0f172a;">${masteredTopics}/${totalTopics} Topics</strong> (${averageRetention}% Retention)
             </div>
           </div>
+          ` : ''}
 
+          ${hasField('practiceEfforts') ? `
           <!-- Practice Efforts Card -->
           <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
             <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -303,7 +314,9 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
               Attempted: <strong style="color: #0f172a;">${totalQuestionsPracticed} Qs</strong> across <strong style="color: #0f172a;">${practicedTopicsCount} Topics</strong>
             </div>
           </div>
+          ` : ''}
 
+          ${hasField('practiceQuality') ? `
           <!-- Practice Quality Card -->
           <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
             <div style="display: flex; justify-content: space-between; align-items: center;">
@@ -314,10 +327,12 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
               Independent Accuracy Rate: <strong style="color: #0f172a;">${qualityScore}%</strong>
             </div>
           </div>
+          ` : ''}
 
         </div>
       </div>
 
+      ${(hasField('examAvg') || hasField('conceptHealth') || hasField('practiceEfforts') || hasField('practiceQuality')) ? `
       <!-- Core Academic Pillars Progress Breakdown -->
       <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 18px 22px; margin-bottom: 20px;">
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px;">
@@ -331,6 +346,7 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
 
         <div style="display: flex; flex-direction: column; gap: 14px;">
           
+          ${hasField('examAvg') ? `
           <!-- Pillar 1: Exam Performance -->
           <div>
             <div style="display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 800; margin-bottom: 5px;">
@@ -341,7 +357,9 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
               <div style="width: ${examScore}%; height: 100%; background: ${examColor}; border-radius: 5px;"></div>
             </div>
           </div>
+          ` : ''}
 
+          ${hasField('conceptHealth') ? `
           <!-- Pillar 2: Topic Mastery -->
           <div>
             <div style="display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 800; margin-bottom: 5px;">
@@ -352,7 +370,9 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
               <div style="width: ${masteryScore}%; height: 100%; background: ${masteryColor}; border-radius: 5px;"></div>
             </div>
           </div>
+          ` : ''}
 
+          ${hasField('practiceEfforts') ? `
           <!-- Pillar 3: Practice Efforts -->
           <div>
             <div style="display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 800; margin-bottom: 5px;">
@@ -363,7 +383,9 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
               <div style="width: ${effortsScore}%; height: 100%; background: ${effortsColor}; border-radius: 5px;"></div>
             </div>
           </div>
+          ` : ''}
 
+          ${hasField('practiceQuality') ? `
           <!-- Pillar 4: Practice Quality -->
           <div>
             <div style="display: flex; justify-content: space-between; font-size: 12.5px; font-weight: 800; margin-bottom: 5px;">
@@ -374,10 +396,13 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
               <div style="width: ${qualityScore}%; height: 100%; background: ${qualityColor}; border-radius: 5px;"></div>
             </div>
           </div>
+          ` : ''}
 
         </div>
       </div>
+      ` : ''}
 
+      ${hasField('educatorFeedback') ? `
       <!-- Teacher's Diagnostic Feedback in High-Contrast Bullet List Format -->
       <div style="margin-bottom: 20px; padding: 16px 20px; background: #f8fafc; border: 1.5px solid #cbd5e1; border-left: 5px solid #0284c7; border-radius: 10px;">
         <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 10px;">
@@ -401,6 +426,7 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
           </li>
         </ul>
       </div>
+      ` : ''}
 
       <!-- Institutional Integrity & Exam Discipline Note -->
       <div style="margin-bottom: 18px; padding: 12px 18px; background: #f0fdf4; border: 1.5px solid #bbf7d0; border-radius: 10px; display: flex; align-items: center; justify-content: space-between;">
@@ -557,6 +583,7 @@ export interface BatchLqCardExportParams {
   batchName: string;
   duration?: string | number;
   students: BatchStudentLqItem[];
+  selectedFields?: string[];
 }
 
 function getBatchStudentLqInsight(s: BatchStudentLqItem): { text: string; bg: string; color: string; border: string } {
@@ -627,7 +654,8 @@ export async function exportBatchLqCardImage(params: BatchLqCardExportParams): P
     throw new Error('Image export is only available in browser environments.');
   }
 
-  const { batchName, duration = 'monthly', students } = params;
+  const { batchName, duration = 'monthly', students, selectedFields } = params;
+  const hasField = (key: string) => !selectedFields || selectedFields.includes(key);
 
   if (students.length === 0) {
     alert('No students to export in this batch.');
@@ -697,30 +725,30 @@ export async function exportBatchLqCardImage(params: BatchLqCardExportParams): P
 
     return `
       <tr style="${borderStyle} height: 42px; background-color: ${effectiveRowBg};">
-        <td style="padding: 8px 10px; text-align: center; font-weight: 900; font-size: 13.5px; color: #0f172a;">${effectiveRankBadge}</td>
+        ${hasField('rank') ? `<td style="padding: 8px 10px; text-align: center; font-weight: 900; font-size: 13.5px; color: #0f172a;">${effectiveRankBadge}</td>` : ''}
         <td style="padding: 8px 14px; font-weight: 800; font-size: 14.5px; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap;">
           ${displayName}${getReportStudentModeBadge(s)}
         </td>
-        <td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
+        ${hasField('lqScore') ? `<td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
           ${getScoreChip(s.overallQuotient, true)}
-        </td>
-        <td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
+        </td>` : ''}
+        ${hasField('examAvg') ? `<td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
           ${getScoreChip(s.examScore)}
-        </td>
-        <td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
+        </td>` : ''}
+        ${hasField('mastery') ? `<td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
           ${getScoreChip(s.healthScore)}
-        </td>
-        <td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
+        </td>` : ''}
+        ${hasField('efforts') ? `<td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
           ${getScoreChip(s.practiceScore)}
-        </td>
-        <td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
+        </td>` : ''}
+        ${hasField('quality') ? `<td style="padding: 8px 10px; text-align: center; white-space: nowrap;">
           ${getScoreChip(s.qualityScore)}
-        </td>
-        <td style="padding: 8px 12px; text-align: center; white-space: nowrap;">
+        </td>` : ''}
+        ${hasField('insight') ? `<td style="padding: 8px 12px; text-align: center; white-space: nowrap;">
           <span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: ${insight.bg}; color: ${insight.color}; border: 1.5px solid ${insight.border}; white-space: nowrap;">
             ${insight.text}
           </span>
-        </td>
+        </td>` : ''}
       </tr>
     `;
   }).join('');
@@ -751,6 +779,7 @@ export async function exportBatchLqCardImage(params: BatchLqCardExportParams): P
         </div>
       </div>
 
+      ${hasField('kpiSummary') ? `
       <!-- KPI Summary Cards -->
       <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 20px;">
         <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 12px 14px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
@@ -774,19 +803,20 @@ export async function exportBatchLqCardImage(params: BatchLqCardExportParams): P
           <div style="font-size: 11.5px; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.6px; margin-top: 4px;">Practice Avg</div>
         </div>
       </div>
+      ` : ''}
 
       <!-- Table with Executive Dark Navy Header for Maximum Legibility -->
       <table style="width: 100%; border-collapse: collapse; border: 1.5px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
         <thead>
           <tr style="background: #0f172a; color: #ffffff; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; height: 42px;">
-            <th style="padding: 10px 10px; text-align: center; width: 60px;">Rank</th>
+            ${hasField('rank') ? '<th style="padding: 10px 10px; text-align: center; width: 60px;">Rank</th>' : ''}
             <th style="padding: 10px 14px; text-align: left;">Student Name</th>
-            <th style="padding: 10px 10px; text-align: center; width: 100px;">LQ Score</th>
-            <th style="padding: 10px 10px; text-align: center; width: 95px;">Exam Avg</th>
-            <th style="padding: 10px 10px; text-align: center; width: 95px;">Mastery</th>
-            <th style="padding: 10px 10px; text-align: center; width: 95px;">Efforts</th>
-            <th style="padding: 10px 10px; text-align: center; width: 95px;">Quality</th>
-            <th style="padding: 10px 12px; text-align: center; width: 210px;">Academic Insight</th>
+            ${hasField('lqScore') ? '<th style="padding: 10px 10px; text-align: center; width: 100px;">LQ Score</th>' : ''}
+            ${hasField('examAvg') ? '<th style="padding: 10px 10px; text-align: center; width: 95px;">Exam Avg</th>' : ''}
+            ${hasField('mastery') ? '<th style="padding: 10px 10px; text-align: center; width: 95px;">Mastery</th>' : ''}
+            ${hasField('efforts') ? '<th style="padding: 10px 10px; text-align: center; width: 95px;">Efforts</th>' : ''}
+            ${hasField('quality') ? '<th style="padding: 10px 10px; text-align: center; width: 95px;">Quality</th>' : ''}
+            ${hasField('insight') ? '<th style="padding: 10px 12px; text-align: center; width: 210px;">Academic Insight</th>' : ''}
           </tr>
         </thead>
         <tbody>

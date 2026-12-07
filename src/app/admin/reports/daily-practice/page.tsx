@@ -9,6 +9,22 @@ import { loadHtml2Canvas, formatReportStudentName, getScoreChip, getReportStuden
 import { playNotificationSound } from '@/lib/audioUtils';
 import { getStudentMode } from '@/types/user.types';
 import { sortBatchesAscending } from '@/lib/batchUtils';
+import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/common/WhatsAppFieldSelectModal';
+
+const DAILY_PRACTICE_WA_FIELDS: WhatsAppFieldOption[] = [
+  { key: 'kpiSummary', label: 'KPI Summary Cards', description: 'Students Active, All Topics Done, Sessions Done, Avg Accuracy, Avg Efforts' },
+  { key: 'coveredSection', label: 'All Assigned Topics Practiced Section', description: 'Students who have 0 pending topics' },
+  { key: 'pendingSection', label: 'Pending Practice Follow-Up Section', description: 'Students who have unattempted assigned topics' },
+  { key: 'rank', label: 'Rank / #', description: 'Student rank or row number' },
+  { key: 'topicCoverage', label: 'Topic Coverage', description: 'Practiced, mastered, and pending topic counts' },
+  { key: 'sessions', label: 'Sessions', description: 'Practice sessions count' },
+  { key: 'questions', label: 'Questions', description: 'Total questions attempted' },
+  { key: 'accuracy', label: 'Accuracy %', description: 'Average accuracy chip' },
+  { key: 'efforts', label: 'Efforts %', description: 'Efforts percentage chip' },
+  { key: 'mastery', label: 'Mastery %', description: 'Average mastery chip' },
+  { key: 'time', label: 'Time Spent', description: 'Total practice time' },
+  { key: 'remark', label: 'Remark', description: 'Practice track remark badge' },
+];
 
 interface StudentSummary {
   studentCode: string;
@@ -707,13 +723,16 @@ export default function DailyPracticeSummaryPage() {
     return null;
   };
 
+  const [showDpWaFieldModal, setShowDpWaFieldModal] = useState(false);
+
   // WhatsApp Image Export with clean separation of All Topics Covered vs Follow-up Required
-  const handleExportWhatsAppImage = async () => {
+  const handleExportWhatsAppImage = async (selectedFields?: string[]) => {
     if (typeof window === 'undefined') return;
     if (filteredStudents.length === 0) {
       alert('No student data to export for this selection.');
       return;
     }
+    const hasField = (key: string) => !selectedFields || selectedFields.includes(key);
 
     setExportingImage(true);
 
@@ -774,16 +793,16 @@ export default function DailyPracticeSummaryPage() {
 
         return `
           <tr style="background-color: ${rowBg}; border-bottom: ${rowBorder}; ${borderLeft}">
-            <td style="padding: 10px 10px; font-weight: 800; text-align: center;">${rankBadge}</td>
+            ${hasField('rank') ? `<td style="padding: 10px 10px; font-weight: 800; text-align: center;">${rankBadge}</td>` : ''}
             <td style="padding: 10px 12px; font-weight: 800; font-size: 13.5px; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap;">${displayName}${getReportStudentModeBadge(s)}</td>
-            <td style="padding: 10px 10px; text-align: center;">${topicCoverageChip}</td>
-            <td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #3b82f6;">${s.sessionsCount}</td>
-            <td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #6366f1;">${s.totalQuestions}</td>
-            <td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgAccuracy)}</td>
-            <td style="padding: 10px 10px; text-align: center;">${getScoreChip(effortPercent)}</td>
-            <td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgMastery)}</td>
-            <td style="padding: 10px 10px; font-weight: 700; text-align: center; color: #475569; font-size: 12px;">${formatTimeSpent(s.totalTimeSpent)}</td>
-            <td style="padding: 10px 14px; text-align: left; white-space: nowrap;">${remarkHtml}</td>
+            ${hasField('topicCoverage') ? `<td style="padding: 10px 10px; text-align: center;">${topicCoverageChip}</td>` : ''}
+            ${hasField('sessions') ? `<td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #3b82f6;">${s.sessionsCount}</td>` : ''}
+            ${hasField('questions') ? `<td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #6366f1;">${s.totalQuestions}</td>` : ''}
+            ${hasField('accuracy') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgAccuracy)}</td>` : ''}
+            ${hasField('efforts') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(effortPercent)}</td>` : ''}
+            ${hasField('mastery') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgMastery)}</td>` : ''}
+            ${hasField('time') ? `<td style="padding: 10px 10px; font-weight: 700; text-align: center; color: #475569; font-size: 12px;">${formatTimeSpent(s.totalTimeSpent)}</td>` : ''}
+            ${hasField('remark') ? `<td style="padding: 10px 14px; text-align: left; white-space: nowrap;">${remarkHtml}</td>` : ''}
           </tr>
         `;
       }).join('');
@@ -837,7 +856,7 @@ export default function DailyPracticeSummaryPage() {
           </div>
         </div>
 
-        <!-- KPI Strip -->
+        ${hasField('kpiSummary') ? `<!-- KPI Strip -->
         <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px;">
           <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
             <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Students Active</div>
@@ -859,10 +878,10 @@ export default function DailyPracticeSummaryPage() {
             <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Avg Efforts</div>
             <div style="font-size: 20px; font-weight: 900; color: #8b5cf6; margin-top: 2px;">${avgBatchEfforts}%</div>
           </div>
-        </div>
+        </div>` : ''}
 
-        ${fullyCoveredSectionHtml}
-        ${pendingSectionHtml}
+        ${hasField('coveredSection') ? fullyCoveredSectionHtml : ''}
+        ${hasField('pendingSection') ? pendingSectionHtml : ''}
 
         <!-- Active Students Table -->
         ${sortedActiveStudents.length > 0 ? `
@@ -870,16 +889,16 @@ export default function DailyPracticeSummaryPage() {
             <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
               <thead>
                 <tr style="background: #f1f5f9; border-bottom: 2px solid #cbd5e1;">
-                  <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569; width: 44px;">${isPerformanceRanked ? 'Rank' : '#'}</th>
+                  ${hasField('rank') ? `<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569; width: 44px;">${isPerformanceRanked ? 'Rank' : '#'}</th>` : ''}
                   <th style="padding: 8px 12px; font-weight: 800; text-align: left; color: #475569;">Student</th>
-                  <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Topic Coverage</th>
-                  <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Sessions</th>
-                  <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Questions</th>
-                  <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Accuracy</th>
-                  <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Efforts</th>
-                  <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Mastery</th>
-                  <th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Time</th>
-                  <th style="padding: 8px 14px; font-weight: 800; text-align: left; color: #475569; min-width: 250px;">Remark</th>
+                  ${hasField('topicCoverage') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Topic Coverage</th>' : ''}
+                  ${hasField('sessions') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Sessions</th>' : ''}
+                  ${hasField('questions') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Questions</th>' : ''}
+                  ${hasField('accuracy') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Accuracy</th>' : ''}
+                  ${hasField('efforts') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Efforts</th>' : ''}
+                  ${hasField('mastery') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Mastery</th>' : ''}
+                  ${hasField('time') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Time</th>' : ''}
+                  ${hasField('remark') ? '<th style="padding: 8px 14px; font-weight: 800; text-align: left; color: #475569; min-width: 250px;">Remark</th>' : ''}
                 </tr>
               </thead>
               <tbody>
@@ -1100,7 +1119,13 @@ export default function DailyPracticeSummaryPage() {
           <div>
             <button 
               className="btn"
-              onClick={handleExportWhatsAppImage}
+              onClick={() => {
+                if (filteredStudents.length === 0) {
+                  alert('No student data to export for this selection.');
+                  return;
+                }
+                setShowDpWaFieldModal(true);
+              }}
               disabled={exportingImage || loading}
               style={{ 
                 display: 'inline-flex', 
@@ -1667,6 +1692,20 @@ export default function DailyPracticeSummaryPage() {
           )}
         </div>
       </main>
+
+      <WhatsAppFieldSelectModal
+        isOpen={showDpWaFieldModal}
+        title="Select Fields for Practice WhatsApp Card"
+        subtitle="Choose which sections and columns to include in the practice track report image."
+        fields={DAILY_PRACTICE_WA_FIELDS}
+        storageKey="los_wa_fields_daily_practice"
+        confirmLabel="Export WhatsApp Card"
+        onClose={() => setShowDpWaFieldModal(false)}
+        onConfirm={(fields) => {
+          setShowDpWaFieldModal(false);
+          handleExportWhatsAppImage(fields);
+        }}
+      />
     </div>
   );
 }

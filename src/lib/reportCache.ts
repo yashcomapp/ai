@@ -96,10 +96,11 @@ export class ReportCacheManager {
     try {
       const expiry = Date.now() + ttlSeconds * 1000;
       const tags = generateKeyTags(key);
+      const sanitizedData = JSON.parse(JSON.stringify(data));
       await adminDb.collection('reportCache').doc(key).set({
         key,
         tags,
-        data,
+        data: sanitizedData,
         expiry,
         expiresAt: new Date(expiry),
         ttl: new Date(expiry),

@@ -7,6 +7,27 @@ import { useReports } from '@/hooks/useReports';
 import { getScoreColor } from '@/lib/dashboardMetrics';
 import { exportStudentLqCardImage, exportBatchLqCardImage, formatReportStudentName } from '@/lib/lqCardExport';
 import { sortBatchesAscending } from '@/lib/batchUtils';
+import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/common/WhatsAppFieldSelectModal';
+
+const BATCH_LQ_FIELDS: WhatsAppFieldOption[] = [
+  { key: 'kpiSummary', label: 'KPI Summary Cards', description: 'Students count, Batch Avg LQ, Highest LQ, Exam Avg, Practice Avg' },
+  { key: 'rank', label: 'Rank', description: 'Student rank in batch' },
+  { key: 'lqScore', label: 'LQ Score', description: 'Overall Learning Quotient %' },
+  { key: 'examAvg', label: 'Exam Avg', description: 'Objective & subjective exam average' },
+  { key: 'mastery', label: 'Mastery %', description: 'Topic mastery & retention score' },
+  { key: 'efforts', label: 'Efforts %', description: 'Practice efforts & coverage' },
+  { key: 'quality', label: 'Quality %', description: 'Practice accuracy & pacing' },
+  { key: 'insight', label: 'Academic Insight', description: 'Pedagogical status badge' },
+];
+
+const STUDENT_LQ_BROADCAST_FIELDS: WhatsAppFieldOption[] = [
+  { key: 'overallLq', label: 'Overall Learning Quotient (LQ)', description: 'Composite score & performance tier' },
+  { key: 'examAvg', label: '1. Exam Average & Attendance', description: 'Exam score, attendance rate, missed tests' },
+  { key: 'practiceEfforts', label: '2. Practice Efforts & Topic Mastery', description: 'Assigned/mastered topics & questions solved' },
+  { key: 'practiceQuality', label: '3. Practice Quality & Accuracy', description: 'Solution accuracy & pacing sincerity' },
+  { key: 'conceptHealth', label: '4. Concept Health & Retention', description: 'Memory retention index & due revisions' },
+  { key: 'educatorFeedback', label: "Educator's Diagnostic Feedback", description: '5-point personalized guidance for parents' },
+];
 
 interface StudentLQ {
   id: string;
@@ -31,7 +52,8 @@ export default function LearningQuotientReportPage() {
   const { firebaseUser, user } = useAuth();
   const router = useRouter();
   const { 
-    getQuotientReport
+    getQuotientReport,
+    error: reportError
   } = useReports();
 
   const [loading, setLoading] = useState(true);
@@ -123,6 +145,16 @@ export default function LearningQuotientReportPage() {
   const [broadcastIndex, setBroadcastIndex] = useState(0);
   const [broadcastActiveDetails, setBroadcastActiveDetails] = useState<any>(null);
   const [loadingBroadcastDetails, setLoadingBroadcastDetails] = useState(false);
+  const [broadcastSelectedFields, setBroadcastSelectedFields] = useState<string[] | undefined>(undefined);
+  const [fieldModalConfig, setFieldModalConfig] = useState<{
+    isOpen: boolean;
+    title: string;
+    subtitle: string;
+    fields: WhatsAppFieldOption[];
+    storageKey: string;
+    confirmLabel: string;
+    onConfirm: (selectedFields: string[]) => void;
+  } | null>(null);
   const [duration, setDuration] = useState<'weekly' | 'monthly'>('monthly');
   const [whatsAppMode, setWhatsAppMode] = useState<'app' | 'web'>('app');
 
@@ -258,9 +290,11 @@ export default function LearningQuotientReportPage() {
     student: { name: string; studentCode?: string; email?: string },
     details: any,
     currentDuration: 'weekly' | 'monthly',
-    customComments?: string
+    customComments?: string,
+    selectedFields?: string[]
   ): string => {
     if (!details) return '';
+    const hasField = (key: string) => !selectedFields || selectedFields.includes(key);
 
     const isWeekly = currentDuration === 'weekly';
     const durationLabel = isWeekly ? 'Weekly' : 'Monthly';
@@ -298,42 +332,40 @@ export default function LearningQuotientReportPage() {
       details
     );
 
-    return `*📚 YASHCOM FOUNDATION 📚*
-*🌟 ${durationLabel} Academic Review & Learning Quotient (LQ) 🌟*
-=========================
-Dear Parents,
+    const sections: string[] = [
+      `*📚 YASHCOM FOUNDATION 📚*`,
+      `*🌟 ${durationLabel} Academic Review & Learning Quotient (LQ) 🌟*`,
+      `=========================`,
+      `Dear Parents,\n\nAcademic & Learning Quotient (LQ) summary for *${studentName}* (*${reportPeriod}*):`
+    ];
 
-Academic & Learning Quotient (LQ) summary for *${studentName}* (*${reportPeriod}*):
+    if (hasField('overallLq')) {
+      sections.push(`\n📈 *OVERALL LEARNING QUOTIENT (LQ)*\n👉 *${lq} / 100* (${tierName})`);
+    }
 
-📈 *OVERALL LEARNING QUOTIENT (LQ)*
-👉 *${lq} / 100* (${tierName})
+    const pillarLines: string[] = [];
+    if (hasField('examAvg')) {
+      pillarLines.push(`🎯 *1. Exam Average:* *${examScore}*\n   └ Attendance Rate: ${attendanceRate}%, Missed Tests: ${absentCount}`);
+    }
+    if (hasField('practiceEfforts')) {
+      pillarLines.push(`🏋️ *2. Practice Efforts & Consistency:* *${practiceScore}*\n   └ Total Topics Assigned: *${totalAssigned}*\n   └ Mastered Topics (🟢): *${masteredTopics}*\n   └ Need Continued Practice (🟡🔴): *${unmasteredTopics}*\n   └ Practice Volume: *${totalQuestions}* questions solved across *${practicedTopics}* topics`);
+    }
+    if (hasField('practiceQuality')) {
+      pillarLines.push(`🎯 *3. Practice Quality & Accuracy:* *${qualityScore}*\n   └ Solution Accuracy: ${qualityComp.details?.accuracyScore ?? qualityComp.score}%\n   └ Pacing Sincerity: ${qualityComp.details?.pacingScore ?? 100}%`);
+    }
+    if (hasField('conceptHealth')) {
+      pillarLines.push(`🩺 *4. Concept Health & Retention:* *${healthScore}*\n   └ Memory Retention Index: ${averageRetention}% (${srsDueCount > 0 ? `${srsDueCount} topic(s) due for revision` : averageRetention > 0 ? 'Retention is stable' : 'Practice pending'})`);
+    }
+    if (pillarLines.length > 0) {
+      sections.push(`\n📊 *ACADEMIC PERFORMANCE PILLARS*\n` + pillarLines.join('\n\n'));
+    }
 
-📊 *ACADEMIC PERFORMANCE PILLARS*
-🎯 *1. Exam Average:* *${examScore}*
-   └ Attendance Rate: ${attendanceRate}%, Missed Tests: ${absentCount}
+    if (hasField('educatorFeedback')) {
+      sections.push(`\n📝 *EDUCATOR'S DIAGNOSTIC FEEDBACK & GUIDANCE:*\n${comments}`);
+    }
 
-🏋️ *2. Practice Efforts & Consistency:* *${practiceScore}*
-   └ Total Topics Assigned: *${totalAssigned}*
-   └ Mastered Topics (🟢): *${masteredTopics}*
-   └ Need Continued Practice (🟡🔴): *${unmasteredTopics}*
-   └ Practice Volume: *${totalQuestions}* questions solved across *${practicedTopics}* topics
-
-🎯 *3. Practice Quality & Accuracy:* *${qualityScore}*
-   └ Solution Accuracy: ${qualityComp.details?.accuracyScore ?? qualityComp.score}%
-   └ Pacing Sincerity: ${qualityComp.details?.pacingScore ?? 100}%
-
-🩺 *4. Concept Health & Retention:* *${healthScore}*
-   └ Memory Retention Index: ${averageRetention}% (${srsDueCount > 0 ? `${srsDueCount} topic(s) due for revision` : averageRetention > 0 ? 'Retention is stable' : 'Practice pending'})
-
-📝 *EDUCATOR'S DIAGNOSTIC FEEDBACK & GUIDANCE:*
-${comments}
-
-=========================
-Thank you for your continuous support and partnership! 🙏
-Together, we empower students toward conceptual clarity and academic excellence.
-
-_Yashcom Foundation_
-_Empowering Conceptual Excellence_`;
+    sections.push(`\n=========================\nThank you for your continuous support and partnership! 🙏\nTogether, we empower students toward conceptual clarity and academic excellence.\n\n_Yashcom Foundation_\n_Empowering Conceptual Excellence_`);
+    return sections.join('\n');
   };
 
   // Open student quotient details modal
@@ -406,7 +438,7 @@ _Empowering Conceptual Excellence_`;
 
   const [exportingCardImage, setExportingCardImage] = useState(false);
 
-  const handleExportWhatsAppImage = async (onlyDownload: boolean = false) => {
+  const runExportWhatsAppImage = async (onlyDownload: boolean = false, selectedFields?: string[]) => {
     if (!quotientDetails) return;
     setExportingCardImage(true);
     try {
@@ -423,7 +455,8 @@ _Empowering Conceptual Excellence_`;
         commentsText,
         parentMobile,
         whatsAppMode,
-        triggerWhatsApp: !onlyDownload
+        triggerWhatsApp: !onlyDownload,
+        selectedFields
       });
     } catch (err: any) {
       console.error('Error exporting WhatsApp image card:', err);
@@ -433,9 +466,25 @@ _Empowering Conceptual Excellence_`;
     }
   };
 
+  const handleExportWhatsAppImage = (onlyDownload: boolean = false) => {
+    if (!quotientDetails) return;
+    setFieldModalConfig({
+      isOpen: true,
+      title: onlyDownload ? 'Select Fields for PNG Card' : 'Select Fields for WhatsApp Card',
+      subtitle: 'Choose which sections to include on the student Learning Quotient card.',
+      fields: STUDENT_LQ_BROADCAST_FIELDS,
+      storageKey: 'los_wa_fields_student_lq',
+      confirmLabel: onlyDownload ? 'Download PNG Card' : 'Export WhatsApp Card',
+      onConfirm: (fields) => {
+        setFieldModalConfig(null);
+        runExportWhatsAppImage(onlyDownload, fields);
+      }
+    });
+  };
+
   const [exportingBatchLq, setExportingBatchLq] = useState(false);
 
-  const handleExportBatchWhatsApp = async () => {
+  const runExportBatchWhatsApp = async (selectedFields?: string[]) => {
     if (filteredStudents.length === 0) {
       alert('No students to export in the selected batch.');
       return;
@@ -449,7 +498,8 @@ _Empowering Conceptual Excellence_`;
       await exportBatchLqCardImage({
         batchName: activeBatchName,
         duration,
-        students: filteredStudents
+        students: filteredStudents,
+        selectedFields
       });
     } catch (err: any) {
       console.error('Error exporting batch LQ card:', err);
@@ -459,19 +509,48 @@ _Empowering Conceptual Excellence_`;
     }
   };
 
+  const handleExportBatchWhatsApp = () => {
+    if (filteredStudents.length === 0) {
+      alert('No students to export in the selected batch.');
+      return;
+    }
+    setFieldModalConfig({
+      isOpen: true,
+      title: 'Select Fields for Batch WhatsApp Export',
+      subtitle: 'Choose which columns and summary cards to include in the batch image.',
+      fields: BATCH_LQ_FIELDS,
+      storageKey: 'los_wa_fields_batch_lq',
+      confirmLabel: 'Export WhatsApp Image',
+      onConfirm: (fields) => {
+        setFieldModalConfig(null);
+        runExportBatchWhatsApp(fields);
+      }
+    });
+  };
+
   const handleWhatsAppDirectText = () => {
     if (!quotientDetails) return;
-    const cleanPhone = parentMobile.replace(/\D/g, '');
-    const phoneStr = cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone;
-    
-    const message = buildWhatsAppMessage(
-      { name: selectedStudentInfo?.name || 'Student', studentCode: selectedCode, email: selectedStudentInfo?.email || '' },
-      quotientDetails,
-      duration,
-      commentsText
-    );
-
-    dispatchWhatsApp(phoneStr, message);
+    setFieldModalConfig({
+      isOpen: true,
+      title: 'Select Fields for WhatsApp Message',
+      subtitle: 'Choose which sections to include in the parent WhatsApp text message.',
+      fields: STUDENT_LQ_BROADCAST_FIELDS,
+      storageKey: 'los_wa_fields_student_lq',
+      confirmLabel: 'Send WhatsApp Message',
+      onConfirm: (fields) => {
+        setFieldModalConfig(null);
+        const cleanPhone = parentMobile.replace(/\D/g, '');
+        const phoneStr = cleanPhone.length === 10 ? '91' + cleanPhone : cleanPhone;
+        const message = buildWhatsAppMessage(
+          { name: selectedStudentInfo?.name || 'Student', studentCode: selectedCode, email: selectedStudentInfo?.email || '' },
+          quotientDetails,
+          duration,
+          commentsText,
+          fields
+        );
+        dispatchWhatsApp(phoneStr, message);
+      }
+    });
   };
 
   const loadQueueStudentDetails = async (index: number, queue: any[]) => {
@@ -519,10 +598,22 @@ _Empowering Conceptual Excellence_`;
       return;
     }
 
-    setBroadcastQueue(queue);
-    setBroadcastIndex(0);
-    setShowBroadcastModal(true);
-    loadQueueStudentDetails(0, queue);
+    setFieldModalConfig({
+      isOpen: true,
+      title: 'Select Fields for Parent Broadcast',
+      subtitle: `Choose which fields to include for all ${queue.length} parents in this broadcast.`,
+      fields: STUDENT_LQ_BROADCAST_FIELDS,
+      storageKey: 'los_wa_fields_broadcast_lq',
+      confirmLabel: 'Start Broadcast Queue',
+      onConfirm: (fields) => {
+        setFieldModalConfig(null);
+        setBroadcastSelectedFields(fields);
+        setBroadcastQueue(queue);
+        setBroadcastIndex(0);
+        setShowBroadcastModal(true);
+        loadQueueStudentDetails(0, queue);
+      }
+    });
   };
 
   const handleSendNextParent = async (sendAsImage: boolean = true) => {
@@ -549,7 +640,8 @@ _Empowering Conceptual Excellence_`;
           ),
           parentMobile: student.parentMobile,
           whatsAppMode,
-          triggerWhatsApp: true
+          triggerWhatsApp: true,
+          selectedFields: broadcastSelectedFields
         });
       } catch (err: any) {
         console.error('Error exporting card image for broadcast student:', err);
@@ -557,7 +649,9 @@ _Empowering Conceptual Excellence_`;
         const message = buildWhatsAppMessage(
           { name: student.studentName, studentCode: student.studentCode, email: student.email },
           broadcastActiveDetails,
-          duration
+          duration,
+          undefined,
+          broadcastSelectedFields
         );
         dispatchWhatsApp(phoneStr, message);
       }
@@ -786,7 +880,27 @@ _Empowering Conceptual Excellence_`;
               </tr>
             </thead>
             <tbody>
-              {sortedStudents.length === 0 ? (
+              {loading && sortedStudents.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: '12px' }}>
+                    ⏳ Loading Learning Quotient profiles...
+                  </td>
+                </tr>
+              ) : reportError && sortedStudents.length === 0 ? (
+                <tr>
+                  <td colSpan={7} style={{ textAlign: 'center', padding: '32px 16px', color: 'var(--danger)', fontSize: '12.5px' }}>
+                    <div style={{ fontWeight: 700, marginBottom: '8px' }}>⚠️ Failed to load Learning Quotient report: {reportError}</div>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => loadRoster(duration)}
+                      style={{ fontSize: '11.5px', fontWeight: 700, padding: '6px 14px' }}
+                    >
+                      🔄 Retry
+                    </button>
+                  </td>
+                </tr>
+              ) : sortedStudents.length === 0 ? (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: '12px' }}>
                     No students mapped to this batch.
@@ -1300,7 +1414,9 @@ _Empowering Conceptual Excellence_`;
                       {buildWhatsAppMessage(
                         { name: broadcastQueue[broadcastIndex].studentName, studentCode: broadcastQueue[broadcastIndex].studentCode, email: broadcastQueue[broadcastIndex].email },
                         broadcastActiveDetails,
-                        duration
+                        duration,
+                        undefined,
+                        broadcastSelectedFields
                       )}
                     </div>
                   </div>
@@ -1345,6 +1461,19 @@ _Empowering Conceptual Excellence_`;
             </div>
           </div>
         </div>
+      )}
+
+      {fieldModalConfig && (
+        <WhatsAppFieldSelectModal
+          isOpen={fieldModalConfig.isOpen}
+          title={fieldModalConfig.title}
+          subtitle={fieldModalConfig.subtitle}
+          fields={fieldModalConfig.fields}
+          storageKey={fieldModalConfig.storageKey}
+          confirmLabel={fieldModalConfig.confirmLabel}
+          onClose={() => setFieldModalConfig(null)}
+          onConfirm={fieldModalConfig.onConfirm}
+        />
       )}
     </div>
   );

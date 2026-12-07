@@ -95,7 +95,7 @@ export const EVALUATION_SSOT_FIELDS = [
 export const PRACTICE_REVIEW_SSOT_FIELDS = [
   'studentCode', 'topicCode', 'topicName', 'totalQuestions', 'questionsCount',
   'correctCount', 'score', 'scorePercent', 'percentage', 'status', 'type',
-  'pacingScore', 'sincerityPacingScore', 'questions', 'questionDetails',
+  'pacingScore', 'sincerityPacingScore',
   'isSolvedTooFast', 'isFastFluency', 'durationSpent', 'pacing',
   'startedAt', 'timestamp', 'createdAt', 'submittedAt'
 ] as const;
