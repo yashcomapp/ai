@@ -14,7 +14,9 @@ import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/comm
 const DAILY_PRACTICE_WA_FIELDS: WhatsAppFieldOption[] = [
   { key: 'kpiSummary', label: 'KPI Summary Cards', description: 'Students Active, All Topics Done, Sessions Done, Avg Accuracy, Avg Efforts' },
   { key: 'coveredSection', label: 'All Assigned Topics Practiced Section', description: 'Students who have 0 pending topics' },
-  { key: 'pendingSection', label: 'Pending Practice Follow-Up Section', description: 'Students who have unattempted assigned topics' },
+  { key: 'pendingSection', label: 'Absent / Did Not Practice Card', description: 'Students who have unattempted assigned topics' },
+  { key: 'pendingTopicsCount', label: 'Pending Topics Count in Absent Card', description: 'Show (X pending) next to each student in Absent / Did Not Practice card' },
+  { key: 'activeTable', label: 'Active Students Table', description: 'Show the table of students who practiced' },
   { key: 'rank', label: 'Rank / #', description: 'Student rank or row number' },
   { key: 'topicCoverage', label: 'Topic Coverage', description: 'Practiced, mastered, and pending topic counts' },
   { key: 'sessions', label: 'Sessions', description: 'Practice sessions count' },
@@ -830,7 +832,7 @@ export default function DailyPracticeSummaryPage() {
           </div>
           <div style="font-size: 11.5px; color: #991b1b; margin-bottom: 8px;">These students have unattempted assigned topics remaining and require encouragement to complete daily practice workouts.</div>
           <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 12px; font-size: 12px; font-weight: 700; color: #7f1d1d;">
-            ${[...pendingPracticeInactiveList].sort((a, b) => a.name.localeCompare(b.name)).map(s => `<div>• ${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}${s.unattemptedTopicsCount ? ` <span style="font-size: 10px; font-weight: 600; color: #b91c1c;">(${s.unattemptedTopicsCount} pending)</span>` : ''}</div>`).join('')}
+            ${[...pendingPracticeInactiveList].sort((a, b) => a.name.localeCompare(b.name)).map(s => `<div>• ${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}${hasField('pendingTopicsCount') && s.unattemptedTopicsCount ? ` <span style="font-size: 10px; font-weight: 600; color: #b91c1c;">(${s.unattemptedTopicsCount} pending)</span>` : ''}</div>`).join('')}
           </div>
         </div>
       ` : '';
@@ -884,7 +886,7 @@ export default function DailyPracticeSummaryPage() {
         ${hasField('pendingSection') ? pendingSectionHtml : ''}
 
         <!-- Active Students Table -->
-        ${sortedActiveStudents.length > 0 ? `
+        ${hasField('activeTable') ? (sortedActiveStudents.length > 0 ? `
           <div style="border-radius: 8px; border: 1.5px solid #e2e8f0; overflow: hidden; margin-bottom: 14px;">
             <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
               <thead>
@@ -910,7 +912,7 @@ export default function DailyPracticeSummaryPage() {
           <div style="padding: 24px; text-align: center; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 8px; font-weight: 700; color: #64748b;">
             No active practice sessions recorded during this duration.
           </div>
-        `}
+        `) : ''}
 
         <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 11px; font-weight: 700; color: #94a3b8;">
           <span>Official Yashcom Learning OS Report</span>

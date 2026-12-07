@@ -20,6 +20,7 @@ import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/comm
 const EXAM_WA_FIELDS: WhatsAppFieldOption[] = [
   { key: 'criticalInsights', label: 'Critical Exam Analysis & Alert Banner', description: 'Hindi alert for blind guessing, rushed paper & penalty traps' },
   { key: 'kpiSummary', label: 'KPI Summary Bar', description: 'Assigned, Submitted, Absent, Highest, Batch Avg' },
+  { key: 'attemptedTable', label: 'Attempted Students Table', description: 'Show the table of students who submitted' },
   { key: 'rank', label: 'Rank', description: 'Student rank in exam' },
   { key: 'score', label: 'Score & Percentage', description: 'Marks obtained and % chip' },
   { key: 'breakdown', label: 'Question Breakdown', description: 'Correct ✅ / Wrong ❌ / Unattempted ⚪' },
@@ -27,7 +28,8 @@ const EXAM_WA_FIELDS: WhatsAppFieldOption[] = [
   { key: 'avgPace', label: 'Pace (s/Q)', description: 'Average seconds per question' },
   { key: 'timeTaken', label: 'Time Taken', description: 'Total time spent in exam' },
   { key: 'remark', label: 'Insight / Remark', description: 'Performance badge (Outstanding, Strong, Penalty Trap, etc.)' },
-  { key: 'absentList', label: 'Absent Students Section', description: 'List of students who did not attempt' },
+  { key: 'absentList', label: 'Absent Students List Card', description: '🔴 Absent Students card for students who did not attempt' },
+  { key: 'absentLastLogin', label: 'Absent Student Last Login', description: 'Show last login status in Absent Students List card' },
 ];
 
 interface Attempt {
@@ -1236,7 +1238,7 @@ function ExamReportContent() {
             🔴 Absent Students (${notStartedStudents.length})
           </div>
           <div style="font-size: 13px; color: #7f1d1d; font-weight: 700; line-height: 1.6;">
-            ${notStartedStudents.map(s => `${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}`).join(' • ')}
+            ${notStartedStudents.map(s => `${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}${hasField('absentLastLogin') ? ` <span style="font-size: 11px; font-weight: 600; color: #991b1b; opacity: 0.85;">${formatAbsentLogin(s.lastLoginAt)}</span>` : ''}`).join(' • ')}
           </div>
         </div>
       ` : '';
@@ -1300,6 +1302,7 @@ function ExamReportContent() {
 
           ${hasField('criticalInsights') ? topHindiAlertHtml : ''}
 
+          ${hasField('attemptedTable') ? `
           <!-- Table with Executive Dark Navy Header for Maximum Legibility -->
           <table style="width: 100%; border-collapse: collapse; border: 1.5px solid #cbd5e1; border-radius: 10px; overflow: hidden;">
             <thead>
@@ -1318,6 +1321,7 @@ function ExamReportContent() {
               ${rowsHtml}
             </tbody>
           </table>
+          ` : ''}
 
           <!-- Absent Box -->
           ${hasField('absentList') ? absentHtml : ''}
