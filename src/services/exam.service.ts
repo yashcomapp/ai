@@ -8,6 +8,7 @@ import { MasteryService } from './mastery.service';
 import { IntegrityService } from './integrity.service';
 import { invalidateCache } from '@/lib/firebase/cache';
 import { ReportCacheManager } from '@/lib/reportCache';
+import { chunkArray } from '@/lib/firestoreUtils';
 
 /**
  * Canonical SSOT helper to determine whether an attempt document represents a completed/submitted exam attempt.
@@ -410,8 +411,7 @@ export class ExamService {
     const unverifiedIds = unverifiedPastExams.map(pe => pe.examId);
     const attemptedExamIds = new Set<string>();
 
-    for (let i = 0; i < unverifiedIds.length; i += 30) {
-      const chunk = unverifiedIds.slice(i, i + 30);
+    for (const chunk of chunkArray(unverifiedIds, 30)) {
       const [qAttemptsSnap, qReviewsSnap, qSubSnap, qEvalSnap] = await Promise.all([
         adminDb.collection('examAttempts').where('studentCode', '==', studentCode).where('examId', 'in', chunk).get(),
         adminDb.collection('reviews').where('studentCode', '==', studentCode).where('examId', 'in', chunk).get(),
@@ -582,8 +582,7 @@ export class ExamService {
     const candidateExamIds = unverifiedPastExams.map(pe => pe.examId);
     const attemptedExamIds = new Set<string>();
 
-    for (let i = 0; i < candidateExamIds.length; i += 30) {
-      const chunk = candidateExamIds.slice(i, i + 30);
+    for (const chunk of chunkArray(candidateExamIds, 30)) {
       const [qAttSnap, qRevSnap, qSubSnap, qEvalSnap] = await Promise.all([
         adminDb.collection('examAttempts').where('studentCode', '==', studentCode).where('examId', 'in', chunk).get(),
         adminDb.collection('reviews').where('studentCode', '==', studentCode).where('examId', 'in', chunk).get(),
@@ -951,8 +950,7 @@ export class ExamService {
         }
 
         // Also check by questionCode in chunks for backward compatibility, updating only existing valid docs
-        for (let i = 0; i < codesToRelease.length; i += 30) {
-          const chunk = codesToRelease.slice(i, i + 30);
+        for (const chunk of chunkArray(codesToRelease, 30)) {
           try {
             const matchedSnap = await adminDb.collection('questions')
               .where('questionCode', 'in', chunk)

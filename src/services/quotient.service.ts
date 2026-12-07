@@ -3,6 +3,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { deriveTopicCodeFromQuestionCode, normalizeTopicCode } from '@/lib/questionTypes';
+import { chunkArray } from '@/lib/firestoreUtils';
 import { 
   StudentData, 
   QuotientResult, 
@@ -1305,10 +1306,7 @@ export class QuotientService {
     }
 
     // 1. Chunk student codes into batches of 30 for Firestore 'in' queries
-    const studentChunks: string[][] = [];
-    for (let i = 0; i < uniqueStudentCodes.length; i += 30) {
-      studentChunks.push(uniqueStudentCodes.slice(i, i + 30));
-    }
+    const studentChunks = chunkArray(uniqueStudentCodes, 30);
 
     // 2. Fetch targeted users in parallel to extract batches, classes, and filter active/non-demo
     const userSnaps = await Promise.all(
@@ -1349,10 +1347,7 @@ export class QuotientService {
       return {};
     }
 
-    const activeStudentChunks: string[][] = [];
-    for (let i = 0; i < activeStudentCodes.length; i += 30) {
-      activeStudentChunks.push(activeStudentCodes.slice(i, i + 30));
-    }
+    const activeStudentChunks = chunkArray(activeStudentCodes, 30);
 
     // 3. Batch assignments query chunks via unified getAssignmentsForBatches (both objective & subjective)
     const baPromise = getAssignmentsForBatches(Array.from(allBatchIds), {
@@ -1367,10 +1362,7 @@ export class QuotientService {
     let subjExamsPromise: Promise<{ docs: any[] }>;
 
     if (classList.length > 0) {
-      const classChunks: string[][] = [];
-      for (let i = 0; i < classList.length; i += 30) {
-        classChunks.push(classList.slice(i, i + 30));
-      }
+      const classChunks = chunkArray(classList, 30);
       objExamsPromise = Promise.all(
         classChunks.map(chunk => adminDb.collection('exams').where('class', 'in', chunk).get().catch(() => null))
       ).then(snaps => ({ docs: snaps.filter(Boolean).flatMap(s => s!.docs) }));

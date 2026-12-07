@@ -633,16 +633,10 @@ export class ReportService {
     
     // Chunked targeted queries for parents and registrations associated with loaded students
     const parentEmailList = Array.from(new Set(students.map(s => (s.parentEmail || '').toLowerCase().trim()).filter(Boolean)));
-    const parentEmailChunks: string[][] = [];
-    for (let i = 0; i < parentEmailList.length; i += 30) {
-      parentEmailChunks.push(parentEmailList.slice(i, i + 30));
-    }
+    const parentEmailChunks = chunkArray(parentEmailList, 30);
 
     const studentEmailList = Array.from(new Set(students.map(s => (s.email || '').toLowerCase().trim()).filter(Boolean)));
-    const studentEmailChunks: string[][] = [];
-    for (let i = 0; i < studentEmailList.length; i += 30) {
-      studentEmailChunks.push(studentEmailList.slice(i, i + 30));
-    }
+    const studentEmailChunks = chunkArray(studentEmailList, 30);
 
     const parentsMap: Record<string, { name: string; mobile: string }> = {};
     const registrationsMap: Record<string, { parentName: string; parentMobile: string }> = {};

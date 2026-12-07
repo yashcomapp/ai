@@ -2,6 +2,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { getDateKeyIST, parseDateInput } from '@/lib/dateUtils';
 import { isDemoUser } from '@/lib/studentDb';
 import { getStudentMode } from '@/types/user.types';
+import { chunkArray } from '@/lib/firestoreUtils';
 
 export interface FaultCategory {
   id: string;
@@ -266,10 +267,7 @@ export class FaultService {
           .where('batchId', 'in', targetBatchList)
           .get();
       } else if (targetBatchList.length > 30) {
-        const chunks: string[][] = [];
-        for (let i = 0; i < targetBatchList.length; i += 30) {
-          chunks.push(targetBatchList.slice(i, i + 30));
-        }
+        const chunks = chunkArray(targetBatchList, 30);
         attendancePromise = Promise.all(
           chunks.map(chunk =>
             adminDb.collection('attendance')
@@ -347,10 +345,7 @@ export class FaultService {
 
       const assignmentsByExam = new Map<string, any[]>();
       if (allScheduledExamIds.length > 0) {
-        const examIdChunks: string[][] = [];
-        for (let i = 0; i < allScheduledExamIds.length; i += 30) {
-          examIdChunks.push(allScheduledExamIds.slice(i, i + 30));
-        }
+        const examIdChunks = chunkArray(allScheduledExamIds, 30);
 
         const [batchSnaps, subjSnaps] = await Promise.all([
           Promise.all(examIdChunks.map(chunk => 
@@ -465,15 +460,8 @@ export class FaultService {
 
       // B. Check Missed Scheduled Exams (Objective + Subjective) & 60-Min Reviews on this Date
       if (objExamIds.length > 0 || subjExamIds.length > 0) {
-        const objChunks: string[][] = [];
-        for (let i = 0; i < objExamIds.length; i += 30) {
-          objChunks.push(objExamIds.slice(i, i + 30));
-        }
-
-        const subjChunks: string[][] = [];
-        for (let i = 0; i < subjExamIds.length; i += 30) {
-          subjChunks.push(subjExamIds.slice(i, i + 30));
-        }
+        const objChunks = chunkArray(objExamIds, 30);
+        const subjChunks = chunkArray(subjExamIds, 30);
 
         // Fetch reviews, examReviews, and subjectiveAttempts in parallel chunks
         const [objReviewsSnaps, examReviewsSnaps, subjAttemptsSnaps, subjReviewsSnaps] = await Promise.all([

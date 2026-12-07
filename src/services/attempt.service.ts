@@ -101,24 +101,7 @@ export class AttemptService {
       const isDisputed = disputedSet.has(String(q.id || '').toLowerCase()) || 
                          disputedSet.has(String(q.questionCode || '').toLowerCase());
 
-      const isMultiple = isMultipleChoiceType(q.type);
-      let correctAnswer = isMultiple
-        ? (Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0 
-            ? q.correctAnswers 
-            : (Array.isArray(q.correctAnswer) ? q.correctAnswer : (q.correctAnswer !== undefined && q.correctAnswer !== null ? parseAnswerList(q.correctAnswer) : [])))
-        : (q.correctAnswer !== undefined && q.correctAnswer !== null && q.correctAnswer !== ''
-            ? q.correctAnswer 
-            : (Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0 ? q.correctAnswers[0] : ''));
-
-      // Invariant: In multi-choice questions, if correctAnswer in DB has fewer options than options marked isCorrect, infer from options
-      if (isMultiple && Array.isArray(q.options) && q.options.length > 0) {
-        const fromOpts = q.options
-          .map((opt: any, idx: number) => (opt && typeof opt === 'object' && (opt.isCorrect || opt.correct)) ? String.fromCharCode(65 + idx) : null)
-          .filter(Boolean);
-        if (fromOpts.length > 1 && (!Array.isArray(correctAnswer) || correctAnswer.length <= 1)) {
-          correctAnswer = fromOpts;
-        }
-      }
+      const { canonicalCorrect: correctAnswer, correctAnsText } = EvaluationService.resolveCanonicalCorrect(q);
 
       const isAttempted = ans && ans !== '' && ans !== '[]' && ans !== '{}';
       
@@ -133,7 +116,6 @@ export class AttemptService {
       const qMarks = (isObj && examPos > 0) ? examPos : (q.marks || examPos || 4);
 
       const userAnsText = isAttempted ? getOptionText(q, ans) : '';
-      const correctAnsText = getOptionText(q, correctAnswer ?? '');
 
       questionDetails.push({
         id: q.id || '',

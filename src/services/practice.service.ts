@@ -6,6 +6,7 @@ import { PracticeRepository } from '@/repositories/practice.repository';
 import { TopicMasteryRecord, TopicRecommendation } from '@/types/practice.types';
 import { IntegrityService } from '@/services/integrity.service';
 import { MasteryService } from '@/services/mastery.service';
+import { EvaluationService } from '@/services/evaluation.service';
 import { notifyReviewPending } from '@/lib/notifications';
 import { invalidateCache } from '@/lib/firebase/cache';
 import { evaluateSessionSincerity } from '@/lib/practiceTimeUtils';
@@ -123,14 +124,7 @@ export class PracticeService {
       const isDisputed = disputedSet.has(String(ans.questionId).toLowerCase()) || (qData.questionCode && disputedSet.has(String(qData.questionCode).toLowerCase()));
       if (isDisputed) disputedCount++;
 
-      const isMultiple = isMultipleChoiceType(qData.type);
-      const resolvedCorrectAnswer = isMultiple
-        ? (Array.isArray(qData.correctAnswers) && qData.correctAnswers.length > 0 
-            ? qData.correctAnswers 
-            : (Array.isArray(qData.correctAnswer) ? qData.correctAnswer : (qData.correctAnswer !== undefined && qData.correctAnswer !== null ? parseAnswerList(qData.correctAnswer) : [])))
-        : (qData.correctAnswer !== undefined && qData.correctAnswer !== null && qData.correctAnswer !== ''
-            ? qData.correctAnswer 
-            : (Array.isArray(qData.correctAnswers) && qData.correctAnswers.length > 0 ? qData.correctAnswers[0] : ''));
+      const { isMultiple, canonicalCorrect: resolvedCorrectAnswer } = EvaluationService.resolveCanonicalCorrect(qData);
 
       let isCorrect = false;
       if (!isDisputed) {
@@ -233,6 +227,7 @@ export class PracticeService {
     const practiceExamCode = `PRACTICE_${topicCode}_${sessionIdToUse}`;
     const logId = `${studentCode}_${practiceExamCode}`;
 
+    // TODO(SSOT): consolidate with parentReviews
     const submissionRef = adminDb.collection('practiceSubmissions').doc(logId);
     const parentReviewsRef = adminDb.collection('parentReviews').doc(logId);
     const docId = `${studentCode}_${topicCode}`;
@@ -602,6 +597,7 @@ export class PracticeService {
 
       // Atomic Writes in Single Transaction: SSOT parentReviews, mirrored practiceSubmissions clone, and studentTopicMastery
       tx.set(parentReviewsRef, unifiedSessionPayload);
+      // TODO(SSOT): consolidate with parentReviews
       tx.set(submissionRef, unifiedSessionPayload);
       tx.set(docRef, updatedData, { merge: true });
     });

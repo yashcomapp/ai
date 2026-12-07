@@ -1,6 +1,7 @@
 import { adminDb } from '@/lib/firebase/admin';
 import { parseDateInput, getDateKeyIST } from '@/lib/dateUtils';
 import { invalidateCache } from '@/lib/firebase/cache';
+import { chunkArray } from '@/lib/firestoreUtils';
 
 export interface ExamReviewStatus {
   hasAttempt: boolean;
@@ -333,10 +334,7 @@ export class ExamReviewService {
     let evaluationsApproved = 0;
 
     // Process in chunks of 30 for Firestore 'in' queries
-    const chunks: string[][] = [];
-    for (let i = 0; i < studentCodes.length; i += 30) {
-      chunks.push(studentCodes.slice(i, i + 30));
-    }
+    const chunks = chunkArray(studentCodes, 30);
 
     const now = new Date();
 
