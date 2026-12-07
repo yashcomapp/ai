@@ -748,11 +748,27 @@ export default function DailyPracticeSummaryPage() {
       const totalSessions = totalSessionsCount;
       const activeRate = totalEnrolled > 0 ? Math.round((totalActive / totalEnrolled) * 100) : 0;
 
+      const showActiveTable = ['rank', 'topicCoverage', 'sessions', 'questions', 'accuracy', 'efforts', 'mastery', 'time', 'remark'].some(k => hasField(k));
+      const tableColWidth = showActiveTable
+        ? 250
+          + (hasField('rank') ? 60 : 0)
+          + (hasField('topicCoverage') ? 185 : 0)
+          + (hasField('sessions') ? 85 : 0)
+          + (hasField('questions') ? 95 : 0)
+          + (hasField('accuracy') ? 95 : 0)
+          + (hasField('efforts') ? 95 : 0)
+          + (hasField('mastery') ? 95 : 0)
+          + (hasField('time') ? 95 : 0)
+          + (hasField('remark') ? 260 : 0)
+        : 0;
+      const minLayoutWidth = hasField('kpiSummary') ? 760 : 520;
+      const dynamicWidth = Math.min(1220, Math.max(minLayoutWidth, tableColWidth));
+
       const container = document.createElement('div');
       container.style.position = 'fixed';
       container.style.left = '0';
       container.style.top = '0';
-      container.style.width = '1220px';
+      container.style.width = `${dynamicWidth}px`;
       container.style.backgroundColor = '#ffffff';
       container.style.color = '#0f172a';
       container.style.fontFamily = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif";
@@ -817,7 +833,7 @@ export default function DailyPracticeSummaryPage() {
             <span style="font-size: 11px; font-weight: 800; color: #047857; background: #d1fae5; padding: 2px 8px; border-radius: 6px;">0 Pending Topics • Fully Caught Up</span>
           </div>
           <div style="font-size: 11.5px; color: #047857; margin-bottom: 8px;">These students have practiced on every topic currently assigned in this curriculum. They had no pending topics to practice in this duration.</div>
-          <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 12px; font-size: 12px; font-weight: 700; color: #065f46;">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 12px; font-size: 12px; font-weight: 700; color: #065f46;">
             ${[...fullyCoveredInactiveList].sort((a, b) => a.name.localeCompare(b.name)).map(s => `<div>🟢 ${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}</div>`).join('')}
           </div>
         </div>
@@ -831,7 +847,7 @@ export default function DailyPracticeSummaryPage() {
             <span style="font-size: 11px; font-weight: 700; color: #b91c1c;">Follow-up required</span>
           </div>
           <div style="font-size: 11.5px; color: #991b1b; margin-bottom: 8px;">These students have unattempted assigned topics remaining and require encouragement to complete daily practice workouts.</div>
-          <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px 12px; font-size: 12px; font-weight: 700; color: #7f1d1d;">
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 12px; font-size: 12px; font-weight: 700; color: #7f1d1d;">
             ${[...pendingPracticeInactiveList].sort((a, b) => a.name.localeCompare(b.name)).map(s => `<div>• ${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}${hasField('pendingTopicsCount') && s.unattemptedTopicsCount ? ` <span style="font-size: 10px; font-weight: 600; color: #b91c1c;">(${s.unattemptedTopicsCount} pending)</span>` : ''}</div>`).join('')}
           </div>
         </div>
@@ -926,8 +942,8 @@ export default function DailyPracticeSummaryPage() {
         scale: 2,
         useCORS: true,
         backgroundColor: '#ffffff',
-        width: 1220,
-        windowWidth: 1220
+        width: dynamicWidth,
+        windowWidth: dynamicWidth
       });
 
       document.body.removeChild(container);

@@ -990,12 +990,26 @@ function ExamReportContent() {
       const totalAssigned = assignedCodes.size || (attempts.length + notStartedStudents.length);
       const todayFormatted = formatDateDMY(new Date());
 
+      const showAttemptedTable = ['rank', 'score', 'breakdown', 'accuracy', 'avgPace', 'timeTaken', 'remark'].some(k => hasField(k));
+      const tableColWidth = showAttemptedTable
+        ? 250
+          + (hasField('rank') ? 65 : 0)
+          + (hasField('score') ? 160 : 0)
+          + (hasField('breakdown') ? 155 : 0)
+          + (hasField('accuracy') ? 105 : 0)
+          + (hasField('avgPace') ? 85 : 0)
+          + (hasField('timeTaken') ? 90 : 0)
+          + (hasField('remark') ? 210 : 0)
+        : 0;
+      const minLayoutWidth = hasField('criticalInsights') ? 720 : hasField('kpiSummary') ? 640 : 540;
+      const dynamicWidth = Math.min(1080, Math.max(minLayoutWidth, tableColWidth));
+
       // Create offscreen container with Ultra-HD layout and explicit subpixel font antialiasing
       const container = document.createElement('div');
       container.style.position = 'fixed';
       container.style.left = '0';
       container.style.top = '0';
-      container.style.width = '1080px';
+      container.style.width = `${dynamicWidth}px`;
       container.style.backgroundColor = '#ffffff';
       container.style.color = '#0f172a';
       container.style.fontFamily = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
@@ -1341,9 +1355,11 @@ function ExamReportContent() {
       await new Promise(r => setTimeout(r, 300));
 
       const canvas = await html2canvas(container, {
-        scale: 3, // 1080px * 3 = 3240px wide Ultra HD!
+        scale: 3, // Ultra HD!
         useCORS: true,
         backgroundColor: '#ffffff',
+        width: dynamicWidth,
+        windowWidth: dynamicWidth,
         logging: false
       });
 

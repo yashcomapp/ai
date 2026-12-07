@@ -687,12 +687,23 @@ export async function exportBatchLqCardImage(params: BatchLqCardExportParams): P
         ? 'All-Time Evaluation'
         : 'Monthly Evaluation';
 
+  const tableColWidth = 250
+    + (hasField('rank') ? 65 : 0)
+    + (hasField('lqScore') ? 105 : 0)
+    + (hasField('examAvg') ? 100 : 0)
+    + (hasField('mastery') ? 100 : 0)
+    + (hasField('efforts') ? 100 : 0)
+    + (hasField('quality') ? 100 : 0)
+    + (hasField('insight') ? 220 : 0);
+  const minLayoutWidth = hasField('kpiSummary') ? 700 : 600;
+  const dynamicWidth = Math.min(1080, Math.max(minLayoutWidth, tableColWidth));
+
   // Create offscreen container styled with crisp typography and clean white background
   const container = document.createElement('div');
   container.style.position = 'fixed';
   container.style.left = '0';
   container.style.top = '0';
-  container.style.width = '1080px';
+  container.style.width = `${dynamicWidth}px`;
   container.style.backgroundColor = '#ffffff';
   container.style.color = '#0f172a';
   container.style.fontFamily = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', 'Noto Sans Devanagari', 'Mangal', sans-serif";
