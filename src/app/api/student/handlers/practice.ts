@@ -9,7 +9,7 @@ import { shuffleArray, isObjectiveType, isSingleChoiceType, isMultipleChoiceType
 import { evaluateQuestionConsistency } from '@/app/api/admin/questions/handlers/auditConsistency';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { getRequiredConfidence } from '@/lib/studentDb';
-import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
+import { MASTERY_THRESHOLDS, isTopicSprintEligible } from '@/lib/dashboardMetrics';
 import { filterDistinctCandidates, areQuestionsTooSimilar } from '@/lib/questionSimilarity';
 import { getSrsMicroSetSize, selectSrsQuestions } from '@/lib/srsRotation';
 import { invalidateCache } from '@/lib/firebase/cache';
@@ -138,34 +138,12 @@ export async function GET(req: NextRequest) {
       // silent fallback
     }
 
-    // Earned Set 3 Precision Sprint Gate:
-    // If completedPractices === 2, check if student is in the striking zone (70% - 89%)
-    // and demonstrated sincere deliberation (average time >= 25s per question). If so, unlock Set 3 (strictly 3 adaptive questions).
-    const isSprintCandidate = !isTeacherAssigned && !isRevisionMode && completedPractices === 2 && mastery >= 70 && mastery < 90;
-    let isSprintUnlocked = false;
-    if (isSprintCandidate) {
-      try {
-        const prevReviewsSnap = await adminDb.collection('parentReviews')
-          .where('studentCode', '==', studentCode)
-          .where('topicCode', '==', topicCode)
-          .where('type', '==', 'practice')
-          .get();
-        
-        let totalDuration = 0;
-        let totalQs = 0;
-        prevReviewsSnap.forEach(d => {
-          const rev = d.data();
-          totalDuration += Number(rev.durationSpent || 0);
-          totalQs += Number(rev.questionsCount || (rev.questions || rev.questionDetails || []).length || 6);
-        });
-        const avgDurationPerQ = totalQs > 0 ? (totalDuration / totalQs) : 30;
-        if (avgDurationPerQ >= 25) {
-          isSprintUnlocked = true;
-        }
-      } catch (e) {
-        isSprintUnlocked = true;
-      }
-    }
+    // Earned Set 3 Precision Sprint Gate (SSOT shared with dashboardMetrics.ts):
+    // Completed 2 practices with mastery in striking zone (70% - 89%) unlocks Set 3 (3 adaptive questions).
+    const isSprintUnlocked = !isTeacherAssigned && !isRevisionMode && isTopicSprintEligible({
+      practiceCount: completedPractices,
+      mastery
+    });
 
     const isPracticeLimitReached = !isTeacherAssigned && !isRevisionMode && 
       (isSprintUnlocked ? completedPractices >= 3 : (completedPractices >= 2 || practiceQuestionsAttempted >= 15));
@@ -273,13 +251,14 @@ export async function GET(req: NextRequest) {
       }, { status: 200 });
     }
 
-    // 3. Daily Pacing Cap (Anti-Spam per Topic: Max 2 sessions for minor, 3 for medium/major, bypassed if teacher assigned)
-    if (!isTeacherAssigned && dailySessions >= maxSessionsAllowed && !isRevisionMode) {
+    // 3. Daily Pacing Cap (Anti-Spam per Topic: Max 2 sessions, or 3 when Bonus Sprint Set 3 is unlocked; bypassed if teacher assigned)
+    const effectiveMaxDailySessions = isSprintUnlocked ? maxSessionsAllowed + 1 : maxSessionsAllowed;
+    if (!isTeacherAssigned && dailySessions >= effectiveMaxDailySessions && !isRevisionMode) {
       return NextResponse.json({
         locked: true,
         requireTextbookStudy: true,
         lockType: 'daily',
-        message: `You have completed ${maxSessionsAllowed} practice sessions on this topic today. Please review your textbook notes and return tomorrow with a fresh mind.`
+        message: `You have completed ${effectiveMaxDailySessions} practice sessions on this topic today. Please review your textbook notes and return tomorrow with a fresh mind.`
       }, { status: 200 });
     }
 

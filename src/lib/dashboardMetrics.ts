@@ -43,8 +43,28 @@ export const MASTERY_THRESHOLDS = {
   MASTERED_MIN: 90,
   MASTERED_MASTERY: 90, // Alias for backward compatibility
   PRACTICING_MIN: 50,
-  NEEDS_ATTENTION_MAX: 49.99
+  NEEDS_ATTENTION_MAX: 49.99,
+  SPRINT_MIN: 70
 } as const;
+
+/**
+ * SSOT for Bonus Precision Sprint (Set 3) eligibility.
+ * Shared across UI/metrics (dashboardMetrics) and API gate (practice handler)
+ * so unlocked sprints never diverge from the server quota check.
+ */
+export function isTopicSprintEligible(params: {
+  isCertifiedMastered?: boolean;
+  practiceCount: number;
+  mastery: number;
+}): boolean {
+  const { isCertifiedMastered = false, practiceCount, mastery } = params;
+  return Boolean(
+    !isCertifiedMastered &&
+    practiceCount === 2 &&
+    mastery >= MASTERY_THRESHOLDS.SPRINT_MIN &&
+    mastery < MASTERY_THRESHOLDS.MASTERED_MIN
+  );
+}
 
 export interface ExtractConductedTopicCodesInput {
   masteryList?: Array<{ topicCode?: string; [key: string]: any }>;
@@ -492,15 +512,12 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
 
     const isCertifiedMastered = isStandardMastered || isQuotaMastered || isExamMeritGrace;
 
-    // 4. Set 3 Sprint Eligibility:
-    // Completed 2 practices, not yet mastered, mastery is between 70% and 89% (striking zone),
-    // and student deliberated genuinely without rushing.
-    const isSprintEligible = Boolean(
-      !isCertifiedMastered &&
-      practiceCount === 2 &&
-      mastery >= 70 &&
-      mastery < MASTERY_THRESHOLDS.MASTERED_MIN
-    );
+    // 4. Set 3 Sprint Eligibility (SSOT helper shared with practice API gate):
+    const isSprintEligible = isTopicSprintEligible({
+      isCertifiedMastered,
+      practiceCount,
+      mastery
+    });
 
     if (!mData) {
       // Unattempted in the assigned syllabus -> strictly Needs Attention (0% score)
