@@ -9,10 +9,6 @@ import { InterventionService } from '@/services/intervention.service';
 
 export const dynamic = 'force-dynamic';
 
-const REPORT_CACHE_HEADERS = {
-  'Cache-Control': 'private, s-maxage=60, stale-while-revalidate=120'
-};
-
 const NO_CACHE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate'
 };
@@ -159,12 +155,12 @@ async function handleLoginRegister(req: NextRequest) {
   const cacheKey = `admin_report_login_register_${targetDateStr}`;
   const cached = getFromCache<any>(cacheKey);
   if (cached) {
-    return NextResponse.json(cached, { headers: REPORT_CACHE_HEADERS });
+    return NextResponse.json(cached, { headers: NO_CACHE_HEADERS });
   }
 
   const report = await ReportService.getLoginRegisterReport(targetDateStr);
   setInCache(cacheKey, report, STANDARD_REPORT_TTL_MS);
-  return NextResponse.json(report, { headers: REPORT_CACHE_HEADERS });
+  return NextResponse.json(report, { headers: NO_CACHE_HEADERS });
 }
 
 // ── 5. Truth Test Report Handler ──────────────────────────────────────
@@ -184,12 +180,12 @@ async function handleTruthTest(req: NextRequest) {
   const cacheKey = `admin_report_truth_test_${examId}`;
   const cached = getFromCache<any>(cacheKey);
   if (cached) {
-    return NextResponse.json(cached, { headers: REPORT_CACHE_HEADERS });
+    return NextResponse.json(cached, { headers: NO_CACHE_HEADERS });
   }
 
   const report = await ReportService.getTruthTestReport(examId);
   setInCache(cacheKey, report, STANDARD_REPORT_TTL_MS);
-  return NextResponse.json(report, { headers: REPORT_CACHE_HEADERS });
+  return NextResponse.json(report, { headers: NO_CACHE_HEADERS });
 }
 
 // ── 6. Usage Report Handler ───────────────────────────────────────────
@@ -202,12 +198,12 @@ async function handleUsage(req: NextRequest) {
   const cacheKey = 'admin_report_usage';
   const cached = getFromCache<any>(cacheKey);
   if (cached) {
-    return NextResponse.json(cached, { headers: REPORT_CACHE_HEADERS });
+    return NextResponse.json(cached, { headers: NO_CACHE_HEADERS });
   }
 
   const report = await ReportService.getUsageReport();
   setInCache(cacheKey, report, USAGE_CACHE_TTL_MS);
-  return NextResponse.json(report, { headers: REPORT_CACHE_HEADERS });
+  return NextResponse.json(report, { headers: NO_CACHE_HEADERS });
 }
 
 // ── 7. Test Coverage Reset Handler (POST) ─────────────────────────────

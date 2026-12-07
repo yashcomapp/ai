@@ -507,6 +507,24 @@ export default function DailyPracticeSummaryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firebaseUser]);
 
+  // Auto-rollover if the tab was left open past midnight IST while "Today" is selected
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && firebaseUser && durationPreset === 'today') {
+        const todayStr = getTodayISTStr();
+        if (todayStr !== startDate || todayStr !== endDate) {
+          const s = todayStr < earliestExamDate ? earliestExamDate : todayStr;
+          setStartDate(s);
+          setEndDate(todayStr);
+          loadData(s, todayStr, true);
+        }
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firebaseUser, durationPreset, startDate, endDate, earliestExamDate]);
+
   const handleSort = (field: keyof StudentSummary) => {
     if (sortField === field) {
       setSortDirection(prev => (prev === 'asc' ? 'desc' : 'asc'));

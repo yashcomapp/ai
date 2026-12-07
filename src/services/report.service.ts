@@ -285,7 +285,7 @@ export class ReportService {
       if (cached) return cached;
     }
 
-    const [studentsSnap, batchesSnap, rawReviewsSnap, masterySnap] = await Promise.all([
+    const [studentsSnap, batchesSnap, rawReviewsSnap] = await Promise.all([
       adminDb.collection('users')
         .where('role', '==', 'student')
         .select('studentCode', 'name', 'status', 'batchId', 'batchIds', 'className', 'class', 'autonomous', 'email', 'isDemo', 'studentMode')
@@ -308,26 +308,7 @@ export class ReportService {
           'sincerityPacingScore',
           'integrityScore'
         )
-        .get(),
-      adminDb.collection('studentTopicMastery')
-        .where(
-          admin.firestore.Filter.or(
-            admin.firestore.Filter.where('dailyLockedUntil', '>', now),
-            admin.firestore.Filter.where('cooldownUntil', '>', now)
-          )
-        )
-        .select('studentCode', 'topicCode', 'dailyLockedUntil', 'cooldownUntil')
         .get()
-        .catch(async () => {
-          const [snap1, snap2] = await Promise.all([
-            adminDb.collection('studentTopicMastery').where('dailyLockedUntil', '>', now).select('studentCode', 'topicCode', 'dailyLockedUntil', 'cooldownUntil').get().catch(() => null),
-            adminDb.collection('studentTopicMastery').where('cooldownUntil', '>', now).select('studentCode', 'topicCode', 'dailyLockedUntil', 'cooldownUntil').get().catch(() => null)
-          ]);
-          const docMap = new Map<string, any>();
-          snap1?.docs.forEach(d => docMap.set(d.id, d));
-          snap2?.docs.forEach(d => docMap.set(d.id, d));
-          return { docs: Array.from(docMap.values()) } as any;
-        })
     ]);
 
     const activeStudents = studentsSnap.docs
@@ -372,99 +353,85 @@ export class ReportService {
       });
     });
 
-    const activeMasteryDocs = new Map<string, any>();
-    (masterySnap.docs as any[]).forEach((doc: any) => activeMasteryDocs.set(doc.id, doc.data()));
-
-    const locksByStudent: Record<string, string[]> = {};
-    for (const data of activeMasteryDocs.values()) {
-      const studentCode = data.studentCode;
-      if (!studentCode) continue;
-
-      const topicCode = data.topicCode || 'Unknown Topic';
-      const dailyLockedUntil = data.dailyLockedUntil?.toDate ? data.dailyLockedUntil.toDate() : (data.dailyLockedUntil ? new Date(data.dailyLockedUntil) : null);
-      const cooldownUntil = data.cooldownUntil?.toDate ? data.cooldownUntil.toDate() : (data.cooldownUntil ? new Date(data.cooldownUntil) : null);
-
-      if (!locksByStudent[studentCode]) {
-        locksByStudent[studentCode] = [];
-      }
-
-      if (dailyLockedUntil && dailyLockedUntil > now) {
-        locksByStudent[studentCode].push(`${topicCode}: Daily Lock`);
-      }
-      if (cooldownUntil && cooldownUntil > now) {
-        locksByStudent[studentCode].push(`${topicCode}: Cooldown Lock`);
-      }
-      const maxPractices = 2; // Universal standard: 2 practice sets to achieve mastery
-      const pCount = Number(data.practiceSessionsCount || data.practiceCount || 0);
-      const masteryVal = Number(data.mastery || data.masteryScore || 0);
-      if (pCount >= maxPractices && masteryVal < 90) {
-        locksByStudent[studentCode].push(`${topicCode}: Quota Locked (${pCount}/${maxPractices})`);
-      }
-    }
-
-    // Resolve Topic Assignment & Completion Metrics via SSOT (fast path without 10-collection LQ overhead)
+    // Resolve Topic Assignment, Locks & Completion Metrics via SSOT (single deterministic live pass)
     const studentCodes = activeStudents.map(s => s.studentCode);
     const activeBatchIds = Array.from(new Set(activeStudents.flatMap(s => s.batchIds || []).filter(Boolean)));
     const allClasses = Array.from(new Set(
       activeStudents.map(s => String(s.className || '').replace(/\D/g, '')).filter(Boolean)
     ));
 
-    const bulkLqCacheKey = `bulk-learning-quotients-v4-report-all`;
-    const [batchConductedTopicsMap, cachedQuotientsMap] = await Promise.all([
-      getConductedTopicCodesForBatches(activeBatchIds),
-      !forceRefresh ? ReportCacheManager.getReport<Record<string, any>>(bulkLqCacheKey) : Promise.resolve(null)
-    ]);
-    const quotientsMap = cachedQuotientsMap;
-
+    const locksByStudent: Record<string, string[]> = {};
     const studentMasteriesByCode: Record<string, any[]> = {};
     const studentAllReviewsByCode: Record<string, any[]> = {};
-    let syllabusTopicsMap = new Map<string, any>();
 
-    if (!quotientsMap && studentCodes.length > 0) {
-      const studentChunks = chunkArray(studentCodes, 30);
-      const [masterySnaps, allReviewsSnaps, loadedSyllabusMap] = await Promise.all([
-        Promise.all(
-          studentChunks.map(chunk =>
-            adminDb.collection('studentTopicMastery')
-              .where('studentCode', 'in', chunk)
-              .select(...STUDENT_TOPIC_MASTERY_SSOT_FIELDS)
-              .get()
-              .catch(() => null as any)
+    const studentChunks = chunkArray(studentCodes, 30);
+    const [batchConductedTopicsMap, masterySnaps, allReviewsSnaps, syllabusTopicsMap] = await Promise.all([
+      getConductedTopicCodesForBatches(activeBatchIds),
+      studentCodes.length > 0
+        ? Promise.all(
+            studentChunks.map(chunk =>
+              adminDb.collection('studentTopicMastery')
+                .where('studentCode', 'in', chunk)
+                .select(...STUDENT_TOPIC_MASTERY_SSOT_FIELDS)
+                .get()
+                .catch(() => null as any)
+            )
           )
-        ),
-        Promise.all(
-          studentChunks.map(chunk =>
-            adminDb.collection('parentReviews')
-              .where('studentCode', 'in', chunk)
-              .select('studentCode', 'topicCode', 'totalQuestions', 'questionsCount', 'type')
-              .get()
-              .catch(() => null as any)
+        : Promise.resolve([]),
+      studentCodes.length > 0
+        ? Promise.all(
+            studentChunks.map(chunk =>
+              adminDb.collection('parentReviews')
+                .where('studentCode', 'in', chunk)
+                .select('studentCode', 'topicCode', 'totalQuestions', 'questionsCount', 'type')
+                .get()
+                .catch(() => null as any)
+            )
           )
-        ),
-        getCachedSyllabusTopicsMap(allClasses)
-      ]);
-      syllabusTopicsMap = loadedSyllabusMap;
+        : Promise.resolve([]),
+      getCachedSyllabusTopicsMap(allClasses)
+    ]);
 
-      masterySnaps.filter(Boolean).forEach((snap: any) => {
-        snap.docs.forEach((d: any) => {
-          const data = d.data();
-          if (data.studentCode && !isDemoUser(data)) {
-            if (!studentMasteriesByCode[data.studentCode]) studentMasteriesByCode[data.studentCode] = [];
-            studentMasteriesByCode[data.studentCode].push(data);
-          }
-        });
-      });
+    masterySnaps.filter(Boolean).forEach((snap: any) => {
+      snap.docs.forEach((d: any) => {
+        const data = d.data();
+        const sc = data.studentCode;
+        if (!sc || isDemoUser(data)) return;
 
-      allReviewsSnaps.filter(Boolean).forEach((snap: any) => {
-        snap.docs.forEach((d: any) => {
-          const data = d.data();
-          if (data.studentCode && data.type === 'practice' && !isDemoUser(data)) {
-            if (!studentAllReviewsByCode[data.studentCode]) studentAllReviewsByCode[data.studentCode] = [];
-            studentAllReviewsByCode[data.studentCode].push(data);
+        if (!studentMasteriesByCode[sc]) studentMasteriesByCode[sc] = [];
+        studentMasteriesByCode[sc].push(data);
+
+        const topicCode = data.topicCode || 'Unknown Topic';
+        const dailyLockedUntil = data.dailyLockedUntil?.toDate ? data.dailyLockedUntil.toDate() : (data.dailyLockedUntil ? new Date(data.dailyLockedUntil) : null);
+        const cooldownUntil = data.cooldownUntil?.toDate ? data.cooldownUntil.toDate() : (data.cooldownUntil ? new Date(data.cooldownUntil) : null);
+        const maxPractices = 2;
+        const pCount = Number(data.practiceSessionsCount || data.practiceCount || 0);
+        const masteryVal = Number(data.mastery || data.masteryScore || 0);
+
+        if ((dailyLockedUntil && dailyLockedUntil > now) || (cooldownUntil && cooldownUntil > now) || (pCount >= maxPractices && masteryVal < 90)) {
+          if (!locksByStudent[sc]) locksByStudent[sc] = [];
+          if (dailyLockedUntil && dailyLockedUntil > now) {
+            locksByStudent[sc].push(`${topicCode}: Daily Lock`);
           }
-        });
+          if (cooldownUntil && cooldownUntil > now) {
+            locksByStudent[sc].push(`${topicCode}: Cooldown Lock`);
+          }
+          if (pCount >= maxPractices && masteryVal < 90) {
+            locksByStudent[sc].push(`${topicCode}: Quota Locked (${pCount}/${maxPractices})`);
+          }
+        }
       });
-    }
+    });
+
+    allReviewsSnaps.filter(Boolean).forEach((snap: any) => {
+      snap.docs.forEach((d: any) => {
+        const data = d.data();
+        if (data.studentCode && data.type === 'practice' && !isDemoUser(data)) {
+          if (!studentAllReviewsByCode[data.studentCode]) studentAllReviewsByCode[data.studentCode] = [];
+          studentAllReviewsByCode[data.studentCode].push(data);
+        }
+      });
+    });
 
     const studentSummaries = activeStudents.map(student => {
       const studentCode = student.studentCode;
@@ -501,53 +468,26 @@ export class ReportService {
       const avgHonesty = totalSessions > 0 ? parseFloat((totalHonesty / totalSessions).toFixed(1)) : 100;
       const avgMastery = totalSessions > 0 ? parseFloat((totalMastery / totalSessions).toFixed(1)) : 0;
 
-      const lqData = quotientsMap ? quotientsMap[studentCode] : null;
-      const topicHealth = lqData?.components?.find((c: any) => c.parameterId === 'topicHealth')?.details;
-      const practiceCompObj = lqData?.components?.find((c: any) => c.parameterId === 'practice');
-      const practiceComp = practiceCompObj?.details;
-
-      let totalAssignedTopics: number;
-      let topicsAttemptedCount: number;
-      let masteredTopicsCount: number;
-      let coveragePercent: number;
-      let effortsPercent: number;
-
-      if (lqData) {
-        totalAssignedTopics = Number(topicHealth?.totalTopics ?? practiceComp?.totalAssignedTopics ?? 0);
-        if (totalAssignedTopics === 0 && Array.isArray(student.batchIds) && student.batchIds.length > 0) {
-          const batchTopics = new Set<string>();
-          student.batchIds.forEach((bId: string) => {
-            const bSet = batchConductedTopicsMap.get(bId);
-            if (bSet) bSet.forEach(t => batchTopics.add(t));
-          });
-          totalAssignedTopics = resolveLeafTopicCodes(batchTopics).size;
-        }
-        topicsAttemptedCount = Number(practiceComp?.topicsAttemptedCount ?? 0);
-        masteredTopicsCount = Number(topicHealth?.masteredCount ?? 0);
-        coveragePercent = Number(practiceComp?.coveragePercent ?? (totalAssignedTopics > 0 ? Math.round((topicsAttemptedCount / totalAssignedTopics) * 100) : 0));
-        effortsPercent = Number(practiceCompObj?.score ?? practiceComp?.volumeEffortPercent ?? coveragePercent);
-      } else {
-        const batchTopics = new Set<string>();
-        if (Array.isArray(student.batchIds)) {
-          student.batchIds.forEach((bId: string) => {
-            const bSet = batchConductedTopicsMap.get(bId);
-            if (bSet) bSet.forEach(t => batchTopics.add(t));
-          });
-        }
-        const resolvedAssigned = resolveLeafTopicCodes(batchTopics);
-        const unified = calculateUnifiedMetrics({
-          topicMasteries: studentMasteriesByCode[studentCode] || [],
-          practiceReviews: studentAllReviewsByCode[studentCode] || [],
-          assignedTopicCodes: resolvedAssigned,
-          syllabusTopicsMap,
-          isTimeWindowed: false
+      const batchTopics = new Set<string>();
+      if (Array.isArray(student.batchIds)) {
+        student.batchIds.forEach((bId: string) => {
+          const bSet = batchConductedTopicsMap.get(bId);
+          if (bSet) bSet.forEach(t => batchTopics.add(t));
         });
-        totalAssignedTopics = unified.totalTopicsCount ?? 0;
-        topicsAttemptedCount = unified.uniqueTopicsPracticed ?? 0;
-        masteredTopicsCount = unified.masteredTopicsCount ?? 0;
-        coveragePercent = unified.coveragePercent ?? (totalAssignedTopics > 0 ? Math.round((topicsAttemptedCount / totalAssignedTopics) * 100) : 0);
-        effortsPercent = unified.effortsPercent ?? coveragePercent;
       }
+      const resolvedAssigned = resolveLeafTopicCodes(batchTopics);
+      const unified = calculateUnifiedMetrics({
+        topicMasteries: studentMasteriesByCode[studentCode] || [],
+        practiceReviews: studentAllReviewsByCode[studentCode] || [],
+        assignedTopicCodes: resolvedAssigned,
+        syllabusTopicsMap,
+        isTimeWindowed: false
+      });
+      const totalAssignedTopics = unified.totalTopicsCount ?? 0;
+      const topicsAttemptedCount = unified.uniqueTopicsPracticed ?? 0;
+      const masteredTopicsCount = unified.masteredTopicsCount ?? 0;
+      const coveragePercent = unified.coveragePercent ?? (totalAssignedTopics > 0 ? Math.round((topicsAttemptedCount / totalAssignedTopics) * 100) : 0);
+      const effortsPercent = unified.effortsPercent ?? coveragePercent;
 
       const actualPendingCount = Math.max(0, totalAssignedTopics - topicsAttemptedCount);
       const unattemptedTopicsCount = actualPendingCount;
