@@ -384,6 +384,7 @@ export class QuestionResolutionService {
     // PART 2: PRACTICE SUBMISSIONS (`practiceSubmissions` & `parentReviews`)
     // =========================================================================
     if (topicCode) {
+      // Legacy-safe: only updates existing historical practiceSubmissions docs if present
       const [pracSnap, parentRevSnap] = await Promise.all([
         adminDb.collection('practiceSubmissions').where('topicCode', '==', topicCode).get(),
         adminDb.collection('parentReviews').where('topicCode', '==', topicCode).get(),

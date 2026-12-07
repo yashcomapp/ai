@@ -200,7 +200,7 @@ export class ExamReviewService {
       submittedAt: now.toISOString()
     }, { merge: true });
 
-    // Also update reviews, examAttempts, parentReviews and practiceSubmissions collections status to unlock pending student reviews
+    // Also update reviews, examAttempts, and parentReviews collections status to unlock pending student reviews
     try {
       const userSnap = await adminDb.collection('users').where('studentCode', '==', sCodeUpper).where('role', '==', 'student').limit(1).get().catch(() => null);
       const isAutonomous = userSnap && !userSnap.empty && userSnap.docs[0].data()?.autonomous === true;
@@ -234,17 +234,15 @@ export class ExamReviewService {
       const reviewRefs = candidateDocIds.map(id => adminDb.collection('reviews').doc(id));
       const attemptRefs = candidateDocIds.map(id => adminDb.collection('examAttempts').doc(id));
       const parentReviewRefs = candidateDocIds.map(id => adminDb.collection('parentReviews').doc(id));
-      const practiceSubRefs = candidateDocIds.map(id => adminDb.collection('practiceSubmissions').doc(id));
-      const [rSnaps, aSnaps, pSnaps, psSnaps] = await Promise.all([
+      const [rSnaps, aSnaps, pSnaps] = await Promise.all([
         adminDb.getAll(...reviewRefs).catch(() => []),
         adminDb.getAll(...attemptRefs).catch(() => []),
-        adminDb.getAll(...parentReviewRefs).catch(() => []),
-        adminDb.getAll(...practiceSubRefs).catch(() => [])
+        adminDb.getAll(...parentReviewRefs).catch(() => [])
       ]);
 
       const batch = adminDb.batch();
       let hasBatchOps = false;
-      const allFoundSnaps = [...rSnaps, ...aSnaps, ...pSnaps, ...psSnaps].filter(s => s && s.exists);
+      const allFoundSnaps = [...rSnaps, ...aSnaps, ...pSnaps].filter(s => s && s.exists);
 
       for (const snap of allFoundSnaps) {
         const currentRevStatus = snap.data()?.status;

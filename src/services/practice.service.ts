@@ -227,8 +227,6 @@ export class PracticeService {
     const practiceExamCode = `PRACTICE_${topicCode}_${sessionIdToUse}`;
     const logId = `${studentCode}_${practiceExamCode}`;
 
-    // TODO(SSOT): consolidate with parentReviews
-    const submissionRef = adminDb.collection('practiceSubmissions').doc(logId);
     const parentReviewsRef = adminDb.collection('parentReviews').doc(logId);
     const docId = `${studentCode}_${topicCode}`;
     const docRef = adminDb.collection('studentTopicMastery').doc(docId);
@@ -358,15 +356,12 @@ export class PracticeService {
     const now = new Date();
     const sessionStartedAt = new Date(Date.now() - (durationSpent || 0) * 1000);
 
-    // ATOMIC SSOT TRANSACTION: Locks studentTopicMastery, parentReviews, and practiceSubmissions together
+    // ATOMIC SSOT TRANSACTION: Locks studentTopicMastery and parentReviews together
     await adminDb.runTransaction(async (tx) => {
-      const [subSnap, pReviewSnap] = await Promise.all([
-        tx.get(submissionRef),
-        tx.get(parentReviewsRef)
-      ]);
+      const pReviewSnap = await tx.get(parentReviewsRef);
 
-      if (subSnap.exists || pReviewSnap.exists) {
-        const existingDoc = subSnap.exists ? subSnap.data()! : pReviewSnap.data()!;
+      if (pReviewSnap.exists) {
+        const existingDoc = pReviewSnap.data()!;
         finalMastery = existingDoc.finalMastery || existingDoc.masteryAfter || 0;
         finalConfidence = existingDoc.finalConfidence || 0;
         correctCount = existingDoc.correctCount ?? existingDoc.score ?? 0;
@@ -595,10 +590,8 @@ export class PracticeService {
         disqualificationReason: isRushedSession ? `Rushed practice session: Average solving time was only ${Math.round(avgSecondsPerQ)}s per question (< 18s). Session voided to preserve quota. A 30-minute review cooldown has been applied.` : null
       };
 
-      // Atomic Writes in Single Transaction: SSOT parentReviews, mirrored practiceSubmissions clone, and studentTopicMastery
+      // Atomic Writes in Single Transaction: SSOT parentReviews and studentTopicMastery
       tx.set(parentReviewsRef, unifiedSessionPayload);
-      // TODO(SSOT): consolidate with parentReviews
-      tx.set(submissionRef, unifiedSessionPayload);
       tx.set(docRef, updatedData, { merge: true });
     });
 

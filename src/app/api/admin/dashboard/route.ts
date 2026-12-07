@@ -82,7 +82,7 @@ export async function GET(req: NextRequest) {
 
     if (shouldUpdate) {
       try {
-        const countSnap = await adminDb.collection('practiceSubmissions').count().get();
+        const countSnap = await adminDb.collection('parentReviews').where('type', '==', 'practice').count().get();
         cumulativePracticeCount = countSnap.data().count;
         await statsDocRef.set({
           cumulativeCount: cumulativePracticeCount,

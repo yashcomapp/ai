@@ -953,11 +953,7 @@ export async function postPracticeReflect(req: NextRequest) {
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     };
 
-    const batch = adminDb.batch();
-    batch.update(reviewRef, updatePayload);
-    const subRef = adminDb.collection('practiceSubmissions').doc(reviewId);
-    batch.update(subRef, updatePayload);
-    await batch.commit();
+    await reviewRef.update(updatePayload);
 
     return NextResponse.json({
       success: true,
