@@ -447,11 +447,6 @@ export class AttemptService {
         ...(sanitizedViolationLogs.length > 0 ? { violationLogs: sanitizedViolationLogs } : {}),
         ...(incomingUserAgent ? { userAgent: String(incomingUserAgent).slice(0, 300) } : {}),
         ...(incomingDeviceType ? { deviceType: incomingDeviceType } : {}),
-        ...(rawSnapshots.length > 0 ? {
-          proctoringSnapshots: rawSnapshots,
-          proctoringSnapshotsExpiresAt: getMidnightIST(new Date()).toISOString(),
-          proctoringSnapshotsPurgedAt: admin.firestore.FieldValue.delete()
-        } : {}),
         abandoned: abandoned ? true : admin.firestore.FieldValue.delete()
       };
       tx.set(reviewRef, reviewData, { merge: true });

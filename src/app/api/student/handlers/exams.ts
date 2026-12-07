@@ -475,31 +475,19 @@ export async function POST(req: NextRequest) {
         }
 
         const attemptRef = adminDb.collection('examAttempts').doc(`${examId}_${studentCode}`);
-        const reviewRef = adminDb.collection('reviews').doc(`${examId}_${studentCode}`);
-        
+
         try {
           const midnightIST = getMidnightIST(new Date()).toISOString();
-          // Store proctoringSnapshots ONCE per doc to avoid duplicating byte size
-          await Promise.all([
-            attemptRef.set({
-              proctoringSnapshots: cappedScreenshots,
-              proctoringSnapshotsExpiresAt: midnightIST,
-              proctoringSnapshotsPurgedAt: admin.firestore.FieldValue.delete(),
-              violations: {
-                hasSnapshots: true,
-                snapshotCount: cappedScreenshots.length
-              }
-            }, { merge: true }),
-            reviewRef.set({
-              proctoringSnapshots: cappedScreenshots,
-              proctoringSnapshotsExpiresAt: midnightIST,
-              proctoringSnapshotsPurgedAt: admin.firestore.FieldValue.delete(),
-              violations: {
-                hasSnapshots: true,
-                snapshotCount: cappedScreenshots.length
-              }
-            }, { merge: true })
-          ]);
+          // Store proctoringSnapshots solely in examAttempts (SSOT)
+          await attemptRef.set({
+            proctoringSnapshots: cappedScreenshots,
+            proctoringSnapshotsExpiresAt: midnightIST,
+            proctoringSnapshotsPurgedAt: admin.firestore.FieldValue.delete(),
+            violations: {
+              hasSnapshots: true,
+              snapshotCount: cappedScreenshots.length
+            }
+          }, { merge: true });
         } catch (err: any) {
           console.error('Failed to merge proctoring snapshots:', err);
           return NextResponse.json({ error: 'Failed to store proctoring snapshots' }, { status: 500 });

@@ -312,131 +312,18 @@ export class ExamService {
 
     const now = new Date();
 
-    const { objAssignments, subAssignments } = await this.fetchStudentActiveAssignments(studentCode, studentBatchIds, isLimited);
-
-    // Identify exams that are currently active or upcoming (reassigned or scheduled in the future/today)
-    const currentlyActiveExamIds = new Set<string>();
-    const checkActive = (docs: admin.firestore.QueryDocumentSnapshot[]) => {
-      docs.forEach(doc => {
-        const data = doc.data();
-        if (!data.examId) return;
-        if (data.status === 'disabled') return;
-        if (data.openMode === 'immediate' || !data.endAt) {
-          currentlyActiveExamIds.add(data.examId);
-          return;
-        }
-        if (data.endAt) {
-          const endAtDate = data.endAt.toDate ? data.endAt.toDate() : new Date(data.endAt);
-          if (now <= endAtDate) {
-            currentlyActiveExamIds.add(data.examId);
-          }
-        }
-      });
-    };
-    checkActive(objAssignments);
-    checkActive(subAssignments);
-
-    const pastAssignedExams: Array<{ examId: string; endAt: Date }> = [];
-    const seenExamIds = new Set<string>();
-
-    const collectPast = (docs: admin.firestore.QueryDocumentSnapshot[]) => {
-      docs.forEach(doc => {
-        const data = doc.data();
-        if (!data.examId || data.examId === currentExamId || currentlyActiveExamIds.has(data.examId) || seenExamIds.has(data.examId)) return;
-        const targetType = data.targetType;
-        const isTargeted = targetType === 'student'
-          ? (Array.isArray(data.targetStudents) && data.targetStudents.includes(studentCode))
-          : (Array.isArray(data.targetBatches) && data.targetBatches.some((b: string) => studentBatchIds.includes(b)));
-
-        if (isTargeted && data.endAt) {
-          const endAtDate = data.endAt.toDate ? data.endAt.toDate() : new Date(data.endAt);
-          if (now > endAtDate) {
-            seenExamIds.add(data.examId);
-            pastAssignedExams.push({ examId: data.examId, endAt: endAtDate });
-          }
-        }
-      });
-    };
-
-    collectPast(objAssignments);
-    collectPast(subAssignments);
-
-    if (pastAssignedExams.length === 0) {
-      return { blocked: false };
-    }
-
-    // Step 1: Batch-fetch all direct doc references in 1 round-trip
-    const directDocRefs: admin.firestore.DocumentReference[] = [];
-    pastAssignedExams.forEach(pe => {
-      directDocRefs.push(adminDb.collection('examAttempts').doc(`${pe.examId}_${studentCode}`));
-      directDocRefs.push(adminDb.collection('subjectiveAttempts').doc(`${pe.examId}_${studentCode}`));
-      directDocRefs.push(adminDb.collection('examAbsenceReasons').doc(`${studentCode}_${pe.examId}`));
+    const { unattemptedExams } = await this.findUnattemptedPastExams({
+      studentCode,
+      studentBatchIds,
+      currentExamId,
+      isLimited,
+      evalMap,
+      excludeAcknowledged: true,
+      fetchExamDocs: false
     });
 
-    const directDocSnaps = await adminDb.getAll(...directDocRefs);
-    const snapMap = new Map<string, admin.firestore.DocumentSnapshot>();
-    directDocSnaps.forEach(snap => {
-      snapMap.set(snap.ref.path, snap);
-    });
-
-    // Check which exams are already satisfied
-    const unverifiedPastExams: typeof pastAssignedExams = [];
-
-    for (const pastExam of pastAssignedExams) {
-      const attemptSnap = snapMap.get(`examAttempts/${pastExam.examId}_${studentCode}`);
-      const subAttemptSnap = snapMap.get(`subjectiveAttempts/${pastExam.examId}_${studentCode}`);
-      const reasonSnap = snapMap.get(`examAbsenceReasons/${studentCode}_${pastExam.examId}`);
-
-      const directAttempted = (attemptSnap?.exists && isAttemptCompleted(attemptSnap.data())) ||
-                              (subAttemptSnap?.exists && isAttemptCompleted(subAttemptSnap.data())) ||
-                              (evalMap && evalMap.has(pastExam.examId));
-
-      if (directAttempted) {
-        continue;
-      }
-
-      const isReasonAcknowledged = reasonSnap?.exists && (reasonSnap.data()?.acknowledgedByParent === true || !!reasonSnap.data()?.reason);
-      if (isReasonAcknowledged) {
-        continue;
-      }
-
-      unverifiedPastExams.push(pastExam);
-    }
-
-    if (unverifiedPastExams.length === 0) {
-      return { blocked: false };
-    }
-
-    // Step 2: For any exams still unverified, check query-based attempts / reviews in batched 'in' chunks (up to 30)
-    const unverifiedIds = unverifiedPastExams.map(pe => pe.examId);
-    const attemptedExamIds = new Set<string>();
-
-    for (const chunk of chunkArray(unverifiedIds, 30)) {
-      const [qAttemptsSnap, qReviewsSnap, qSubSnap, qEvalSnap] = await Promise.all([
-        adminDb.collection('examAttempts').where('studentCode', '==', studentCode).where('examId', 'in', chunk).get(),
-        adminDb.collection('reviews').where('studentCode', '==', studentCode).where('examId', 'in', chunk).get(),
-        adminDb.collection('subjectiveAttempts').where('studentCode', '==', studentCode).where('examId', 'in', chunk).get(),
-        adminDb.collection('evaluations').where('studentCode', '==', studentCode).where('examId', 'in', chunk).get()
-      ]);
-
-      qAttemptsSnap.docs.forEach(d => {
-        if (isAttemptCompleted(d.data())) attemptedExamIds.add(d.data().examId);
-      });
-      qReviewsSnap.docs.forEach(d => {
-        if (d.data()?.status !== 'precheck') attemptedExamIds.add(d.data().examId);
-      });
-      qSubSnap.docs.forEach(d => {
-        if (isAttemptCompleted(d.data())) attemptedExamIds.add(d.data().examId);
-      });
-      qEvalSnap.docs.forEach(d => {
-        const dt = d.data();
-        if (dt?.examId) attemptedExamIds.add(dt.examId);
-      });
-    }
-
-    const strictlyMissed = unverifiedPastExams.filter(pe => !attemptedExamIds.has(pe.examId));
-    if (strictlyMissed.length > 0) {
-      const firstMissed = strictlyMissed[0];
+    if (unattemptedExams.length > 0) {
+      const firstMissed = unattemptedExams[0];
       let pastExamTitle = firstMissed.examId;
       try {
         const [eDoc, sDoc] = await Promise.all([
@@ -461,49 +348,58 @@ export class ExamService {
   }
 
   /**
-   * Discovers and compiles absent exam review items for a student.
-   * Batches all reads using adminDb.getAll and chunked queries.
+   * Shared helper to discover past assigned exams that have not been attempted by the student.
+   * Consolidates active-exam filtering, past-exam collection, batch getAll, and 30-chunk 'in' queries.
    */
-  static async getStudentPastExamAbsenceReviews(params: {
+  private static async findUnattemptedPastExams(params: {
     studentCode: string;
     studentBatchIds: string[];
+    currentExamId?: string;
+    isLimited?: boolean;
+    evalMap?: Set<string> | Map<string, any>;
     objSnaps?: admin.firestore.QuerySnapshot | { docs: any[] };
     subjSnaps?: admin.firestore.QuerySnapshot | { docs: any[] };
     evalSnaps?: admin.firestore.QuerySnapshot | { docs: any[] };
-  }): Promise<Array<{
-    id: string;
-    examId: string;
-    type: 'absent_exam';
-    name: string;
-    subject: string;
-    chapter: string;
-    date: string;
-    status: 'approved' | 'pending';
-    isAbsent: true;
-    reason: string | null;
-    reviewedByActor: 'parent' | null;
-  }>> {
-    const { studentCode, studentBatchIds, objSnaps, subjSnaps, evalSnaps } = params;
+    excludeAcknowledged?: boolean;
+    fetchExamDocs?: boolean;
+  }): Promise<{
+    unattemptedExams: Array<{ examId: string; endAt: Date; collection: string }>;
+    docMap: Map<string, any>;
+    examDataMap: Map<string, any>;
+  }> {
+    const {
+      studentCode,
+      studentBatchIds,
+      currentExamId,
+      isLimited,
+      evalMap,
+      objSnaps,
+      subjSnaps,
+      evalSnaps,
+      excludeAcknowledged = false,
+      fetchExamDocs = false
+    } = params;
     const now = new Date();
+    const emptyResult = {
+      unattemptedExams: [],
+      docMap: new Map<string, any>(),
+      examDataMap: new Map<string, any>()
+    };
 
-    const { objAssignments, subAssignments } = await this.fetchStudentActiveAssignments(studentCode, studentBatchIds);
+    const { objAssignments, subAssignments } = await this.fetchStudentActiveAssignments(studentCode, studentBatchIds, isLimited);
 
-    // Identify exams that are currently active or upcoming (reassigned or scheduled in the future/today)
     const currentlyActiveExamIds = new Set<string>();
     const checkActive = (docs: admin.firestore.QueryDocumentSnapshot[]) => {
       docs.forEach(doc => {
         const data = doc.data();
-        if (!data.examId) return;
-        if (data.status === 'disabled') return;
+        if (!data.examId || data.status === 'disabled') return;
         if (data.openMode === 'immediate' || !data.endAt) {
           currentlyActiveExamIds.add(data.examId);
           return;
         }
-        if (data.endAt) {
-          const endAtDate = data.endAt.toDate ? data.endAt.toDate() : new Date(data.endAt);
-          if (now <= endAtDate) {
-            currentlyActiveExamIds.add(data.examId);
-          }
+        const endAtDate = data.endAt.toDate ? data.endAt.toDate() : new Date(data.endAt);
+        if (now <= endAtDate) {
+          currentlyActiveExamIds.add(data.examId);
         }
       });
     };
@@ -516,9 +412,8 @@ export class ExamService {
     const collectPast = (docs: admin.firestore.QueryDocumentSnapshot[], col: string) => {
       docs.forEach(doc => {
         const data = doc.data();
-        if (!data.examId || currentlyActiveExamIds.has(data.examId) || seenExamIds.has(data.examId)) return;
-        const targetType = data.targetType;
-        const isTargeted = targetType === 'student'
+        if (!data.examId || (currentExamId && data.examId === currentExamId) || currentlyActiveExamIds.has(data.examId) || seenExamIds.has(data.examId)) return;
+        const isTargeted = data.targetType === 'student'
           ? (Array.isArray(data.targetStudents) && data.targetStudents.includes(studentCode))
           : (Array.isArray(data.targetBatches) && data.targetBatches.some((b: string) => studentBatchIds.includes(b)));
 
@@ -535,33 +430,37 @@ export class ExamService {
     collectPast(objAssignments, 'batchAssignments');
     collectPast(subAssignments, 'subjectiveAssignments');
 
-    if (pastAssignedExams.length === 0) return [];
+    if (pastAssignedExams.length === 0) return emptyResult;
 
-    const unverifiedPastExams = pastAssignedExams.filter(pe => {
-      const hasObjReview = objSnaps?.docs.some(d => {
-        const dData = d.data();
-        return dData.examId === pe.examId || d.id === `${pe.examId}_${studentCode}` || d.id.includes(pe.examId);
-      });
-      const hasSubjAttempt = subjSnaps?.docs.some(d => {
-        const dData = d.data();
-        return isAttemptCompleted(dData) && (dData.examId === pe.examId || d.id === `${pe.examId}_${studentCode}` || d.id.includes(pe.examId));
-      });
-      const hasEvaluation = evalSnaps?.docs.some(d => {
-        const dData = d.data();
-        return dData.examId === pe.examId || (dData.legacyId && dData.legacyId.includes(pe.examId));
-      });
-      return !hasObjReview && !hasSubjAttempt && !hasEvaluation;
-    });
+    const preFilteredExams = (objSnaps || subjSnaps || evalSnaps)
+      ? pastAssignedExams.filter(pe => {
+          const hasObjReview = objSnaps?.docs.some(d => {
+            const dData = d.data();
+            return dData.examId === pe.examId || d.id === `${pe.examId}_${studentCode}` || d.id.includes(pe.examId);
+          });
+          const hasSubjAttempt = subjSnaps?.docs.some(d => {
+            const dData = d.data();
+            return isAttemptCompleted(dData) && (dData.examId === pe.examId || d.id === `${pe.examId}_${studentCode}` || d.id.includes(pe.examId));
+          });
+          const hasEvaluation = evalSnaps?.docs.some(d => {
+            const dData = d.data();
+            return dData.examId === pe.examId || (dData.legacyId && dData.legacyId.includes(pe.examId));
+          });
+          return !hasObjReview && !hasSubjAttempt && !hasEvaluation;
+        })
+      : pastAssignedExams;
 
-    if (unverifiedPastExams.length === 0) return [];
+    if (preFilteredExams.length === 0) return emptyResult;
 
     const docRefs: admin.firestore.DocumentReference[] = [];
     const examDocRefs: admin.firestore.DocumentReference[] = [];
-    unverifiedPastExams.forEach(pe => {
+    preFilteredExams.forEach(pe => {
       docRefs.push(adminDb.collection('examAttempts').doc(`${pe.examId}_${studentCode}`));
       docRefs.push(adminDb.collection('subjectiveAttempts').doc(`${pe.examId}_${studentCode}`));
       docRefs.push(adminDb.collection('examAbsenceReasons').doc(`${studentCode}_${pe.examId}`));
-      examDocRefs.push(adminDb.collection(pe.collection === 'batchAssignments' ? 'exams' : 'subjectiveExams').doc(pe.examId));
+      if (fetchExamDocs) {
+        examDocRefs.push(adminDb.collection(pe.collection === 'batchAssignments' ? 'exams' : 'subjectiveExams').doc(pe.examId));
+      }
     });
 
     const [allDocs, allExamDocs] = await Promise.all([
@@ -578,6 +477,25 @@ export class ExamService {
     allExamDocs.forEach(d => {
       if (d && d.exists) examDataMap.set(d.id, d.data());
     });
+
+    const unverifiedPastExams = preFilteredExams.filter(pastExam => {
+      const directAtt = docMap.get(`examAttempts/${pastExam.examId}_${studentCode}`);
+      const directSub = docMap.get(`subjectiveAttempts/${pastExam.examId}_${studentCode}`);
+      const directAttempted = (directAtt && isAttemptCompleted(directAtt)) ||
+                              (directSub && isAttemptCompleted(directSub)) ||
+                              (evalMap && evalMap.has(pastExam.examId));
+      if (directAttempted) return false;
+
+      if (excludeAcknowledged) {
+        const reasonData = docMap.get(`examAbsenceReasons/${studentCode}_${pastExam.examId}`);
+        const isReasonAcknowledged = Boolean(reasonData && (reasonData.acknowledgedByParent === true || !!reasonData.reason));
+        if (isReasonAcknowledged) return false;
+      }
+
+      return true;
+    });
+
+    if (unverifiedPastExams.length === 0) return { unattemptedExams: [], docMap, examDataMap };
 
     const candidateExamIds = unverifiedPastExams.map(pe => pe.examId);
     const attemptedExamIds = new Set<string>();
@@ -604,41 +522,66 @@ export class ExamService {
       });
     }
 
-    const absentReviews: any[] = [];
-    unverifiedPastExams.forEach(pastExam => {
-      const directAtt = docMap.get(`examAttempts/${pastExam.examId}_${studentCode}`);
-      const directSub = docMap.get(`subjectiveAttempts/${pastExam.examId}_${studentCode}`);
-      const isAttCompleted = directAtt && isAttemptCompleted(directAtt);
-      const isSubCompleted = directSub && isAttemptCompleted(directSub);
-      const attempted = isAttCompleted ||
-                        isSubCompleted ||
-                        attemptedExamIds.has(pastExam.examId);
+    const unattemptedExams = unverifiedPastExams.filter(pe => !attemptedExamIds.has(pe.examId));
+    return { unattemptedExams, docMap, examDataMap };
+  }
 
-      if (!attempted) {
-        const reasonData = docMap.get(`examAbsenceReasons/${studentCode}_${pastExam.examId}`);
-        const isReasonAcknowledged = reasonData && (reasonData.acknowledgedByParent === true || !!reasonData.reason);
-        const eData = examDataMap.get(pastExam.examId);
-        const pastExamTitle = eData?.name || eData?.title || pastExam.examId;
-        const subject = eData?.subject || eData?.subjectName || (eData?.subjects ? eData.subjects[0] : 'General');
-        const chapter = eData?.chapter || eData?.chapterName || '-';
-
-        absentReviews.push({
-          id: `absent_${pastExam.examId}_${studentCode}`,
-          examId: pastExam.examId,
-          type: 'absent_exam' as const,
-          name: `${pastExamTitle} (Missed / Absent)`,
-          subject,
-          chapter,
-          date: pastExam.endAt.toISOString(),
-          status: isReasonAcknowledged ? 'approved' as const : 'pending' as const,
-          isAbsent: true as const,
-          reason: reasonData?.reason || null,
-          reviewedByActor: isReasonAcknowledged ? 'parent' as const : null
-        });
-      }
+  /**
+   * Discovers and compiles absent exam review items for a student.
+   * Batches all reads using adminDb.getAll and chunked queries.
+   */
+  static async getStudentPastExamAbsenceReviews(params: {
+    studentCode: string;
+    studentBatchIds: string[];
+    objSnaps?: admin.firestore.QuerySnapshot | { docs: any[] };
+    subjSnaps?: admin.firestore.QuerySnapshot | { docs: any[] };
+    evalSnaps?: admin.firestore.QuerySnapshot | { docs: any[] };
+  }): Promise<Array<{
+    id: string;
+    examId: string;
+    type: 'absent_exam';
+    name: string;
+    subject: string;
+    chapter: string;
+    date: string;
+    status: 'approved' | 'pending';
+    isAbsent: true;
+    reason: string | null;
+    reviewedByActor: 'parent' | null;
+  }>> {
+    const { studentCode, studentBatchIds, objSnaps, subjSnaps, evalSnaps } = params;
+    const { unattemptedExams, docMap, examDataMap } = await this.findUnattemptedPastExams({
+      studentCode,
+      studentBatchIds,
+      objSnaps,
+      subjSnaps,
+      evalSnaps,
+      excludeAcknowledged: false,
+      fetchExamDocs: true
     });
 
-    return absentReviews;
+    return unattemptedExams.map(pastExam => {
+      const reasonData = docMap.get(`examAbsenceReasons/${studentCode}_${pastExam.examId}`);
+      const isReasonAcknowledged = Boolean(reasonData && (reasonData.acknowledgedByParent === true || !!reasonData.reason));
+      const eData = examDataMap.get(pastExam.examId);
+      const pastExamTitle = eData?.name || eData?.title || pastExam.examId;
+      const subject = eData?.subject || eData?.subjectName || (eData?.subjects ? eData.subjects[0] : 'General');
+      const chapter = eData?.chapter || eData?.chapterName || '-';
+
+      return {
+        id: `absent_${pastExam.examId}_${studentCode}`,
+        examId: pastExam.examId,
+        type: 'absent_exam' as const,
+        name: `${pastExamTitle} (Missed / Absent)`,
+        subject,
+        chapter,
+        date: pastExam.endAt.toISOString(),
+        status: isReasonAcknowledged ? 'approved' as const : 'pending' as const,
+        isAbsent: true as const,
+        reason: reasonData?.reason || null,
+        reviewedByActor: isReasonAcknowledged ? 'parent' as const : null
+      };
+    });
   }
 
   /**

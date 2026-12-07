@@ -489,7 +489,7 @@ function resolveSubjectCode(subjectName: string, classNum?: string | number): st
   return 'SCIT2';
 }
 
-export function getObjectiveExamTopics(exam: any): string[] {
+function extractExamTopicCodes(exam: any): string[] {
   const topics = new Set<string>();
   if (!exam) return [];
 
@@ -520,35 +520,12 @@ export function getObjectiveExamTopics(exam: any): string[] {
   return Array.from(resolveLeafTopicCodes(topics));
 }
 
+export function getObjectiveExamTopics(exam: any): string[] {
+  return extractExamTopicCodes(exam);
+}
+
 export function getSubjectiveExamTopics(exam: any): string[] {
-  const topics = new Set<string>();
-  if (!exam) return [];
-
-  const addNorm = (tc?: string) => {
-    if (!tc || typeof tc !== 'string') return;
-    const norm = normalizeTopicCode(tc.trim());
-    if (norm) topics.add(norm);
-  };
-
-  addNorm(exam.topicCode);
-  addNorm(exam.resolvedTopicCode);
-  if (Array.isArray(exam.topicCodes)) exam.topicCodes.forEach(addNorm);
-  if (Array.isArray(exam.topics)) exam.topics.forEach(addNorm);
-
-  if (Array.isArray(exam.questionIds)) {
-    exam.questionIds.forEach((qCode: string) => addNorm(deriveTopicCodeFromQuestionCode(qCode)));
-  }
-  if (Array.isArray(exam.questionCodes)) {
-    exam.questionCodes.forEach((qCode: string) => addNorm(deriveTopicCodeFromQuestionCode(qCode)));
-  }
-  if (Array.isArray(exam.questions)) {
-    exam.questions.forEach((q: any) => {
-      if (q?.topicCode) addNorm(q.topicCode);
-      if (q?.questionCode) addNorm(deriveTopicCodeFromQuestionCode(q.questionCode));
-    });
-  }
-
-  return Array.from(resolveLeafTopicCodes(topics));
+  return extractExamTopicCodes(exam);
 }
 
 export function getExamDateKey(exam: any): string {
