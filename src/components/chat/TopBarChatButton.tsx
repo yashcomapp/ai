@@ -24,6 +24,11 @@ export default function TopBarChatButton({
   const unreadCount = count !== undefined ? count : hookCount;
   const isActive = pathname === chatUrl || pathname.startsWith(chatUrl);
 
+  // Chat is temporarily disabled for students and parents
+  if (role === 'student' || role === 'parent') {
+    return null;
+  }
+
   return (
     <button
       className="page-header-btn topbar-chat-btn"

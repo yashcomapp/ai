@@ -163,9 +163,10 @@ export const ParentQuickActions = React.memo(function ParentQuickActions({
           </div>
         </div>
 
-        {/* Bento Item 4: Chat */}
+        {/* Bento Item 4: Class WhatsApp (Chat Temporarily Disabled) */}
         <div
           onClick={() => router.push('/parent/chat')}
+          title="In-app chat is temporarily disabled. Please use your Class WhatsApp Group."
           style={{
             background: 'var(--surface-2)',
             border: '1.5px solid var(--border)',
@@ -182,7 +183,7 @@ export const ParentQuickActions = React.memo(function ParentQuickActions({
             boxShadow: 'var(--shadow-sm)'
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = 'var(--info)';
+            e.currentTarget.style.borderColor = '#22c55e';
             e.currentTarget.style.transform = 'translateY(-2px)';
           }}
           onMouseLeave={(e) => {
@@ -190,15 +191,15 @@ export const ParentQuickActions = React.memo(function ParentQuickActions({
             e.currentTarget.style.transform = 'translateY(0)';
           }}
         >
-          <MessageSquare size={22} color="var(--info)" />
+          <MessageSquare size={22} color="#22c55e" />
           <div style={{ fontSize: '10px', fontWeight: 800, color: 'var(--text)', lineHeight: 1.15, whiteSpace: 'nowrap' }}>
-            Chat Desk
+            Class WhatsApp
           </div>
           <div style={{ fontSize: '9px', color: 'var(--text-muted)', lineHeight: 1 }}>
-            शिक्षक संवाद
+            व्हाट्सएप ग्रुप
           </div>
-          <div style={{ fontSize: '9.5px', color: 'var(--info)', fontWeight: 800, whiteSpace: 'nowrap', marginTop: '1px' }}>
-            Messages / चैट
+          <div style={{ fontSize: '9.5px', color: '#22c55e', fontWeight: 800, whiteSpace: 'nowrap', marginTop: '1px' }}>
+            Use WhatsApp
           </div>
         </div>
 

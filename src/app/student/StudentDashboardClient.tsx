@@ -947,11 +947,12 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                   <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text)' }}>Fees & Dues</span>
                 </div>
 
-                {/* Hotspot 5: Live Chat */}
+                {/* Hotspot 5: Class WhatsApp (Chat Temporarily Disabled) */}
                 <div 
                   onClick={() => { triggerNavStart(); router.push('/student/chat'); }}
-                  onMouseEnter={(e) => { router.prefetch('/student/chat'); e.currentTarget.style.borderColor = 'var(--info)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+                  onMouseEnter={(e) => { router.prefetch('/student/chat'); e.currentTarget.style.borderColor = '#22c55e'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
+                  title="Chat is temporarily disabled. Please use your Class WhatsApp Group."
                   style={{
                     position: 'relative',
                     display: 'flex',
@@ -969,24 +970,9 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                     boxShadow: 'var(--shadow-sm)'
                   }}
                 >
-                  <MessageSquare size={24} color="var(--info)" />
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text)' }}>Live Chat</span>
-                  {unreadChatsCount > 0 && (
-                    <span style={{
-                      position: 'absolute',
-                      top: '4px',
-                      right: '6px',
-                      background: 'var(--danger)',
-                      color: 'var(--text-white)',
-                      fontSize: '9px',
-                      fontWeight: 800,
-                      borderRadius: '10px',
-                      padding: '1px 5px',
-                      lineHeight: '1.1'
-                    }}>
-                      {unreadChatsCount}
-                    </span>
-                  )}
+                  <MessageSquare size={24} color="#22c55e" />
+                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text)' }}>Class WhatsApp</span>
+                  <span style={{ fontSize: '9px', fontWeight: 600, color: 'var(--text-muted)', lineHeight: 1 }}>Use WhatsApp</span>
                 </div>
               </div>
             </div>

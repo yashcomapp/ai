@@ -34,7 +34,8 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     (pathname?.startsWith('/admin') ? 'admin' : pathname?.startsWith('/student') ? 'student' : pathname?.startsWith('/parent') ? 'parent' : undefined);
 
   useEffect(() => {
-    if (!firebaseUser || !role) {
+    // Chat is temporarily disabled for students and parents — skip Firestore listeners to avoid unnecessary reads
+    if (!firebaseUser || role !== 'admin') {
       setUnreadCount(0);
       setRooms([]);
       setLoading(false);

@@ -1,9 +1,7 @@
 'use client';
 
-import dynamic from 'next/dynamic';
-
-const ChatView = dynamic(() => import('@/components/chat/ChatView'), { ssr: false });
+import ChatDisabledNotice from '@/components/chat/ChatDisabledNotice';
 
 export default function ParentChatPage() {
-  return <ChatView role="parent" />;
+  return <ChatDisabledNotice role="parent" />;
 }
