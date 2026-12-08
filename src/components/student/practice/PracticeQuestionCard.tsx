@@ -194,10 +194,12 @@ export const PracticeQuestionCard = React.memo(function PracticeQuestionCard({
             <button 
               className="btn btn-primary" 
               onClick={onSubmitQuestion}
-              disabled={!userAnswer || readingTimer > 0}
+              disabled={!userAnswer || readingTimer > 0 || isSubmittingPractice}
               style={{ minWidth: '160px' }}
             >
-              {readingTimer > 0 ? `⏱️ Deliberate (${readingTimer}s)` : 'Submit & Check'}
+              {readingTimer > 0
+                ? `⏱️ Deliberate (${readingTimer}s)`
+                : (isSubmittingPractice ? 'Checking...' : 'Submit & Check')}
             </button>
           </div>
         ) : (

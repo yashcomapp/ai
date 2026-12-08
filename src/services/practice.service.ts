@@ -322,9 +322,17 @@ export class PracticeService {
       scorePercent
     });
 
-    // Anti-Rushing Gate: Complexity-aware pacing check against minRealisticTimeSeconds AND score < 40%.
-    // Void the session to protect quota and enforce 30-min cooldown when rushed with low score.
-    const isRushedSession = (totalDuration === 0 || totalDuration < sincerity.minRealisticTimeSeconds) && scorePercent < 40;
+    // Anti-Rushing Gate: Complexity-aware pacing check against minRealisticTimeSeconds regardless of scorePercent
+    // so fast 100% cheating cannot advance mastery.
+    const isRushedSession = (totalDuration === 0 || totalDuration < sincerity.minRealisticTimeSeconds);
+
+    // Dispute Score Inflation Guard:
+    // For standard sets (length >= 4), block acceleration/advancement if disputedCount > 1 or validQuestionsCount < 4.
+    // For 3-question sprints, block if disputedCount > 0.
+    const isSprintSet = evaluations.length === 3;
+    const isDisputeInflationBlocked = isSprintSet
+      ? disputedCount > 0
+      : (evaluations.length >= 4 && (disputedCount > 1 || validQuestionsCount < 4));
 
     const strengths: string[] = [];
     const needsAttention: string[] = [];
@@ -380,9 +388,16 @@ export class PracticeService {
       suspiciousLevel = 'red';
     }
 
-    if (sincerity.isSolvedTooFast && suspiciousLevel === 'green') {
-      suspiciousLevel = 'yellow';
-    }
+    const isIntegrityDisqualified = suspiciousLevel === 'red' || effectiveHonestyScore < 75 || Boolean(proctoringViolationTriggered);
+    const isDisqualified = isRushedSession || isIntegrityDisqualified;
+
+    const disqualificationReason = isDisqualified
+      ? (isRushedSession && isIntegrityDisqualified
+          ? `Disqualified: Completed in ${totalDuration}s (< ${sincerity.minRealisticTimeSeconds}s minimum deliberation threshold) with red-level integrity/proctoring violations (Honesty: ${effectiveHonestyScore}%). Session voided and a 30-minute review cooldown has been applied.`
+          : isRushedSession
+            ? `Rushed practice session: Completed in ${totalDuration}s (< ${sincerity.minRealisticTimeSeconds}s minimum deliberation threshold). Session voided to preserve quota. A 30-minute review cooldown has been applied.`
+            : `Integrity violation: Practice session flagged for red-level proctoring/integrity risk (Honesty score: ${effectiveHonestyScore}%${proctoringViolationTriggered ? ', proctoring threshold exceeded' : ''}). Session voided and a 30-minute review cooldown has been applied.`)
+      : null;
 
     // Query existing count for this student & topic to determine the sequential practiceNumber
     let practiceNumber = 1;
@@ -458,8 +473,8 @@ export class PracticeService {
       const sessionAccuracy = evaluations.length > 0 ? (correctCount / evaluations.length) * 100 : 0;
 
       // Persist accurate practiceCount & preserve higher-order depth counters (computed by MasteryService.calculateTopicMasteryUpdate)
-      updatedData.practiceCount = (Number(existing?.practiceCount || 0)) + (isRushedSession ? 0 : 1);
-      if (isRushedSession) {
+      updatedData.practiceCount = (Number(existing?.practiceCount || 0)) + (isDisqualified ? 0 : 1);
+      if (isDisqualified) {
         updatedData.higherOrderCorrectCount = Number(existing?.higherOrderCorrectCount || 0);
         updatedData.higherOrderAttemptedCount = Number(existing?.higherOrderAttemptedCount || 0);
       }
@@ -481,7 +496,7 @@ export class PracticeService {
 
       // Pedagogically Calibrated Practice Mastery Progression:
       // Enforces 2-set depth (12 questions) and higher-order competence instead of easy shortcuts.
-      if (!isRushedSession && sessionAccuracy >= 80) {
+      if (!isDisqualified && !isDisputeInflationBlocked && sessionAccuracy >= 80) {
         let acceleratedMastery = updatedData.mastery;
         const isSprintSession = evaluations.length === 3;
 
@@ -527,8 +542,13 @@ export class PracticeService {
         }
       }
 
+      // Prevent dispute score inflation from advancing mastery above existingMastery
+      if (isDisputeInflationBlocked && !isMasteredTopic) {
+        updatedData.mastery = Math.min(updatedData.mastery, existingMastery);
+      }
+
       // Re-calibrate confidence & weighted points after all mastery gates
-      if (!isRushedSession) {
+      if (!isDisqualified) {
         if (updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && ((updatedData.practiceCount || 0) >= 2 || (updatedData.practiceQuestionsAttempted || 0) >= 12)) {
           updatedData.confidence = Math.max(updatedData.confidence || 0, 12);
         }
@@ -537,18 +557,19 @@ export class PracticeService {
         }
       }
 
-      // Enforce Deliberation Gate: Rushed sessions (< minRealisticTimeSeconds) do NOT advance mastery & trigger 30-min cooldown
-      if (isRushedSession) {
+      // Enforce Deliberation & Integrity Gate: Disqualified sessions do NOT advance mastery/confidence & trigger 30-min cooldown
+      if (isDisqualified) {
         if (!isMasteredTopic) {
           updatedData.mastery = existingMastery;
           updatedData.confidence = existing ? (existing.confidence || 0) : 0;
         }
         updatedData.cooldownUntil = new Date(Date.now() + 30 * 60 * 1000);
-        updatedData.isRushedDisqualified = true;
+        updatedData.isRushedDisqualified = isRushedSession;
+        updatedData.isIntegrityDisqualified = isIntegrityDisqualified;
       }
 
       // SRS interval scheduling: ONLY active if student explicitly has srsEnabled === true
-      if (isSrsEnabled && !isRushedSession && (category === 'revision' || (isMasteredTopic && sessionAccuracy >= 80))) {
+      if (isSrsEnabled && !isDisqualified && !isDisputeInflationBlocked && (category === 'revision' || (isMasteredTopic && sessionAccuracy >= 80))) {
         const currentStage = Number(existing?.srsStage || 0);
         if (sessionAccuracy >= 80) {
           // Passed SRS review with flying colors -> advance to next spaced interval stage
@@ -577,7 +598,7 @@ export class PracticeService {
       finalMastery = updatedData.mastery;
       finalConfidence = updatedData.confidence;
 
-      if (isRushedSession) {
+      if (isDisqualified) {
         questionsAttemptedDelta = 0;
         questionsCorrectDelta = 0;
         questionsWrongDelta = 0;
@@ -603,7 +624,7 @@ export class PracticeService {
       const unifiedSessionPayload = {
         studentCode,
         practiceSessionId: logId,
-        type: isRushedSession ? 'practice_voided' : 'practice',
+        type: isDisqualified ? 'practice_voided' : 'practice',
         examType: 'practice',
         topicCode,
         topicName,
@@ -627,9 +648,19 @@ export class PracticeService {
         sincerityPacingScore: sincerity.sincerityPacingScore,
         isFastFluency: sincerity.isFastFluency,
         isSolvedTooFast: sincerity.isSolvedTooFast,
-        feedbackBadge: isRushedSession ? '⚠️ Rushed Attempt (Voided)' : (sincerity.feedbackBadge || null),
-        parentAdvisory: isRushedSession ? `This session was completed in only ${totalDuration}s, which is below the minimum genuine deliberation threshold (${sincerity.minRealisticTimeSeconds}s). The session has been voided to preserve your practice quota. Topic mastery has not advanced, and a 30-minute review cooldown has been applied.` : (sincerity.parentAdvisory || null),
-        parentAdvisoryMr: isRushedSession ? `हे सराव सत्र फक्त ${totalDuration} सेकंदात पूर्ण केले गेले, जे किमान विचारपूर्वक सोडवण्याच्या निकषांपेक्षा (${sincerity.minRealisticTimeSeconds} सेकंद) कमी आहे. तुमचा सराव कोटा सुरक्षित ठेवण्यासाठी हे सत्र रद्द (voided) केले गेले आहे आणि ३० मिनिटांचा विश्राम कालावधी लागू केला आहे.` : (sincerity.parentAdvisoryMr || null),
+        feedbackBadge: isDisqualified
+          ? (isRushedSession ? '⚠️ Rushed Attempt (Voided)' : '🚫 Integrity Violation (Voided)')
+          : (sincerity.feedbackBadge || null),
+        parentAdvisory: isDisqualified
+          ? (isRushedSession
+              ? `This session was completed in only ${totalDuration}s, which is below the minimum genuine deliberation threshold (${sincerity.minRealisticTimeSeconds}s). The session has been voided to preserve your practice quota. Topic mastery has not advanced, and a 30-minute review cooldown has been applied.`
+              : `This session was flagged for integrity/proctoring violations (Honesty score: ${effectiveHonestyScore}%). The session has been voided, topic mastery has not advanced, and a 30-minute review cooldown has been applied.`)
+          : (sincerity.parentAdvisory || null),
+        parentAdvisoryMr: isDisqualified
+          ? (isRushedSession
+              ? `हे सराव सत्र फक्त ${totalDuration} सेकंदात पूर्ण केले गेले, जे किमान विचारपूर्वक सोडवण्याच्या निकषांपेक्षा (${sincerity.minRealisticTimeSeconds} सेकंद) कमी आहे. तुमचा सराव कोटा सुरक्षित ठेवण्यासाठी हे सत्र रद्द (voided) केले गेले आहे आणि ३० मिनिटांचा विश्राम कालावधी लागू केला आहे.`
+              : `या सराव सत्रादरम्यान प्रॉक्टरिंग/प्रामाणिकपणाच्या नियमांचे उल्लंघन आढळले (प्रामाणिकपणा गुण: ${effectiveHonestyScore}%). हे सत्र रद्द (voided) केले गेले असून विषय प्राविण्य वाढवले गेलेले नाही व ३० मिनिटांचा विश्राम कालावधी लागू केला आहे.`)
+          : (sincerity.parentAdvisoryMr || null),
         suspiciousLevel,
         integrityScore,
         effectiveHonestyScore,
@@ -676,7 +707,8 @@ export class PracticeService {
         tabViolations: violations?.tabOutCount || 0,
         proctoringViolationTriggered: Boolean(proctoringViolationTriggered),
         isRushedDisqualified: isRushedSession,
-        disqualificationReason: isRushedSession ? `Rushed practice session: Completed in ${totalDuration}s (< ${sincerity.minRealisticTimeSeconds}s minimum deliberation threshold). Session voided to preserve quota. A 30-minute review cooldown has been applied.` : null
+        isIntegrityDisqualified,
+        disqualificationReason
       };
 
       // Atomic Writes in Single Transaction: SSOT parentReviews and studentTopicMastery
@@ -744,7 +776,7 @@ export class PracticeService {
           totalMarks: evaluations.length - disputedCount,
           percentage: scorePercent,
           createdAt: now,
-          type: 'practice',
+          type: isDisqualified ? 'practice_voided' : 'practice',
           practiceSetNumber: practiceNumber,
           studentCode,
         },
@@ -763,9 +795,10 @@ export class PracticeService {
       topicName: resolvedTopicName,
       completedAt: new Date().toISOString(),
       questions: evaluations,
-      isRushedDisqualified: isRushedSession,
-      isVoided: isRushedSession,
-      disqualificationReason: isRushedSession ? `Rushed practice session: Completed in ${totalDuration}s (< ${sincerity.minRealisticTimeSeconds}s minimum deliberation threshold). Your practice quota has been preserved, but this topic is in a 30-minute review cooldown.` : null
+      isRushedDisqualified: isDisqualified,
+      isIntegrityDisqualified,
+      isVoided: isDisqualified,
+      disqualificationReason
     };
   }
 }

@@ -5,7 +5,8 @@ import { adminDb } from '@/lib/firebase/admin';
 import { verifyRole, isStudentLimited } from '@/lib/auth';
 import { QuestionRepository } from '@/repositories/question.repository';
 import { PracticeService } from '@/services/practice.service';
-import { shuffleArray, isObjectiveType, isSingleChoiceType, isMultipleChoiceType, isAssertionReasonType, isQuestionQuarantined, DEFAULT_ASSERTION_REASON_OPTIONS, isQuestionInVault, validateQuestion } from '@/lib/questionTypes';
+import { EvaluationService } from '@/services/evaluation.service';
+import { shuffleArray, isObjectiveType, isSingleChoiceType, isMultipleChoiceType, isAssertionReasonType, isQuestionQuarantined, DEFAULT_ASSERTION_REASON_OPTIONS, isQuestionInVault, validateQuestion, evaluateQuestionAnswer, parseAnswerList } from '@/lib/questionTypes';
 import { evaluateQuestionConsistency } from '@/app/api/admin/questions/handlers/auditConsistency';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { getRequiredConfidence } from '@/lib/studentDb';
@@ -18,6 +19,69 @@ import { isTopicPurelyQualitative } from '@/lib/curriculumGuard';
 
 async function getQuestionsByTopic(topicCode: string) {
   return QuestionRepository.getQuestionsByTopic(topicCode);
+}
+
+/**
+ * Strips answer keys, solutions, and option-level correctness flags before sending questions to the client.
+ */
+function sanitizePracticeQuestion(q: any) {
+  let assertion = q.assertion || '';
+  let reason = q.reason || '';
+  let options = q.options || [];
+
+  if (isAssertionReasonType(q.type)) {
+    if (!assertion && !reason && q.text) {
+      const textStr = String(q.text);
+      const assertionMatch = textStr.match(/Assertion\s*[:\-]?\s*([^R]*(?:R(?!eason)[^R]*)*)(?=Reason:|$)/i);
+      const reasonMatch = textStr.match(/Reason\s*[:\-]?\s*(.*)$/is);
+
+      if (assertionMatch && assertionMatch[1]) {
+        assertion = assertionMatch[1].trim().replace(/^Assertion\s*[:\-]?\s*/i, '');
+      }
+      if (reasonMatch && reasonMatch[1]) {
+        reason = reasonMatch[1].trim().replace(/^Reason\s*[:\-]?\s*/i, '');
+      }
+
+      if (!assertion && q.text) {
+        const parts = textStr.split(/Reason:|R\./i);
+        if (parts.length >= 2) {
+          assertion = parts[0].replace(/Assertion:|A\./i, '').trim();
+          reason = parts[1].trim();
+        } else {
+          assertion = textStr;
+        }
+      }
+    }
+
+    if (!options || options.length === 0) {
+      options = DEFAULT_ASSERTION_REASON_OPTIONS.map((optText, idx) => ({
+        text: optText,
+        value: String.fromCharCode(65 + idx)
+      }));
+    }
+  }
+
+  if (Array.isArray(options)) {
+    options = options.map((opt: any) => {
+      if (typeof opt === 'object' && opt !== null) {
+        const { isCorrect: _ic, correct: _c, ...rest } = opt;
+        return rest;
+      }
+      return { text: String(opt), value: String(opt) };
+    });
+  }
+
+  return {
+    id: q.id,
+    questionCode: q.questionCode,
+    text: q.text || q.assertion || '',
+    type: q.type || 'OSC',
+    options,
+    assertion,
+    reason,
+    difficulty: q.difficulty || 'medium',
+    bloomLevel: q.bloomLevel || 'Understand'
+  };
 }
 
 export async function GET(req: NextRequest) {
@@ -274,13 +338,89 @@ export async function GET(req: NextRequest) {
 
     // 4. Textbook study break removed (fixed 2 practices per topic)
 
-    // Lock checks passed: silently close any existing in-progress practice attempts to allow seamless re-entry/retries
+    // F5 Refresh-to-Cherry-Pick Prevention:
+    // Check if an in-progress attempt exists within the last 30 minutes with a non-empty questionIds array.
     const activeSnap = await adminDb.collection('practiceAttempts')
       .where('studentCode', '==', studentCode)
       .where('topicCode', '==', topicCode)
       .where('status', '==', 'in-progress')
       .get();
-    
+
+    const thirtyMinutesMs = 30 * 60 * 1000;
+    const sortedActiveDocs = [...activeSnap.docs].sort((a, b) => {
+      const aData = a.data();
+      const bData = b.data();
+      const aMs = aData.startedAt?.toDate ? aData.startedAt.toDate().getTime() : new Date(aData.startedAt || 0).getTime();
+      const bMs = bData.startedAt?.toDate ? bData.startedAt.toDate().getTime() : new Date(bData.startedAt || 0).getTime();
+      return bMs - aMs;
+    });
+
+    const reusableAttemptDoc = sortedActiveDocs.find(doc => {
+      const d = doc.data();
+      const startedAtMs = d.startedAt?.toDate ? d.startedAt.toDate().getTime() : new Date(d.startedAt || 0).getTime();
+      const isWithin30Min = Number.isFinite(startedAtMs) && (now.getTime() - startedAtMs) <= thirtyMinutesMs;
+      return isWithin30Min && Array.isArray(d.questionIds) && d.questionIds.length > 0;
+    });
+
+    if (reusableAttemptDoc) {
+      const attemptData = reusableAttemptDoc.data();
+      const existingIds: string[] = attemptData.questionIds;
+      const questionRefs = existingIds.map((id: string) => adminDb.collection('questions').doc(id));
+      const questionSnaps = questionRefs.length > 0 ? await adminDb.getAll(...questionRefs) : [];
+      const reFetchedQuestions = questionSnaps
+        .filter(s => s.exists)
+        .map(s => ({ id: s.id, ...s.data() }));
+
+      if (reFetchedQuestions.length > 0) {
+        const sanitizedExisting = reFetchedQuestions.map(sanitizePracticeQuestion);
+        let existingTopicName = (reFetchedQuestions[0] as any).topicName || (reFetchedQuestions[0] as any).topic || topicCode;
+        if (existingTopicName === topicCode) {
+          try {
+            const sSnap = await adminDb.collection('syllabusTopicIndex').doc(topicCode).get();
+            if (sSnap.exists) {
+              const sData = sSnap.data()!;
+              existingTopicName = sData.topicName || sData.title || sData.name || existingTopicName;
+            }
+          } catch {}
+        }
+
+        const reqConfidence = getRequiredConfidence(topicClassification, targetQuestions);
+        const currentConfidence = masterySnap.exists ? (Number(masterySnap.data()!.confidence ?? questionsAttempted)) : 0;
+        const isFullyMastered = (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && currentConfidence >= reqConfidence);
+        const isSprintWorkout = isSprintUnlocked && completedPractices === 2;
+
+        return NextResponse.json({
+          topicCode,
+          topicName: existingTopicName,
+          topicScope: 'standard',
+          topicClassification: 'standard',
+          targetQuestions: 90,
+          requiredConfidence: reqConfidence,
+          maxSessionsAllowed,
+          currentSetNumber: dailySessions + 1,
+          dailySessions,
+          practiceQuestionsAttempted,
+          isSrsRevision: isRevisionMode || undefined,
+          totalQuestions: sanitizedExisting.length,
+          maxQuestionsAvailable: sanitizedExisting.length,
+          totalTopicPool: sanitizedExisting.length,
+          questions: sanitizedExisting,
+          needRequest: false,
+          isEligibleToRequest: false,
+          fullyMastered: isRevisionMode ? true : isFullyMastered,
+          isSprint: isSprintWorkout,
+          availableNew: sanitizedExisting.length,
+          requestedSize: sanitizedExisting.length,
+          masteryAtStart: mastery,
+          totalAttemptedCount: questionsAttempted,
+          idealTimeSeconds: sanitizedExisting.length * 75,
+          fallbackUsed: false,
+          resumedAttempt: true
+        });
+      }
+    }
+
+    // Close any stale/empty in-progress practice attempts before dealing a fresh set
     if (!activeSnap.empty) {
       const batch = adminDb.batch();
       activeSnap.docs.forEach(doc => {
@@ -292,15 +432,6 @@ export async function GET(req: NextRequest) {
       });
       await batch.commit();
     }
-
-    // Create a new in-progress attempt doc
-    await adminDb.collection('practiceAttempts').add({
-      studentCode,
-      topicCode,
-      status: 'in-progress',
-      startedAt: new Date(),
-      createdAt: new Date()
-    });
 
     const isSprintWorkout = isSprintUnlocked && completedPractices === 2;
     const finalSize = isRevisionMode 
@@ -386,50 +517,19 @@ export async function GET(req: NextRequest) {
       }));
 
       const pickedSrsQuestions = selectSrsQuestions(allQuestions, attemptLogs, targetSize);
-      const sanitizedQuestions = pickedSrsQuestions.map((q: any) => {
-        let assertion = q.assertion || '';
-        let reason = q.reason || '';
-        let options = q.options || [];
+      const sanitizedQuestions = pickedSrsQuestions.map(sanitizePracticeQuestion);
 
-        if (isAssertionReasonType(q.type)) {
-          if (!assertion && !reason && q.text) {
-            const textStr = String(q.text);
-            let assertionMatch = textStr.match(/Assertion\s*[:\-]?\s*([^R]*(?:R(?!eason)[^R]*)*)(?=Reason:|$)/i);
-            let reasonMatch = textStr.match(/Reason\s*[:\-]?\s*(.*)$/is);
-            if (assertionMatch && assertionMatch[1]) {
-              assertion = assertionMatch[1].trim().replace(/^Assertion\s*[:\-]?\s*/i, '');
-            }
-            if (reasonMatch && reasonMatch[1]) {
-              reason = reasonMatch[1].trim().replace(/^Reason\s*[:\-]?\s*/i, '');
-            }
-          }
-          if (!options || options.length === 0) {
-            options = [
-              { text: 'Both A and R are true and R is the correct explanation of A', value: 'A' },
-              { text: 'Both A and R are true but R is NOT the correct explanation of A', value: 'B' },
-              { text: 'A is true but R is false', value: 'C' },
-              { text: 'A is false but R is true', value: 'D' }
-            ];
-          }
-        } else if (Array.isArray(options)) {
-          options = options.map((opt: any) => (typeof opt === 'object' ? opt : { text: String(opt), value: String(opt) }));
-        }
-
-        return {
-          id: q.id,
-          questionCode: q.questionCode,
-          text: q.text || q.assertion || '',
-          type: q.type || 'OSC',
-          options,
-          assertion,
-          reason,
-          difficulty: q.difficulty || 'medium',
-          bloomLevel: q.bloomLevel || 'Understand',
-          correctAnswer: q.correctAnswer || '',
-          correctAnswers: q.correctAnswers || [],
-          solution: q.solution || q.explanation || ''
-        };
-      });
+      if (sanitizedQuestions.length > 0) {
+        await adminDb.collection('practiceAttempts').add({
+          studentCode,
+          topicCode,
+          category,
+          status: 'in-progress',
+          questionIds: sanitizedQuestions.map((q: any) => q.id),
+          startedAt: new Date(),
+          createdAt: new Date()
+        });
+      }
 
       const srsReqConfidence = getRequiredConfidence(topicClassification, targetQuestions);
       return NextResponse.json({
@@ -650,63 +750,20 @@ export async function GET(req: NextRequest) {
       finalDeduplicatedQuestions = shuffleArray(allQuestions).slice(0, finalSize);
     }
 
-    // Strip answers or pass them selectively. For topic practice mode, the client needs correctAnswer/correctAnswers for immediate feedback.
-    const sanitizedQuestions = finalDeduplicatedQuestions.map((q: any) => {
-      let assertion = q.assertion || '';
-      let reason = q.reason || '';
-      let options = q.options || [];
+    // Strip answers, solutions, and option-level correctness flags before sending to client
+    const sanitizedQuestions = finalDeduplicatedQuestions.map(sanitizePracticeQuestion);
 
-      if (isAssertionReasonType(q.type)) {
-        // Parse from text if assertion/reason are empty
-        if (!assertion && !reason && q.text) {
-          const textStr = String(q.text);
-          let assertionMatch = textStr.match(/Assertion\s*[:\-]?\s*([^R]*(?:R(?!eason)[^R]*)*)(?=Reason:|$)/i);
-          let reasonMatch = textStr.match(/Reason\s*[:\-]?\s*(.*)$/is);
-
-          if (assertionMatch && assertionMatch[1]) {
-            assertion = assertionMatch[1].trim().replace(/^Assertion\s*[:\-]?\s*/i, '');
-          }
-          if (reasonMatch && reasonMatch[1]) {
-            reason = reasonMatch[1].trim().replace(/^Reason\s*[:\-]?\s*/i, '');
-          }
-
-          if (!assertion && q.text) {
-            let parts = textStr.split(/Reason:|R\./i);
-            if (parts.length >= 2) {
-              assertion = parts[0].replace(/Assertion:|A\./i, '').trim();
-              reason = parts[1].trim();
-            } else {
-              assertion = textStr;
-            }
-          }
-        }
-
-        // Standard Options for assertion_reason questions
-        if (!options || options.length === 0) {
-          options = DEFAULT_ASSERTION_REASON_OPTIONS.map((optText, idx) => ({
-            text: optText,
-            value: String.fromCharCode(65 + idx)
-          }));
-        }
-      } else if (Array.isArray(options)) {
-        options = options.map((opt: any) => (typeof opt === 'object' ? opt : { text: String(opt), value: String(opt) }));
-      }
-
-      return {
-        id: q.id,
-        questionCode: q.questionCode,
-        text: q.text || q.assertion || '',
-        type: q.type || 'OSC',
-        options: options,
-        assertion: assertion,
-        reason: reason,
-        difficulty: q.difficulty || 'medium',
-        bloomLevel: q.bloomLevel || 'Understand',
-        correctAnswer: q.correctAnswer || '',
-        correctAnswers: q.correctAnswers || [],
-        solution: q.solution || q.explanation || q.solutionText || q.explanationText || ''
-      };
-    });
+    if (sanitizedQuestions.length > 0) {
+      await adminDb.collection('practiceAttempts').add({
+        studentCode,
+        topicCode,
+        category,
+        status: 'in-progress',
+        questionIds: sanitizedQuestions.map((q: any) => q.id),
+        startedAt: new Date(),
+        createdAt: new Date()
+      });
+    }
 
     const reqConfidence = getRequiredConfidence(topicClassification, targetQuestions);
     const currentConfidence = masterySnap.exists ? (Number(masterySnap.data()!.confidence ?? questionsAttempted)) : 0;
@@ -762,6 +819,11 @@ export async function POST(req: NextRequest) {
 
     const body = await req.json();
     const { action, category, answers, durationSpent, awayTimeSeconds, cameraActive, violations, sessionId, proctoringViolationTriggered, disputedQuestionIds } = body;
+
+    if (action === 'check_answer') {
+      return await evaluateSinglePracticeAnswer(body);
+    }
+
     const topicCode = QuestionRepository.normalizeTopicCode(body.topicCode || '');
 
     if (!topicCode || !Array.isArray(answers)) {
@@ -777,13 +839,40 @@ export async function POST(req: NextRequest) {
       }, { status: 403 });
     }
 
+    // Server-Side Timer Verification: Fetch active in-progress attempt BEFORE grading
+    const activeSnap = await adminDb.collection('practiceAttempts')
+      .where('studentCode', '==', studentCode)
+      .where('topicCode', '==', topicCode)
+      .where('status', '==', 'in-progress')
+      .get();
+
+    const clientDuration = Math.max(0, Number(durationSpent || 0));
+    let verifiedDurationSpent = clientDuration;
+    if (!activeSnap.empty) {
+      const sortedDocs = [...activeSnap.docs].sort((a, b) => {
+        const aData = a.data();
+        const bData = b.data();
+        const aMs = aData.startedAt?.toDate ? aData.startedAt.toDate().getTime() : new Date(aData.startedAt || 0).getTime();
+        const bMs = bData.startedAt?.toDate ? bData.startedAt.toDate().getTime() : new Date(bData.startedAt || 0).getTime();
+        return bMs - aMs;
+      });
+      const activeData = sortedDocs[0].data();
+      const startedAtMs = activeData.startedAt?.toDate
+        ? activeData.startedAt.toDate().getTime()
+        : new Date(activeData.startedAt || Date.now()).getTime();
+      const serverElapsedSeconds = Math.max(0, Math.floor((Date.now() - startedAtMs) / 1000));
+      verifiedDurationSpent = clientDuration > 0
+        ? Math.min(clientDuration, serverElapsedSeconds + 2)
+        : serverElapsedSeconds;
+    }
+
     const result = await PracticeService.submitPracticeGrade({
       studentCode,
       studentName,
       topicCode,
       category,
       answers,
-      durationSpent: Number(durationSpent || 0),
+      durationSpent: verifiedDurationSpent,
       awayTimeSeconds: Number(awayTimeSeconds || 0),
       cameraActive: cameraActive !== false,
       violations,
@@ -792,19 +881,16 @@ export async function POST(req: NextRequest) {
       disputedQuestionIds: Array.isArray(disputedQuestionIds) ? disputedQuestionIds : []
     });
 
-    // Close the in-progress practice attempt
-    const activeSnap = await adminDb.collection('practiceAttempts')
-      .where('studentCode', '==', studentCode)
-      .where('topicCode', '==', topicCode)
-      .where('status', '==', 'in-progress')
-      .limit(1)
-      .get();
-    
+    // Close all in-progress practice attempts for this student & topic
     if (!activeSnap.empty) {
-      await activeSnap.docs[0].ref.update({
-        status: 'completed',
-        completedAt: new Date()
+      const batch = adminDb.batch();
+      activeSnap.docs.forEach(doc => {
+        batch.update(doc.ref, {
+          status: 'completed',
+          completedAt: new Date()
+        });
       });
+      await batch.commit();
     }
 
     // Check if this practice fulfills a teacher-assigned practice
@@ -838,7 +924,15 @@ export async function POST(req: NextRequest) {
       totalQuestions: result.totalQuestions,
       mastery: result.mastery,
       confidence: result.confidence,
-      questions: result.questions
+      practiceNumber: result.practiceNumber,
+      topicCode: result.topicCode,
+      topicName: result.topicName,
+      completedAt: result.completedAt,
+      questions: result.questions,
+      isRushedDisqualified: result.isRushedDisqualified,
+      isIntegrityDisqualified: result.isIntegrityDisqualified,
+      isVoided: result.isVoided,
+      disqualificationReason: result.disqualificationReason
     });
 
   } catch (error: any) {
@@ -963,6 +1057,100 @@ export async function postPracticeReflect(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('API postPracticeReflect error:', error);
+    return NextResponse.json({ message: error.message || 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+/**
+ * Evaluates a single practice question server-side (1 Firestore read) and returns feedback without leaking keys upfront.
+ */
+async function evaluateSinglePracticeAnswer(body: any) {
+  const { questionId, answer, selectedOptionText, optionsSnapshot } = body || {};
+  if (!questionId || typeof questionId !== 'string') {
+    return NextResponse.json({ message: 'Missing questionId parameter.' }, { status: 400 });
+  }
+
+  const qSnap = await adminDb.collection('questions').doc(questionId).get();
+  if (!qSnap.exists) {
+    return NextResponse.json({ message: 'Question not found.' }, { status: 404 });
+  }
+
+  const qData = qSnap.data()!;
+  const qType = qData.type || 'OSC';
+  const { isMultiple, canonicalCorrect: resolvedCorrectAnswer } = EvaluationService.resolveCanonicalCorrect(qData);
+
+  let isCorrect = evaluateQuestionAnswer(qType, answer, resolvedCorrectAnswer, qData.options);
+
+  if (!isCorrect && selectedOptionText) {
+    isCorrect = evaluateQuestionAnswer(qType, selectedOptionText, resolvedCorrectAnswer, qData.options);
+  }
+
+  if (!isCorrect && Array.isArray(optionsSnapshot) && optionsSnapshot.length > 0) {
+    if (isMultiple) {
+      try {
+        const letters = parseAnswerList(answer);
+        const mappedTexts = letters.map((l: string) => {
+          if (/^[A-Z]$/i.test(l)) {
+            const idx = l.toUpperCase().charCodeAt(0) - 65;
+            if (idx >= 0 && idx < optionsSnapshot.length) {
+              const opt = optionsSnapshot[idx];
+              return typeof opt === 'object' && opt ? (opt.text || opt.value || '') : String(opt);
+            }
+          }
+          return l;
+        });
+        isCorrect = evaluateQuestionAnswer(qType, mappedTexts, resolvedCorrectAnswer, qData.options);
+      } catch {}
+    } else if (typeof answer === 'string' && /^[A-Z]$/i.test(answer)) {
+      const idx = answer.toUpperCase().charCodeAt(0) - 65;
+      if (idx >= 0 && idx < optionsSnapshot.length) {
+        const opt = optionsSnapshot[idx];
+        const optText = typeof opt === 'object' && opt ? (opt.text || opt.value || '') : String(opt);
+        if (optText) {
+          isCorrect = evaluateQuestionAnswer(qType, optText, resolvedCorrectAnswer, qData.options);
+        }
+      }
+    }
+  }
+
+  const resolvedAnswer = (qData.correctAnswer !== undefined && qData.correctAnswer !== null && qData.correctAnswer !== '')
+    ? qData.correctAnswer
+    : (typeof resolvedCorrectAnswer === 'string' && resolvedCorrectAnswer !== ''
+        ? resolvedCorrectAnswer
+        : (Array.isArray(resolvedCorrectAnswer) && resolvedCorrectAnswer.length > 0
+            ? resolvedCorrectAnswer.join(',')
+            : (Array.isArray(qData.correctAnswers) && qData.correctAnswers.length > 0 ? qData.correctAnswers[0] : '')));
+
+  const correctAnswers = Array.isArray(qData.correctAnswers) && qData.correctAnswers.length > 0
+    ? qData.correctAnswers
+    : (Array.isArray(resolvedCorrectAnswer) && resolvedCorrectAnswer.length > 0
+        ? resolvedCorrectAnswer
+        : (resolvedAnswer ? [resolvedAnswer] : []));
+
+  const solution = qData.solution || qData.explanation || qData.solutionText || qData.explanationText || '';
+
+  return NextResponse.json({
+    isCorrect,
+    correctAnswer: resolvedAnswer,
+    correctAnswers,
+    solution
+  });
+}
+
+export async function postPracticeCheck(req: NextRequest) {
+  try {
+    const student = await verifyRole(req, 'student');
+    if (!student) {
+      return NextResponse.json({ message: 'Unauthorized. Student role required.' }, { status: 403 });
+    }
+    if (isStudentLimited(student)) {
+      return NextResponse.json({ message: 'Access Denied. Limited Mode students do not have access to practice sessions.' }, { status: 403 });
+    }
+
+    const body = await req.json().catch(() => null);
+    return await evaluateSinglePracticeAnswer(body);
+  } catch (error: any) {
+    console.error('API postPracticeCheck error:', error);
     return NextResponse.json({ message: error.message || 'Internal Server Error' }, { status: 500 });
   }
 }

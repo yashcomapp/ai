@@ -8,7 +8,6 @@ import { mutateFresh } from '@/lib/swrFetcher';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
-  evaluateQuestionAnswer,
   isMultipleChoiceType,
   parseAnswerList
 } from '@/lib/questionTypes';
@@ -77,7 +76,9 @@ function TopicPracticeContent() {
   const finishedRef = useRef(false);
   const isFetchingRef = useRef(false);
   const isSubmittingPracticeRef = useRef(false);
+  const isCheckingAnswerRef = useRef(false);
   const [isSubmittingPractice, setIsSubmittingPractice] = useState(false);
+  const [isCheckingAnswer, setIsCheckingAnswer] = useState(false);
   const [currentQIndex, setCurrentQIndex] = useState(0);
   const [sessionId] = useState(() => `sess_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`);
   const [userAnswers, setUserAnswers] = useState<string[]>([]);
@@ -202,6 +203,10 @@ function TopicPracticeContent() {
     topicName?: string;
     completedAt?: string;
     questions: any[];
+    isRushedDisqualified?: boolean;
+    isIntegrityDisqualified?: boolean;
+    isVoided?: boolean;
+    disqualificationReason?: string;
   } | null>(null);
 
   useMathRender([currentQIndex, started, finished, data, feedbackOpen, isMounted, finalResult]);
@@ -318,53 +323,116 @@ function TopicPracticeContent() {
     }
   };
 
-  // Submit single question answer for immediate feedback
-  const handleSubmitQuestion = () => {
-    if (!data) return;
+  const resolveSelectedOptionText = (qItem: any, uAns: string): string => {
+    let selectedOptionText = uAns;
+    if (isMultipleChoiceType(qItem.type)) {
+      try {
+        const rawList = parseAnswerList(uAns);
+        const qOpts = qItem.options;
+        if (Array.isArray(rawList) && Array.isArray(qOpts) && qOpts.length > 0) {
+          const matchedTexts = rawList.map((letter: string) => {
+            if (typeof letter === 'string' && /^[A-Z]$/i.test(letter)) {
+              const oIdx = letter.toUpperCase().charCodeAt(0) - 65;
+              if (oIdx >= 0 && oIdx < qOpts.length) {
+                const opt = qOpts[oIdx];
+                return typeof opt === 'object' && opt ? (opt.text || opt.value || opt.label || '') : String(opt);
+              }
+            }
+            return String(letter);
+          });
+          selectedOptionText = JSON.stringify(matchedTexts);
+        }
+      } catch {}
+    } else if (Array.isArray(qItem.options) && qItem.options.length > 0 && typeof uAns === 'string' && /^[A-Z]$/i.test(uAns)) {
+      const oIdx = uAns.toUpperCase().charCodeAt(0) - 65;
+      if (oIdx >= 0 && oIdx < qItem.options.length) {
+        const opt = qItem.options[oIdx];
+        selectedOptionText = typeof opt === 'object' && opt ? (opt.text || opt.value || opt.label || '') : String(opt);
+      }
+    }
+    return selectedOptionText;
+  };
+
+  // Submit single question answer for server-verified immediate feedback
+  const handleSubmitQuestion = async () => {
+    if (!data || !firebaseUser || isCheckingAnswerRef.current) return;
     const q = data.questions[currentQIndex];
     const answer = userAnswers[currentQIndex] || '';
+    const selectedOptionText = resolveSelectedOptionText(q, answer);
 
-    const isMultiple = isMultipleChoiceType(q.type);
-    const resolvedCorrectAnswer = isMultiple
-      ? (Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0 
-          ? q.correctAnswers 
-          : (Array.isArray(q.correctAnswer) ? q.correctAnswer : (q.correctAnswer !== undefined && q.correctAnswer !== null ? parseAnswerList(q.correctAnswer) : [])))
-      : (q.type === 'OTF' && Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0 && (q.correctAnswers[0] === 'True' || q.correctAnswers[0] === 'False')
-          ? q.correctAnswers[0]
-          : (q.correctAnswer !== undefined && q.correctAnswer !== null && q.correctAnswer !== ''
-              ? q.correctAnswer 
-              : (Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0 ? q.correctAnswers[0] : '')));
+    isCheckingAnswerRef.current = true;
+    setIsCheckingAnswer(true);
 
-    const isCorrect = evaluateQuestionAnswer(
-      q.type || 'OSC',
-      answer,
-      resolvedCorrectAnswer,
-      q.options
-    );
+    try {
+      const idToken = await firebaseUser.getIdToken();
+      const res = await fetch('/api/student/practice/check', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${idToken}`
+        },
+        body: JSON.stringify({
+          questionId: q.id,
+          answer,
+          selectedOptionText,
+          optionsSnapshot: q.options || []
+        })
+      });
 
-    setFeedbackCorrect(isCorrect);
-    setFeedbackOpen(true);
-
-    const submitted = [...submittedAnswers];
-    submitted[currentQIndex] = true;
-    setSubmittedAnswers(submitted);
-
-    const results = [...questionResults];
-    results[currentQIndex] = isCorrect;
-    setQuestionResults(results);
-
-    if (!isCorrect) {
-      const qType = String(q.type || '').toLowerCase();
-      const qText = String(q.text || q.assertion || '');
-      const isMath = qText.includes('\\frac') || qText.includes('\\sqrt') || qText.includes('\\int') || qText.includes('=');
-      
-      let timerSec = 20;
-      if (qType.includes('numerical') || isMath || qType === 'one' || qType === 'ssn' || qType === 'sln') {
-        timerSec = 40;
-      } else if (qType === 'assertion_reason' || qType === 'oar' || qType.includes('multi') || qText.length > 150) {
-        timerSec = 30;
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData.message || 'Failed to verify answer');
       }
-      setExplanationTimer(timerSec);
+
+      const checkResult = await res.json();
+      const isCorrect = Boolean(checkResult.isCorrect);
+
+      // Merge server-returned answer key and solution into this already-submitted question
+      setData(prev => {
+        if (!prev) return prev;
+        const updatedQuestions = prev.questions.map((item, idx) =>
+          idx === currentQIndex
+            ? {
+                ...item,
+                correctAnswer: checkResult.correctAnswer,
+                correctAnswers: checkResult.correctAnswers,
+                solution: checkResult.solution
+              }
+            : item
+        );
+        return { ...prev, questions: updatedQuestions };
+      });
+
+      setFeedbackCorrect(isCorrect);
+      setFeedbackOpen(true);
+
+      const submitted = [...submittedAnswers];
+      submitted[currentQIndex] = true;
+      setSubmittedAnswers(submitted);
+
+      const results = [...questionResults];
+      results[currentQIndex] = isCorrect;
+      setQuestionResults(results);
+
+      if (!isCorrect) {
+        const qType = String(q.type || '').toLowerCase();
+        const qText = String(q.text || q.assertion || '');
+        const isMath = qText.includes('\\frac') || qText.includes('\\sqrt') || qText.includes('\\int') || qText.includes('=');
+
+        let timerSec = 20;
+        if (qType.includes('numerical') || isMath || qType === 'one' || qType === 'ssn' || qType === 'sln') {
+          timerSec = 40;
+        } else if (qType === 'assertion_reason' || qType === 'oar' || qType.includes('multi') || qText.length > 150) {
+          timerSec = 30;
+        }
+        setExplanationTimer(timerSec);
+      }
+    } catch (err: any) {
+      console.error('Error checking practice answer:', err);
+      setError(err.message || 'Failed to check answer. Please try again.');
+    } finally {
+      isCheckingAnswerRef.current = false;
+      setIsCheckingAnswer(false);
     }
   };
 
@@ -409,33 +477,7 @@ function TopicPracticeContent() {
     try {
       const formattedAnswers = data.questions.map((q, idx) => {
         const uAns = userAnswers[idx] || '';
-        let selectedOptionText = uAns;
-
-        if (isMultipleChoiceType(q.type)) {
-          try {
-            const rawList = parseAnswerList(uAns);
-            const qOpts = q.options;
-            if (Array.isArray(rawList) && Array.isArray(qOpts) && qOpts.length > 0) {
-              const matchedTexts = rawList.map((letter: string) => {
-                if (typeof letter === 'string' && /^[A-Z]$/i.test(letter)) {
-                  const oIdx = letter.toUpperCase().charCodeAt(0) - 65;
-                  if (oIdx >= 0 && oIdx < qOpts.length) {
-                    const opt = qOpts[oIdx];
-                    return typeof opt === 'object' && opt ? (opt.text || opt.value || opt.label || '') : String(opt);
-                  }
-                }
-                return String(letter);
-              });
-              selectedOptionText = JSON.stringify(matchedTexts);
-            }
-          } catch {}
-        } else if (Array.isArray(q.options) && q.options.length > 0 && typeof uAns === 'string' && /^[A-Z]$/i.test(uAns)) {
-          const oIdx = uAns.toUpperCase().charCodeAt(0) - 65;
-          if (oIdx >= 0 && oIdx < q.options.length) {
-            const opt = q.options[oIdx];
-            selectedOptionText = typeof opt === 'object' && opt ? (opt.text || opt.value || opt.label || '') : String(opt);
-          }
-        }
+        const selectedOptionText = resolveSelectedOptionText(q, uAns);
 
         return {
           questionId: q.id,
@@ -748,7 +790,7 @@ function TopicPracticeContent() {
             totalQuestions={data.questions.length}
             userAnswer={uAns}
             isQSubmitted={isQSubmitted}
-            isSubmittingPractice={isSubmittingPractice}
+            isSubmittingPractice={isSubmittingPractice || isCheckingAnswer}
             feedbackCorrect={feedbackCorrect}
             explanationTimer={explanationTimer}
             questionContainerRef={questionContainerRef}
