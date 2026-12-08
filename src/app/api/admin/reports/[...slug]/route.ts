@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyRole, verifyAnyRole } from '@/lib/auth';
-import { getDateKeyIST } from '@/lib/dateUtils';
+import { getDateKeyIST, getISTTimeComponents } from '@/lib/dateUtils';
 import { ReportService } from '@/services/report.service';
 import { QuotientService } from '@/services/quotient.service';
 import { getFromCache, setInCache, invalidateCache } from '@/lib/firebase/cache';
@@ -43,7 +43,15 @@ async function handleDailyPractice(req: NextRequest) {
   const dateParam = searchParams.get('date');
   const startDateParam = searchParams.get('startDate');
   const endDateParam = searchParams.get('endDate');
+  const slotParam = searchParams.get('slot');
   const refresh = searchParams.get('refresh') === 'true';
+
+  const { hours } = getISTTimeComponents();
+  const defaultSlot: '8am' | '11pm' = hours < 16 ? '8am' : '11pm';
+  const slot: '8am' | '11pm' | 'live' =
+    slotParam === '8am' || slotParam === '11pm' || slotParam === 'live'
+      ? slotParam
+      : defaultSlot;
 
   let startDate = startDateParam || '';
   let endDate = endDateParam || '';
@@ -62,20 +70,25 @@ async function handleDailyPractice(req: NextRequest) {
     startDate = earliestExamDate;
   }
 
-  const cacheKey = `admin_report_daily_practice_${startDate}_${endDate}`;
-  if (!refresh) {
-    const cached = getFromCache<any>(cacheKey);
+  const resolvedStart = startDate || getDateKeyIST();
+  const resolvedEnd = endDate || resolvedStart;
+  const cacheKey = resolvedStart === resolvedEnd
+    ? `daily_practice_wa_${resolvedStart}_${slot}`
+    : `daily_practice_wa_${resolvedStart}_${resolvedEnd}_${slot}`;
+
+  if (!refresh && slot !== 'live') {
+    const cached = await ReportCacheManager.getReport<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, { headers: NO_CACHE_HEADERS });
     }
   }
 
   const report = await ReportService.getDailyPracticeReport({
-    startDate: startDate || getDateKeyIST(),
-    endDate: endDate || startDate || getDateKeyIST(),
-    forceRefresh: refresh
+    startDate: resolvedStart,
+    endDate: resolvedEnd,
+    forceRefresh: refresh,
+    slot
   });
-  setInCache(cacheKey, report, STANDARD_REPORT_TTL_MS);
   return NextResponse.json(report, { headers: NO_CACHE_HEADERS });
 }
 

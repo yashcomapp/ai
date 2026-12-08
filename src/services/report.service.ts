@@ -4,7 +4,8 @@ import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
 import { isDemoUser } from '@/lib/studentDb';
 import { ExamService } from '@/services/exam.service';
-import { getDateKeyIST } from '@/lib/dateUtils';
+import { getDateKeyIST, getISTTimeComponents } from '@/lib/dateUtils';
+import { getBatchClassNumber } from '@/lib/batchUtils';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { StudentRepository } from '@/repositories/student.repository';
 import { QuotientService } from '@/services/quotient.service';
@@ -250,16 +251,23 @@ export class ReportService {
   }
 
   /**
-   * Daily Practice Report with IST day boundaries and caching.
+   * Daily Practice Report with IST day boundaries and ReportCacheManager slot caching (8am / 11pm).
    * Supports both single date and date range / duration queries.
    */
   static async getDailyPracticeReport(
-    targetDateOrParams: string | { startDate?: string; endDate?: string; targetDateStr?: string; forceRefresh?: boolean } = getDateKeyIST(),
+    targetDateOrParams: string | {
+      startDate?: string;
+      endDate?: string;
+      targetDateStr?: string;
+      forceRefresh?: boolean;
+      slot?: '8am' | '11pm' | 'live';
+    } = getDateKeyIST(),
     forceRefreshParam: boolean = false
   ) {
     let startDateStr: string;
     let endDateStr: string;
     let forceRefresh: boolean;
+    let requestedSlot: '8am' | '11pm' | 'live' | undefined;
 
     if (typeof targetDateOrParams === 'string') {
       startDateStr = targetDateOrParams;
@@ -269,7 +277,15 @@ export class ReportService {
       startDateStr = targetDateOrParams.startDate || targetDateOrParams.targetDateStr || getDateKeyIST();
       endDateStr = targetDateOrParams.endDate || startDateStr;
       forceRefresh = targetDateOrParams.forceRefresh || forceRefreshParam;
+      requestedSlot = targetDateOrParams.slot;
     }
+
+    const { hours } = getISTTimeComponents();
+    const defaultSlot: '8am' | '11pm' = hours < 16 ? '8am' : '11pm';
+    const slot: '8am' | '11pm' | 'live' =
+      requestedSlot === '8am' || requestedSlot === '11pm' || requestedSlot === 'live'
+        ? requestedSlot
+        : defaultSlot;
 
     const earliestExamDate = await ReportService.getEarliestExamDate();
     if (startDateStr < earliestExamDate) {
@@ -280,11 +296,52 @@ export class ReportService {
     const endOfRange = new Date(`${endDateStr}T23:59:59.999+05:30`);
     const now = new Date();
 
-    const cacheKey = `daily-practice-report-v3-${startDateStr}_${endDateStr}`;
-    if (!forceRefresh) {
+    const isSingleDay = startDateStr === endDateStr;
+    const cacheKey = isSingleDay
+      ? `daily_practice_wa_${startDateStr}_${slot}`
+      : `daily_practice_wa_${startDateStr}_${endDateStr}_${slot}`;
+
+    if (!forceRefresh && slot !== 'live') {
       const cached = await ReportCacheManager.getReport<any>(cacheKey);
       if (cached) return cached;
     }
+
+    const PRACTICE_REVIEW_SELECT_FIELDS = [
+      'studentCode',
+      'type',
+      'createdAt',
+      'startedAt',
+      'scorePercent',
+      'correctCount',
+      'totalQuestions',
+      'masteryAfter',
+      'masteryBefore',
+      'durationSpent',
+      'sincerityPacingScore',
+      'integrityScore'
+    ] as const;
+
+    const fetchBoundedPracticeReviews = async () => {
+      try {
+        return await adminDb.collection('parentReviews')
+          .where('type', '==', 'practice')
+          .where('createdAt', '>=', startOfRange)
+          .where('createdAt', '<=', endOfRange)
+          .select(...PRACTICE_REVIEW_SELECT_FIELDS)
+          .get();
+      } catch (err: any) {
+        const msg = String(err?.message || err || '');
+        if (err?.code === 9 || msg.includes('index') || msg.includes('FAILED_PRECONDITION')) {
+          console.warn('[INDEX MISSING] parentReviews(type, createdAt) composite index missing. Falling back to date-bounded createdAt query:', msg);
+          return await adminDb.collection('parentReviews')
+            .where('createdAt', '>=', startOfRange)
+            .where('createdAt', '<=', endOfRange)
+            .select(...PRACTICE_REVIEW_SELECT_FIELDS)
+            .get();
+        }
+        throw err;
+      }
+    };
 
     const [studentsSnap, batchesSnap, rawReviewsSnap] = await Promise.all([
       adminDb.collection('users')
@@ -292,24 +349,7 @@ export class ReportService {
         .select('studentCode', 'name', 'status', 'batchId', 'batchIds', 'className', 'class', 'autonomous', 'email', 'isDemo', 'studentMode')
         .get(),
       getCachedBatches(),
-      adminDb.collection('parentReviews')
-        .where('createdAt', '>=', startOfRange)
-        .where('createdAt', '<=', endOfRange)
-        .select(
-          'studentCode',
-          'type',
-          'createdAt',
-          'startedAt',
-          'scorePercent',
-          'correctCount',
-          'totalQuestions',
-          'masteryAfter',
-          'masteryBefore',
-          'durationSpent',
-          'sincerityPacingScore',
-          'integrityScore'
-        )
-        .get()
+      fetchBoundedPracticeReviews()
     ]);
 
     const activeStudents = studentsSnap.docs
@@ -522,6 +562,42 @@ export class ReportService {
       };
     });
 
+    const batchById = new Map(batchesSnap.docs.map(doc => [doc.id, { id: doc.id, ...doc.data() }]));
+    const resolveStudentClassLabel = (student: { className?: string; batchIds?: string[] }): string => {
+      const directNum = parseInt(String(student.className || '').replace(/\D/g, ''), 10);
+      if (!isNaN(directNum) && directNum > 0 && directNum < 100) {
+        return `Class ${directNum}`;
+      }
+      if (Array.isArray(student.batchIds)) {
+        for (const bId of student.batchIds) {
+          const b = batchById.get(bId);
+          const bNum = getBatchClassNumber(b);
+          if (bNum > 0 && bNum < 100) {
+            return `Class ${bNum}`;
+          }
+        }
+      }
+      const raw = String(student.className || '').trim();
+      return raw || 'Other';
+    };
+
+    const byClass: Record<string, typeof studentSummaries> = {};
+    studentSummaries.forEach((summary, idx) => {
+      const classLabel = resolveStudentClassLabel(activeStudents[idx]);
+      if (!byClass[classLabel]) byClass[classLabel] = [];
+      byClass[classLabel].push(summary);
+    });
+
+    const classes = Object.keys(byClass).sort((a, b) => {
+      const numA = parseInt(a.replace(/\D/g, ''), 10);
+      const numB = parseInt(b.replace(/\D/g, ''), 10);
+      if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+      if (!isNaN(numA)) return -1;
+      if (!isNaN(numB)) return 1;
+      return a.localeCompare(b);
+    });
+
+    const cachedAt = new Date().toISOString();
     const result = {
       success: true,
       startDate: startDateStr,
@@ -529,11 +605,17 @@ export class ReportService {
       earliestExamDate,
       date: startDateStr === endDateStr ? startDateStr : `${startDateStr} to ${endDateStr}`,
       isRange: startDateStr !== endDateStr,
+      slot,
+      cachedAt,
+      classes,
+      byClass,
       batches,
       students: studentSummaries
     };
 
-    await ReportCacheManager.setReport(cacheKey, result, 300);
+    if (slot !== 'live') {
+      await ReportCacheManager.setReport(cacheKey, result, 43200);
+    }
     return result;
   }
 

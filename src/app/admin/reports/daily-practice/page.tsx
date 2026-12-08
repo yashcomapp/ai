@@ -4,7 +4,7 @@ import DateInputDMY from '@/components/DateInputDMY';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
-import { formatDateDMY, getDateKeyIST } from '@/lib/dateUtils';
+import { formatDateDMY, formatTimeIST, getDateKeyIST, getISTTimeComponents } from '@/lib/dateUtils';
 import { loadHtml2Canvas, formatReportStudentName, getScoreChip, getReportStudentModeBadge } from '@/lib/lqCardExport';
 import { playNotificationSound } from '@/lib/audioUtils';
 import { getStudentMode } from '@/types/user.types';
@@ -354,6 +354,14 @@ export default function DailyPracticeSummaryPage() {
   const [exportingImage, setExportingImage] = useState(false);
   const [copiedRecently, setCopiedRecently] = useState(false);
 
+  // Phase 13: 8 AM / 11 PM Snapshot Slot & 1-Click Per-Class WhatsApp Quick Copy
+  const [slot, setSlot] = useState<'8am' | '11pm'>(() => (getISTTimeComponents().hours < 16 ? '8am' : '11pm'));
+  const [cachedAt, setCachedAt] = useState<string | null>(null);
+  const [byClass, setByClass] = useState<Record<string, StudentSummary[]>>({});
+  const [availableClasses, setAvailableClasses] = useState<string[]>([]);
+  const [copyingClass, setCopyingClass] = useState<string | null>(null);
+  const [copiedClass, setCopiedClass] = useState<string | null>(null);
+
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
 
@@ -364,7 +372,12 @@ export default function DailyPracticeSummaryPage() {
     }
   }, [user, router]);
 
-  const loadData = async (startVal: string, endVal: string, forceRefresh: boolean = false) => {
+  const loadData = async (
+    startVal: string,
+    endVal: string,
+    forceRefresh: boolean = false,
+    slotOverride?: '8am' | '11pm'
+  ) => {
     if (!firebaseUser) return;
     if (abortControllerRef.current) {
       abortControllerRef.current.abort();
@@ -372,14 +385,16 @@ export default function DailyPracticeSummaryPage() {
     const controller = new AbortController();
     abortControllerRef.current = controller;
     const reqId = ++requestIdRef.current;
+    const activeSlot = slotOverride || slot;
 
     setLoading(true);
     setLoadError(null);
     try {
       const idToken = await firebaseUser.getIdToken();
       const refreshParam = forceRefresh ? '&refresh=true' : '';
+      const dateParam = startVal === endVal ? `&date=${encodeURIComponent(startVal)}` : '';
       const res = await fetch(
-        `/api/admin/reports/daily-practice?startDate=${encodeURIComponent(startVal)}&endDate=${encodeURIComponent(endVal)}${refreshParam}`,
+        `/api/admin/reports/daily-practice?startDate=${encodeURIComponent(startVal)}&endDate=${encodeURIComponent(endVal)}${dateParam}&slot=${encodeURIComponent(activeSlot)}${refreshParam}`,
         {
           cache: 'no-store',
           signal: controller.signal,
@@ -396,6 +411,12 @@ export default function DailyPracticeSummaryPage() {
       if (reqId !== requestIdRef.current) return;
       setStudents(data.students || []);
       setBatches(sortBatchesAscending(data.batches || []));
+      setByClass(data.byClass || {});
+      setAvailableClasses(Array.isArray(data.classes) ? data.classes : Object.keys(data.byClass || {}));
+      setCachedAt(data.cachedAt || null);
+      if (data.slot === '8am' || data.slot === '11pm') {
+        setSlot(data.slot);
+      }
       if (data.earliestExamDate) {
         setEarliestExamDate(data.earliestExamDate);
       }
@@ -403,6 +424,9 @@ export default function DailyPracticeSummaryPage() {
       if (e?.name === 'AbortError' || reqId !== requestIdRef.current) return;
       console.error('Error loading practice summary:', e);
       setStudents([]);
+      setByClass({});
+      setAvailableClasses([]);
+      setCachedAt(null);
       setLoadError(e?.message || 'Failed to load practice summary. Please try again.');
     } finally {
       if (reqId === requestIdRef.current) {
@@ -726,218 +750,249 @@ export default function DailyPracticeSummaryPage() {
 
   const [showDpWaFieldModal, setShowDpWaFieldModal] = useState(false);
 
-  // WhatsApp Image Export with clean separation of All Topics Covered vs Follow-up Required
-  const handleExportWhatsAppImage = async (selectedFields?: string[]) => {
-    if (typeof window === 'undefined') return;
-    if (filteredStudents.length === 0) {
-      alert('No student data to export for this selection.');
-      return;
-    }
+  // Shared WhatsApp Image Renderer (used by both manual field export & 1-click per-class Quick Copy)
+  const renderWhatsAppCardBlob = async (
+    targetStudents: StudentSummary[],
+    headerBatchLabel: string,
+    selectedFields?: string[]
+  ): Promise<{ blob: Blob; imageUri: string }> => {
+    const html2canvas = await loadHtml2Canvas();
+    if (!html2canvas) throw new Error('Could not initialize image export library.');
+
     const hasField = (key: string) => !selectedFields || selectedFields.includes(key);
     const showActiveTable = ['rank', 'topicCoverage', 'sessions', 'questions', 'accuracy', 'efforts', 'mastery', 'time', 'remark'].some(k => hasField(k));
 
-    setExportingImage(true);
+    const targetActive = targetStudents.filter(s => s.sessionsCount > 0);
+    const targetInactive = targetStudents.filter(s => s.sessionsCount === 0);
+    const targetFullyCovered = targetInactive.filter(s => {
+      const total = s.totalAssignedTopics || 0;
+      const attempted = s.topicsAttemptedCount || 0;
+      return total > 0 && attempted >= total;
+    });
+    const fullyCoveredSet = new Set(targetFullyCovered.map(s => s.studentCode));
+    const targetPendingPractice = targetInactive.filter(s => !fullyCoveredSet.has(s.studentCode));
 
-    try {
-      const html2canvas = await loadHtml2Canvas();
-      if (!html2canvas) throw new Error('Could not initialize image export library.');
+    const targetSortedActive = [...targetActive].sort((a, b) => {
+      const aVal = a[sortField];
+      const bVal = b[sortField];
+      if (sortField === 'coveragePercent' || sortField === 'effortsPercent') {
+        const effA = a.effortsPercent ?? (a.totalAssignedTopics ? Math.round(((a.topicsAttemptedCount || 0) / a.totalAssignedTopics) * 100) : 0);
+        const effB = b.effortsPercent ?? (b.totalAssignedTopics ? Math.round(((b.topicsAttemptedCount || 0) / b.totalAssignedTopics) * 100) : 0);
+        return sortDirection === 'asc' ? effA - effB : effB - effA;
+      }
+      if (typeof aVal === 'string' && typeof bVal === 'string') {
+        return sortDirection === 'asc' ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+      }
+      const numA = Number(aVal || 0);
+      const numB = Number(bVal || 0);
+      return sortDirection === 'asc' ? numA - numB : numB - numA;
+    });
 
-      const dateLabel = formatDurationLabel();
-      const totalEnrolled = filteredStudents.length;
-      const totalActive = activeList.length;
-      const totalSessions = totalSessionsCount;
-      const activeRate = totalEnrolled > 0 ? Math.round((totalActive / totalEnrolled) * 100) : 0;
+    const dateLabel = formatDurationLabel();
+    const totalEnrolled = targetStudents.length;
+    const totalActive = targetActive.length;
+    const totalSessions = targetActive.reduce((sum, s) => sum + s.sessionsCount, 0);
+    const activeRate = totalEnrolled > 0 ? Math.round((totalActive / totalEnrolled) * 100) : 0;
 
-      const showActiveTable = ['rank', 'topicCoverage', 'sessions', 'questions', 'accuracy', 'efforts', 'mastery', 'time', 'remark'].some(k => hasField(k));
-      const tableColWidth = showActiveTable
-        ? 250
-          + (hasField('rank') ? 60 : 0)
-          + (hasField('topicCoverage') ? 185 : 0)
-          + (hasField('sessions') ? 85 : 0)
-          + (hasField('questions') ? 95 : 0)
-          + (hasField('accuracy') ? 95 : 0)
-          + (hasField('efforts') ? 95 : 0)
-          + (hasField('mastery') ? 95 : 0)
-          + (hasField('time') ? 95 : 0)
-          + (hasField('remark') ? 260 : 0)
-        : 0;
-      const minLayoutWidth = hasField('kpiSummary') ? 760 : 520;
-      const dynamicWidth = Math.min(1220, Math.max(minLayoutWidth, tableColWidth));
+    const targetAvgAccuracy = totalActive > 0
+      ? parseFloat((targetActive.reduce((sum, s) => sum + s.avgAccuracy, 0) / totalActive).toFixed(1))
+      : 0;
+    const targetAvgEfforts = totalActive > 0
+      ? parseFloat((targetActive.reduce((sum, s) => {
+          const eff = s.effortsPercent ?? (s.totalAssignedTopics && s.totalAssignedTopics > 0
+            ? Math.round(((s.topicsAttemptedCount || 0) / s.totalAssignedTopics) * 100)
+            : 0);
+          return sum + eff;
+        }, 0) / totalActive).toFixed(1))
+      : 0;
 
-      const container = document.createElement('div');
-      container.style.position = 'fixed';
-      container.style.left = '0';
-      container.style.top = '0';
-      container.style.width = `${dynamicWidth}px`;
-      container.style.backgroundColor = '#ffffff';
-      container.style.color = '#0f172a';
-      container.style.fontFamily = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif";
-      (container.style as any).webkitFontSmoothing = 'antialiased';
-      (container.style as any).mozOsxFontSmoothing = 'grayscale';
-      (container.style as any).textRendering = 'optimizeLegibility';
-      container.style.padding = '28px 32px';
-      container.style.boxSizing = 'border-box';
-      container.style.zIndex = '-9999';
-      container.style.pointerEvents = 'none';
-      container.style.opacity = '1';
+    const tableColWidth = showActiveTable
+      ? 250
+        + (hasField('rank') ? 60 : 0)
+        + (hasField('topicCoverage') ? 185 : 0)
+        + (hasField('sessions') ? 85 : 0)
+        + (hasField('questions') ? 95 : 0)
+        + (hasField('accuracy') ? 95 : 0)
+        + (hasField('efforts') ? 95 : 0)
+        + (hasField('mastery') ? 95 : 0)
+        + (hasField('time') ? 95 : 0)
+        + (hasField('remark') ? 260 : 0)
+      : 0;
+    const minLayoutWidth = hasField('kpiSummary') ? 760 : 520;
+    const dynamicWidth = Math.min(1220, Math.max(minLayoutWidth, tableColWidth));
 
-      const isPerformanceRanked = sortField !== 'name' && sortDirection === 'desc';
+    const container = document.createElement('div');
+    container.style.position = 'fixed';
+    container.style.left = '0';
+    container.style.top = '0';
+    container.style.width = `${dynamicWidth}px`;
+    container.style.backgroundColor = '#ffffff';
+    container.style.color = '#0f172a';
+    container.style.fontFamily = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', sans-serif";
+    (container.style as any).webkitFontSmoothing = 'antialiased';
+    (container.style as any).mozOsxFontSmoothing = 'grayscale';
+    (container.style as any).textRendering = 'optimizeLegibility';
+    container.style.padding = '28px 32px';
+    container.style.boxSizing = 'border-box';
+    container.style.zIndex = '-9999';
+    container.style.pointerEvents = 'none';
+    container.style.opacity = '1';
 
-      const activeRowsHtml = sortedActiveStudents.map((s, idx) => {
-        const rank = idx + 1;
-        const displayName = formatReportStudentName(s.name);
-        const evalResult = evaluateStudentPracticeRemark(s, durationDays);
-        const isRedRemark = evalResult.badgeType === 'negligent' || evalResult.badgeType === 'careless' || evalResult.badgeType === 'backlog' || evalResult.badgeType === 'needs_practice' || evalResult.color === '#991b1b' || evalResult.bg === '#fee2e2';
+    const isPerformanceRanked = sortField !== 'name' && sortDirection === 'desc';
 
-        const rankBadge = isPerformanceRanked
-          ? (rank === 1 ? '🥇 1' : rank === 2 ? '🥈 2' : rank === 3 ? '🥉 3' : `<span style="display:inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4px; background: ${isRedRemark ? '#fee2e2' : '#e2e8f0'}; color: ${isRedRemark ? '#991b1b' : '#1e293b'}; font-weight: 800; font-size: 12px; ${isRedRemark ? 'border: 1px solid #fca5a5;' : ''}">${rank}</span>`)
-          : `<span style="display:inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4px; background: ${isRedRemark ? '#fee2e2' : '#f1f5f9'}; color: ${isRedRemark ? '#991b1b' : '#475569'}; font-weight: 800; font-size: 12px; ${isRedRemark ? 'border: 1px solid #fca5a5;' : ''}">${rank}</span>`;
+    const activeRowsHtml = targetSortedActive.map((s, idx) => {
+      const rank = idx + 1;
+      const displayName = formatReportStudentName(s.name);
+      const evalResult = evaluateStudentPracticeRemark(s, durationDays);
+      const isRedRemark = evalResult.badgeType === 'negligent' || evalResult.badgeType === 'careless' || evalResult.badgeType === 'backlog' || evalResult.badgeType === 'needs_practice' || evalResult.color === '#991b1b' || evalResult.bg === '#fee2e2';
 
-        const rowBg = isRedRemark 
-          ? '#fee2e2' 
-          : (idx % 2 === 0 ? '#ffffff' : '#f8fafc');
-        const rowBorder = isRedRemark ? '1px solid #fca5a5' : '1px solid #e2e8f0';
-        const borderLeft = isRedRemark ? 'border-left: 5px solid #ef4444;' : '';
+      const rankBadge = isPerformanceRanked
+        ? (rank === 1 ? '🥇 1' : rank === 2 ? '🥈 2' : rank === 3 ? '🥉 3' : `<span style="display:inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4px; background: ${isRedRemark ? '#fee2e2' : '#e2e8f0'}; color: ${isRedRemark ? '#991b1b' : '#1e293b'}; font-weight: 800; font-size: 12px; ${isRedRemark ? 'border: 1px solid #fca5a5;' : ''}">${rank}</span>`)
+        : `<span style="display:inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4px; background: ${isRedRemark ? '#fee2e2' : '#f1f5f9'}; color: ${isRedRemark ? '#991b1b' : '#475569'}; font-weight: 800; font-size: 12px; ${isRedRemark ? 'border: 1px solid #fca5a5;' : ''}">${rank}</span>`;
 
-        const remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; background: ${evalResult.bg}; color: ${evalResult.color}; border: ${evalResult.border || 'none'}; white-space: nowrap;">${evalResult.text}</span>`;
+      const rowBg = isRedRemark
+        ? '#fee2e2'
+        : (idx % 2 === 0 ? '#ffffff' : '#f8fafc');
+      const rowBorder = isRedRemark ? '1px solid #fca5a5' : '1px solid #e2e8f0';
+      const borderLeft = isRedRemark ? 'border-left: 5px solid #ef4444;' : '';
 
-        const pendingTopics = s.totalAssignedTopics ? Math.max(0, s.totalAssignedTopics - (s.topicsAttemptedCount || 0)) : 0;
-        const effortPercent = s.effortsPercent ?? (s.totalAssignedTopics
-          ? Math.round(((s.topicsAttemptedCount || 0) / s.totalAssignedTopics) * 100)
-          : 0);
-        const topicCoverageChip = s.totalAssignedTopics 
-          ? `<div style="display:inline-flex; flex-direction:column; align-items:center; gap:2px;"><div style="font-size: 11px; font-weight: 800; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap;"><span>${s.topicsAttemptedCount || 0} practiced</span>, <span style="color: #16a34a;">${s.masteredTopicsCount || 0} mastered</span></div><div style="font-size: 10px; font-weight: 700; color: #64748b; white-space: nowrap;"><span style="color: ${pendingTopics > 0 ? '#dc2626' : '#16a34a'};">${pendingTopics} pending</span> out of ${s.totalAssignedTopics} topics</div></div>`
-          : '—';
+      const remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 800; background: ${evalResult.bg}; color: ${evalResult.color}; border: ${evalResult.border || 'none'}; white-space: nowrap;">${evalResult.text}</span>`;
 
-        return `
-          <tr style="background-color: ${rowBg}; border-bottom: ${rowBorder}; ${borderLeft}">
-            ${hasField('rank') ? `<td style="padding: 10px 10px; font-weight: 800; text-align: center;">${rankBadge}</td>` : ''}
-            <td style="padding: 10px 12px; font-weight: 800; font-size: 13.5px; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap;">${displayName}${getReportStudentModeBadge(s)}</td>
-            ${hasField('topicCoverage') ? `<td style="padding: 10px 10px; text-align: center;">${topicCoverageChip}</td>` : ''}
-            ${hasField('sessions') ? `<td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #3b82f6;">${s.sessionsCount}</td>` : ''}
-            ${hasField('questions') ? `<td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #6366f1;">${s.totalQuestions}</td>` : ''}
-            ${hasField('accuracy') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgAccuracy)}</td>` : ''}
-            ${hasField('efforts') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(effortPercent)}</td>` : ''}
-            ${hasField('mastery') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgMastery)}</td>` : ''}
-            ${hasField('time') ? `<td style="padding: 10px 10px; font-weight: 700; text-align: center; color: #475569; font-size: 12px;">${formatTimeSpent(s.totalTimeSpent)}</td>` : ''}
-            ${hasField('remark') ? `<td style="padding: 10px 14px; text-align: left; white-space: nowrap;">${remarkHtml}</td>` : ''}
-          </tr>
-        `;
-      }).join('');
+      const pendingTopics = s.totalAssignedTopics ? Math.max(0, s.totalAssignedTopics - (s.topicsAttemptedCount || 0)) : 0;
+      const effortPercent = s.effortsPercent ?? (s.totalAssignedTopics
+        ? Math.round(((s.topicsAttemptedCount || 0) / s.totalAssignedTopics) * 100)
+        : 0);
+      const topicCoverageChip = s.totalAssignedTopics
+        ? `<div style="display:inline-flex; flex-direction:column; align-items:center; gap:2px;"><div style="font-size: 11px; font-weight: 800; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap;"><span>${s.topicsAttemptedCount || 0} practiced</span>, <span style="color: #16a34a;">${s.masteredTopicsCount || 0} mastered</span></div><div style="font-size: 10px; font-weight: 700; color: #64748b; white-space: nowrap;"><span style="color: ${pendingTopics > 0 ? '#dc2626' : '#16a34a'};">${pendingTopics} pending</span> out of ${s.totalAssignedTopics} topics</div></div>`
+        : '—';
 
-      // Section A: All Assigned Topics Practiced (No pending practice)
-      const fullyCoveredSectionHtml = fullyCoveredInactiveList.length > 0 ? `
-        <div style="margin-top: 16px; margin-bottom: 14px; padding: 14px 18px; border-radius: 10px; background: #ecfdf5; border: 1.5px solid #6ee7b7;">
-          <div style="font-weight: 900; font-size: 13px; color: #065f46; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
-            <span>🎉 All Assigned Topics Practiced (${fullyCoveredInactiveList.length} Students)</span>
-            <span style="font-size: 11px; font-weight: 800; color: #047857; background: #d1fae5; padding: 2px 8px; border-radius: 6px;">0 Pending Topics • Fully Caught Up</span>
-          </div>
-          <div style="font-size: 11.5px; color: #047857; margin-bottom: 8px;">These students have practiced on every topic currently assigned in this curriculum. They had no pending topics to practice in this duration.</div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 12px; font-size: 12px; font-weight: 700; color: #065f46;">
-            ${[...fullyCoveredInactiveList].sort((a, b) => a.name.localeCompare(b.name)).map(s => `<div>🟢 ${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}</div>`).join('')}
-          </div>
-        </div>
-      ` : '';
-
-      // Section B: Pending Practice Follow-Up Required
-      const pendingSectionHtml = pendingPracticeInactiveList.length > 0 ? `
-        <div style="margin-top: 14px; margin-bottom: 18px; padding: 14px 18px; border-radius: 10px; background: #fef2f2; border: 1.5px solid #fca5a5;">
-          <div style="font-weight: 900; font-size: 13px; color: #991b1b; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
-            <span>🔴 Did Not Practice / Pending Practice (${pendingPracticeInactiveList.length} Students)</span>
-            <span style="font-size: 11px; font-weight: 700; color: #b91c1c;">Follow-up required</span>
-          </div>
-          <div style="font-size: 11.5px; color: #991b1b; margin-bottom: 8px;">These students have unattempted assigned topics remaining and require encouragement to complete daily practice workouts.</div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 12px; font-size: 12px; font-weight: 700; color: #7f1d1d;">
-            ${[...pendingPracticeInactiveList].sort((a, b) => a.name.localeCompare(b.name)).map(s => `<div>• ${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}${hasField('pendingTopicsCount') && s.unattemptedTopicsCount ? ` <span style="font-size: 10px; font-weight: 600; color: #b91c1c;">(${s.unattemptedTopicsCount} pending)</span>` : ''}</div>`).join('')}
-          </div>
-        </div>
-      ` : '';
-
-      container.innerHTML = `
-        <div style="display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 16px; border-bottom: 2px solid #e2e8f0; margin-bottom: 16px;">
-          <div>
-            <div style="font-size: 20px; font-weight: 900; letter-spacing: -0.5px; color: #0f172a; display: flex; align-items: center; gap: 8px;">
-              <span>🏆 YASHCOM Learning OS</span>
-              <span style="font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 6px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">Practice Track Summary</span>
-            </div>
-            <div style="font-size: 13px; font-weight: 600; color: #64748b; margin-top: 4px;">
-              <strong>Batch:</strong> ${selectedBatchName} &nbsp;•&nbsp; <strong>Duration:</strong> ${dateLabel}
-            </div>
-          </div>
-          <div style="text-align: right;">
-            <div style="font-size: 16px; font-weight: 900; color: #10b981;">
-              ${activeRate}% Active
-            </div>
-            <div style="font-size: 11px; font-weight: 600; color: #94a3b8; margin-top: 2px;">
-              Generated on ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-            </div>
-          </div>
-        </div>
-
-        ${hasField('kpiSummary') ? `<!-- KPI Strip -->
-        <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px;">
-          <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
-            <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Students Active</div>
-            <div style="font-size: 20px; font-weight: 900; color: #0f172a; margin-top: 2px;">${totalActive} <span style="font-size: 11px; font-weight: 700; color: #94a3b8;">/ ${totalEnrolled}</span></div>
-          </div>
-          <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
-            <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">All Topics Done</div>
-            <div style="font-size: 20px; font-weight: 900; color: #10b981; margin-top: 2px;">${fullyCoveredInactiveList.length}</div>
-          </div>
-          <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
-            <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Sessions Done</div>
-            <div style="font-size: 20px; font-weight: 900; color: #3b82f6; margin-top: 2px;">${totalSessions}</div>
-          </div>
-          <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
-            <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Avg Accuracy</div>
-            <div style="font-size: 20px; font-weight: 900; color: #10b981; margin-top: 2px;">${avgBatchAccuracy}%</div>
-          </div>
-          <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
-            <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Avg Efforts</div>
-            <div style="font-size: 20px; font-weight: 900; color: #8b5cf6; margin-top: 2px;">${avgBatchEfforts}%</div>
-          </div>
-        </div>` : ''}
-
-        ${hasField('coveredSection') ? fullyCoveredSectionHtml : ''}
-        ${hasField('pendingSection') ? pendingSectionHtml : ''}
-
-        <!-- Active Students Table -->
-        ${showActiveTable ? (sortedActiveStudents.length > 0 ? `
-          <div style="border-radius: 8px; border: 1.5px solid #e2e8f0; overflow: hidden; margin-bottom: 14px;">
-            <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
-              <thead>
-                <tr style="background: #f1f5f9; border-bottom: 2px solid #cbd5e1;">
-                  ${hasField('rank') ? `<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569; width: 44px;">${isPerformanceRanked ? 'Rank' : '#'}</th>` : ''}
-                  <th style="padding: 8px 12px; font-weight: 800; text-align: left; color: #475569;">Student</th>
-                  ${hasField('topicCoverage') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Topic Coverage</th>' : ''}
-                  ${hasField('sessions') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Sessions</th>' : ''}
-                  ${hasField('questions') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Questions</th>' : ''}
-                  ${hasField('accuracy') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Accuracy</th>' : ''}
-                  ${hasField('efforts') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Efforts</th>' : ''}
-                  ${hasField('mastery') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Mastery</th>' : ''}
-                  ${hasField('time') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Time</th>' : ''}
-                  ${hasField('remark') ? '<th style="padding: 8px 14px; font-weight: 800; text-align: left; color: #475569; min-width: 250px;">Remark</th>' : ''}
-                </tr>
-              </thead>
-              <tbody>
-                ${activeRowsHtml}
-              </tbody>
-            </table>
-          </div>
-        ` : `
-          <div style="padding: 24px; text-align: center; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 8px; font-weight: 700; color: #64748b;">
-            No active practice sessions recorded during this duration.
-          </div>
-        `) : ''}
-
-        <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 11px; font-weight: 700; color: #94a3b8;">
-          <span>Official Yashcom Learning OS Report</span>
-          <span>Single Source of Truth (SSOT) Practice Metrics</span>
-        </div>
+      return `
+        <tr style="background-color: ${rowBg}; border-bottom: ${rowBorder}; ${borderLeft}">
+          ${hasField('rank') ? `<td style="padding: 10px 10px; font-weight: 800; text-align: center;">${rankBadge}</td>` : ''}
+          <td style="padding: 10px 12px; font-weight: 800; font-size: 13.5px; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap;">${displayName}${getReportStudentModeBadge(s)}</td>
+          ${hasField('topicCoverage') ? `<td style="padding: 10px 10px; text-align: center;">${topicCoverageChip}</td>` : ''}
+          ${hasField('sessions') ? `<td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #3b82f6;">${s.sessionsCount}</td>` : ''}
+          ${hasField('questions') ? `<td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #6366f1;">${s.totalQuestions}</td>` : ''}
+          ${hasField('accuracy') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgAccuracy)}</td>` : ''}
+          ${hasField('efforts') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(effortPercent)}</td>` : ''}
+          ${hasField('mastery') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgMastery)}</td>` : ''}
+          ${hasField('time') ? `<td style="padding: 10px 10px; font-weight: 700; text-align: center; color: #475569; font-size: 12px;">${formatTimeSpent(s.totalTimeSpent)}</td>` : ''}
+          ${hasField('remark') ? `<td style="padding: 10px 14px; text-align: left; white-space: nowrap;">${remarkHtml}</td>` : ''}
+        </tr>
       `;
+    }).join('');
 
-      document.body.appendChild(container);
+    const fullyCoveredSectionHtml = targetFullyCovered.length > 0 ? `
+      <div style="margin-top: 16px; margin-bottom: 14px; padding: 14px 18px; border-radius: 10px; background: #ecfdf5; border: 1.5px solid #6ee7b7;">
+        <div style="font-weight: 900; font-size: 13px; color: #065f46; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
+          <span>🎉 All Assigned Topics Practiced (${targetFullyCovered.length} Students)</span>
+          <span style="font-size: 11px; font-weight: 800; color: #047857; background: #d1fae5; padding: 2px 8px; border-radius: 6px;">0 Pending Topics • Fully Caught Up</span>
+        </div>
+        <div style="font-size: 11.5px; color: #047857; margin-bottom: 8px;">These students have practiced on every topic currently assigned in this curriculum. They had no pending topics to practice in this duration.</div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 12px; font-size: 12px; font-weight: 700; color: #065f46;">
+          ${[...targetFullyCovered].sort((a, b) => a.name.localeCompare(b.name)).map(s => `<div>🟢 ${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}</div>`).join('')}
+        </div>
+      </div>
+    ` : '';
 
+    const pendingSectionHtml = targetPendingPractice.length > 0 ? `
+      <div style="margin-top: 14px; margin-bottom: 18px; padding: 14px 18px; border-radius: 10px; background: #fef2f2; border: 1.5px solid #fca5a5;">
+        <div style="font-weight: 900; font-size: 13px; color: #991b1b; margin-bottom: 6px; display: flex; align-items: center; justify-content: space-between;">
+          <span>🔴 Did Not Practice / Pending Practice (${targetPendingPractice.length} Students)</span>
+          <span style="font-size: 11px; font-weight: 700; color: #b91c1c;">Follow-up required</span>
+        </div>
+        <div style="font-size: 11.5px; color: #991b1b; margin-bottom: 8px;">These students have unattempted assigned topics remaining and require encouragement to complete daily practice workouts.</div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 6px 12px; font-size: 12px; font-weight: 700; color: #7f1d1d;">
+          ${[...targetPendingPractice].sort((a, b) => a.name.localeCompare(b.name)).map(s => `<div>• ${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}${hasField('pendingTopicsCount') && s.unattemptedTopicsCount ? ` <span style="font-size: 10px; font-weight: 600; color: #b91c1c;">(${s.unattemptedTopicsCount} pending)</span>` : ''}</div>`).join('')}
+        </div>
+      </div>
+    ` : '';
+
+    container.innerHTML = `
+      <div style="display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 16px; border-bottom: 2px solid #e2e8f0; margin-bottom: 16px;">
+        <div>
+          <div style="font-size: 20px; font-weight: 900; letter-spacing: -0.5px; color: #0f172a; display: flex; align-items: center; gap: 8px;">
+            <span>🏆 YASHCOM Learning OS</span>
+            <span style="font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 6px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">Practice Track Summary</span>
+          </div>
+          <div style="font-size: 13px; font-weight: 600; color: #64748b; margin-top: 4px;">
+            <strong>Batch:</strong> ${headerBatchLabel} &nbsp;•&nbsp; <strong>Duration:</strong> ${dateLabel}
+          </div>
+        </div>
+        <div style="text-align: right;">
+          <div style="font-size: 16px; font-weight: 900; color: #10b981;">
+            ${activeRate}% Active
+          </div>
+          <div style="font-size: 11px; font-weight: 600; color: #94a3b8; margin-top: 2px;">
+            Generated on ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
+          </div>
+        </div>
+      </div>
+
+      ${hasField('kpiSummary') ? `<!-- KPI Strip -->
+      <div style="display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-bottom: 16px;">
+        <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
+          <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Students Active</div>
+          <div style="font-size: 20px; font-weight: 900; color: #0f172a; margin-top: 2px;">${totalActive} <span style="font-size: 11px; font-weight: 700; color: #94a3b8;">/ ${totalEnrolled}</span></div>
+        </div>
+        <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
+          <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">All Topics Done</div>
+          <div style="font-size: 20px; font-weight: 900; color: #10b981; margin-top: 2px;">${targetFullyCovered.length}</div>
+        </div>
+        <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
+          <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Sessions Done</div>
+          <div style="font-size: 20px; font-weight: 900; color: #3b82f6; margin-top: 2px;">${totalSessions}</div>
+        </div>
+        <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
+          <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Avg Accuracy</div>
+          <div style="font-size: 20px; font-weight: 900; color: #10b981; margin-top: 2px;">${targetAvgAccuracy}%</div>
+        </div>
+        <div style="padding: 10px 12px; border-radius: 8px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
+          <div style="font-size: 10.5px; font-weight: 800; color: #64748b; text-transform: uppercase;">Avg Efforts</div>
+          <div style="font-size: 20px; font-weight: 900; color: #8b5cf6; margin-top: 2px;">${targetAvgEfforts}%</div>
+        </div>
+      </div>` : ''}
+
+      ${hasField('coveredSection') ? fullyCoveredSectionHtml : ''}
+      ${hasField('pendingSection') ? pendingSectionHtml : ''}
+
+      <!-- Active Students Table -->
+      ${showActiveTable ? (targetSortedActive.length > 0 ? `
+        <div style="border-radius: 8px; border: 1.5px solid #e2e8f0; overflow: hidden; margin-bottom: 14px;">
+          <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+            <thead>
+              <tr style="background: #f1f5f9; border-bottom: 2px solid #cbd5e1;">
+                ${hasField('rank') ? `<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569; width: 44px;">${isPerformanceRanked ? 'Rank' : '#'}</th>` : ''}
+                <th style="padding: 8px 12px; font-weight: 800; text-align: left; color: #475569;">Student</th>
+                ${hasField('topicCoverage') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Topic Coverage</th>' : ''}
+                ${hasField('sessions') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Sessions</th>' : ''}
+                ${hasField('questions') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Questions</th>' : ''}
+                ${hasField('accuracy') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Accuracy</th>' : ''}
+                ${hasField('efforts') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Efforts</th>' : ''}
+                ${hasField('mastery') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Mastery</th>' : ''}
+                ${hasField('time') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Time</th>' : ''}
+                ${hasField('remark') ? '<th style="padding: 8px 14px; font-weight: 800; text-align: left; color: #475569; min-width: 250px;">Remark</th>' : ''}
+              </tr>
+            </thead>
+            <tbody>
+              ${activeRowsHtml}
+            </tbody>
+          </table>
+        </div>
+      ` : `
+        <div style="padding: 24px; text-align: center; background: #f8fafc; border: 1.5px solid #e2e8f0; border-radius: 8px; font-weight: 700; color: #64748b;">
+          No active practice sessions recorded during this duration.
+        </div>
+      `) : ''}
+
+      <div style="display: flex; justify-content: space-between; align-items: center; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 11px; font-weight: 700; color: #94a3b8;">
+        <span>Official Yashcom Learning OS Report</span>
+        <span>Single Source of Truth (SSOT) Practice Metrics</span>
+      </div>
+    `;
+
+    document.body.appendChild(container);
+    try {
       const canvas = await html2canvas(container, {
         scale: 2,
         useCORS: true,
@@ -946,8 +1001,6 @@ export default function DailyPracticeSummaryPage() {
         windowWidth: dynamicWidth
       });
 
-      document.body.removeChild(container);
-
       const blob: Blob = await new Promise((resolve, reject) => {
         canvas.toBlob((b: Blob | null) => {
           if (b) resolve(b);
@@ -955,9 +1008,93 @@ export default function DailyPracticeSummaryPage() {
         }, 'image/png');
       });
 
+      return { blob, imageUri: canvas.toDataURL('image/png') };
+    } finally {
+      try {
+        document.body.removeChild(container);
+      } catch (_) {}
+    }
+  };
+
+  // 1-Click Per-Class WhatsApp Image Copy (uses already-loaded byClass data, 0 extra Firestore reads)
+  const handleQuickCopyClass = async (className: string) => {
+    if (typeof window === 'undefined') return;
+    const classStudents = (byClass[className] || []).filter(s => getStudentMode(s) !== 'limited');
+    if (classStudents.length === 0) return;
+
+    setCopyingClass(className);
+    try {
+      const slotLabel = slot === '8am' ? '8 AM' : '11 PM';
+      const { blob, imageUri } = await renderWhatsAppCardBlob(
+        classStudents,
+        `${className} (${slotLabel} Snapshot)`
+      );
+
+      let copiedToClipboard = false;
+      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof ClipboardItem !== 'undefined') {
+        try {
+          await navigator.clipboard.write([
+            new ClipboardItem({ 'image/png': blob })
+          ]);
+          copiedToClipboard = true;
+        } catch (clipErr) {
+          console.warn('Quick copy clipboard attempt 1 failed, trying fallback:', clipErr);
+          try {
+            await navigator.clipboard.write([
+              new ClipboardItem({ 'image/png': Promise.resolve(blob) })
+            ]);
+            copiedToClipboard = true;
+          } catch (clipErr2) {
+            console.warn('Quick copy clipboard fallback failed:', clipErr2);
+          }
+        }
+      }
+
+      if (!copiedToClipboard) {
+        const cleanClass = className.replace(/[^a-zA-Z0-9_-]/g, '_');
+        const fileName = `Practice_Track_${cleanClass}_${startDate}_${slot}.png`;
+        const downloadLink = document.createElement('a');
+        downloadLink.download = fileName;
+        downloadLink.href = imageUri;
+        document.body.appendChild(downloadLink);
+        downloadLink.click();
+        setTimeout(() => {
+          try { document.body.removeChild(downloadLink); } catch (_) {}
+        }, 100);
+      }
+
+      playNotificationSound();
+      setCopiedClass(className);
+      setTimeout(() => {
+        setCopiedClass(prev => (prev === className ? null : prev));
+      }, 3500);
+    } catch (err: any) {
+      console.error(`Error quick-copying ${className}:`, err);
+      alert(`Failed to copy ${className} card: ` + (err?.message || 'Unknown error'));
+    } finally {
+      setCopyingClass(null);
+    }
+  };
+
+  // WhatsApp Image Export with clean separation of All Topics Covered vs Follow-up Required
+  const handleExportWhatsAppImage = async (selectedFields?: string[]) => {
+    if (typeof window === 'undefined') return;
+    if (filteredStudents.length === 0) {
+      alert('No student data to export for this selection.');
+      return;
+    }
+
+    setExportingImage(true);
+
+    try {
+      const { blob, imageUri } = await renderWhatsAppCardBlob(
+        filteredStudents,
+        selectedBatchName,
+        selectedFields
+      );
+
       const cleanBatch = selectedBatchName.replace(/[^a-zA-Z0-9_-]/g, '_');
       const fileName = `Practice_Track_${cleanBatch}_${startDate}_to_${endDate}.png`;
-      const imageUri = canvas.toDataURL('image/png');
 
       // 1. Copy lossless PNG to clipboard for instant Ctrl+V
       let copiedToClipboard = false;
@@ -1168,6 +1305,136 @@ export default function DailyPracticeSummaryPage() {
             >
               {exportingImage ? '⏳ Generating Card...' : copiedRecently ? '📋 Copied to Clipboard!' : '📸 WhatsApp Report Card'}
             </button>
+          </div>
+        </div>
+
+        {/* WhatsApp Quick Copy Bar (1-Click Per-Class Copy + 8 AM / 11 PM Snapshot Toggle) */}
+        <div
+          className="card glass no-print"
+          style={{
+            padding: '10px 14px',
+            borderRadius: 'var(--radius-md)',
+            border: '1px solid rgba(16, 185, 129, 0.3)',
+            background: 'linear-gradient(135deg, rgba(16, 185, 129, 0.06) 0%, rgba(59, 130, 246, 0.04) 100%)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: '10px'
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '12px', fontWeight: 800, color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              ⚡ WhatsApp Quick Copy
+            </span>
+            <div style={{ display: 'inline-flex', borderRadius: '6px', border: '1px solid var(--border-light)', overflow: 'hidden' }}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (slot !== '8am') {
+                    setSlot('8am');
+                    loadData(startDate, endDate, false, '8am');
+                  }
+                }}
+                disabled={loading}
+                style={{
+                  padding: '4px 10px',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  border: 'none',
+                  cursor: loading ? 'wait' : 'pointer',
+                  background: slot === '8am' ? 'var(--primary, #3b82f6)' : 'transparent',
+                  color: slot === '8am' ? '#ffffff' : 'var(--text-muted)'
+                }}
+              >
+                8 AM
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (slot !== '11pm') {
+                    setSlot('11pm');
+                    loadData(startDate, endDate, false, '11pm');
+                  }
+                }}
+                disabled={loading}
+                style={{
+                  padding: '4px 10px',
+                  fontSize: '11.5px',
+                  fontWeight: 700,
+                  border: 'none',
+                  borderLeft: '1px solid var(--border-light)',
+                  cursor: loading ? 'wait' : 'pointer',
+                  background: slot === '11pm' ? 'var(--primary, #3b82f6)' : 'transparent',
+                  color: slot === '11pm' ? '#ffffff' : 'var(--text-muted)'
+                }}
+              >
+                11 PM
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => loadData(startDate, endDate, true, slot)}
+              disabled={loading}
+              style={{
+                padding: '4px 10px',
+                fontSize: '11.5px',
+                fontWeight: 700,
+                borderRadius: '6px',
+                border: '1px solid var(--border-light)',
+                background: 'var(--bg-card, transparent)',
+                color: 'var(--text)',
+                cursor: loading ? 'wait' : 'pointer'
+              }}
+              title="Recompute and refresh this snapshot slot"
+            >
+              {loading ? '⏳ Loading...' : '↻ Refresh'}
+            </button>
+            {cachedAt && (
+              <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>
+                Snapshot: {formatTimeIST(cachedAt)}
+              </span>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            {availableClasses.length > 0 ? (
+              availableClasses.map(cls => {
+                const isCopying = copyingClass === cls;
+                const isCopied = copiedClass === cls;
+                const count = (byClass[cls] || []).length;
+                return (
+                  <button
+                    key={cls}
+                    type="button"
+                    disabled={loading || isCopying || count === 0}
+                    onClick={() => handleQuickCopyClass(cls)}
+                    style={{
+                      padding: '5px 12px',
+                      fontSize: '12px',
+                      fontWeight: 700,
+                      borderRadius: '6px',
+                      border: isCopied ? '1px solid #10b981' : '1px solid rgba(16, 185, 129, 0.4)',
+                      background: isCopied
+                        ? '#10b981'
+                        : isCopying
+                          ? 'rgba(16, 185, 129, 0.2)'
+                          : 'rgba(16, 185, 129, 0.12)',
+                      color: isCopied ? '#ffffff' : '#059669',
+                      cursor: (loading || isCopying) ? 'wait' : 'pointer',
+                      transition: 'all 0.15s ease'
+                    }}
+                    title={`Copy ${cls} (${count} students) WhatsApp image to clipboard`}
+                  >
+                    {isCopying ? `⏳ ${cls}...` : isCopied ? `Copied ${cls} ✓` : `📋 Copy ${cls}`}
+                  </button>
+                );
+              })
+            ) : (
+              <span style={{ fontSize: '11.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
+                {loading ? 'Loading classes...' : 'No classes available'}
+              </span>
+            )}
           </div>
         </div>
 
