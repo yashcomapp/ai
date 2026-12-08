@@ -107,7 +107,7 @@ async function main() {
 
   const absPath = path.resolve(process.cwd(), fileArg);
   if (!fs.existsSync(absPath)) {
-    console.error(`❌ File not found: ${absPath}`);
+    console.error(`Ã¢ÂÅ’ File not found: ${absPath}`);
     process.exit(1);
   }
 
@@ -115,7 +115,7 @@ async function main() {
   try {
     parsed = JSON.parse(fs.readFileSync(absPath, 'utf8'));
   } catch (err: any) {
-    console.error(`❌ Invalid JSON in ${absPath}: ${err.message}`);
+    console.error(`Ã¢ÂÅ’ Invalid JSON in ${absPath}: ${err.message}`);
     process.exit(1);
   }
 
@@ -123,11 +123,11 @@ async function main() {
   const rawQuestions: any[] = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.questions) ? parsed.questions : [];
 
   if (rawQuestions.length === 0) {
-    console.error('❌ No questions found. Expected { topicCode, questions: [...] } or [...].');
+    console.error('Ã¢ÂÅ’ No questions found. Expected { topicCode, questions: [...] } or [...].');
     process.exit(1);
   }
 
-  console.log(`📋 Loaded ${rawQuestions.length} question(s) from ${fileArg}${dryRun ? ' [DRY RUN]' : ''}`);
+  console.log(`Ã°Å¸â€œâ€¹ Loaded ${rawQuestions.length} question(s) from ${fileArg}${dryRun ? ' [DRY RUN]' : ''}`);
 
   const prepared: Array<{
     idx: number;
@@ -185,7 +185,7 @@ async function main() {
       QUESTION_TYPE_MAP[canonicalType]?.defaultMarks ?? (Number(raw.marks) > 0 ? Number(raw.marks) : 4);
 
     const candidateDoc: any = {
-      questionCode: String(raw.questionCode || `${counterId}-000`).trim(),
+      questionCode: String(raw.questionCode || `${counterId}-${90001 + i}`).trim(),
       type: canonicalType,
       text: String(raw.text || '').trim(),
       options,
@@ -224,7 +224,32 @@ async function main() {
     // Validator 2: getQuestionSsotDefects (includes validateQuestionCurriculum)
     reasons.push(...getQuestionSsotDefects(candidateDoc));
 
-    // Validator 3: evaluateQuestionConsistency
+    // Validator 2b: Class 8-10 Board & Grade-Ceiling Guard (no 11th/12th drift)
+const combinedForScope = `${candidateDoc.text || ''} ${candidateDoc.assertion || ''} ${candidateDoc.reason || ''} ${candidateDoc.solution || ''} ${candidateDoc.explanation || ''} ${(candidateDoc.options || []).map((o: any) => typeof o === 'string' ? o : o?.text || '').join(' ')}`;
+const isTrigTopic =
+  /^MH-9-MTH2-8-/i.test(topicCode) ||
+  /^MH-10-MTH2-6-/i.test(topicCode) ||
+  /^CBSE-10-MATH-(8|9)-/i.test(topicCode) ||
+  (/-(9|10)-/.test(topicCode) && /trig|trigon|\bsin\b|\bcos\b|\btan\b/i.test(`${candidateDoc.topicName || ''} ${raw.chapterName || ''}`));
+const higherGradePatterns: Array<{ rx: RegExp; label: string }> = [
+  { rx: /\b(derivative|differentiab|integral|antiderivative|indefinite integral|definite integral|limit as|taylor|maclaurin|differential equation)\b/i, label: 'calculus (11th/12th)' },
+  { rx: /\b(matrix|matrices|determinant|eigenvalue|eigenvector|dot product|cross product|unit vector|direction cosines|hyperplane)\b/i, label: 'matrices/vectors/linear algebra (11th/12th)' },
+  { rx: /\b(complex number|argand|iota|logarithm|log_\{|\blog\s*\(|permutation|combination|binomial theorem|frustum)\b/i, label: '11th/12th or out-of-syllabus topic' },
+  { rx: /\b(gibbs free energy|enthalpy|entropy|nernst equation|crystal field|hybridization|molecular orbital|stoichiometric titration|schrodinger|hamiltonian|navier-stokes)\b/i, label: '11th/12th+ science term' }
+];
+if (!isTrigTopic) {
+  higherGradePatterns.push({
+    rx: /(\\(sin|cos|tan|sec|csc|cosec|cot|arcsin|arccos|arctan)\b|\b(sin|cos|tan|sec|cosec|cot)\s*[_\^({\\]|\btrigonometric identity\b)/i,
+    label: 'trigonometry outside Class 10 trig topic'
+  });
+}
+for (const { rx, label } of higherGradePatterns) {
+  if (rx.test(combinedForScope)) {
+    reasons.push(`Scope guard (${label}) matched pattern ${rx.source}`);
+  }
+}
+
+// Validator 3: evaluateQuestionConsistency
     const anomaly = evaluateQuestionConsistency(candidateDoc, candidateDoc.questionCode);
     if (anomaly && anomaly.confidence === 'HIGH') {
       reasons.push(`Consistency anomaly: ${anomaly.reason}`);
@@ -307,10 +332,10 @@ async function main() {
 
   // Fail fast if any validation failed
   if (allErrors.length > 0) {
-    console.error(`\n❌ Validation failed with ${allErrors.length} error group(s). Zero questions written.\n`);
+    console.error(`\nÃ¢ÂÅ’ Validation failed with ${allErrors.length} error group(s). Zero questions written.\n`);
     for (const err of allErrors) {
       const label = err.idx > 0 ? `Question #${err.idx} (${err.code})` : `Topic (${err.code})`;
-      console.error(`  • ${label}:`);
+      console.error(`  Ã¢â‚¬Â¢ ${label}:`);
       for (const r of err.reasons) {
         console.error(`      - ${r}`);
       }
@@ -318,7 +343,7 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`✅ All ${prepared.length} question(s) passed 100% of SSOT, curriculum, consistency, and similarity checks.`);
+  console.log(`Ã¢Å“â€¦ All ${prepared.length} question(s) passed 100% of SSOT, curriculum, consistency, and similarity checks.`);
 
   if (dryRun) {
     const byVault = prepared.reduce(
@@ -328,8 +353,8 @@ async function main() {
       },
       {} as Record<string, number>
     );
-    console.log('📊 Dry-run vault breakdown:', byVault);
-    console.log('ℹ️  Dry-run complete. No Firestore writes performed.');
+    console.log('Ã°Å¸â€œÅ  Dry-run vault breakdown:', byVault);
+    console.log('Ã¢â€žÂ¹Ã¯Â¸Â  Dry-run complete. No Firestore writes performed.');
     process.exit(0);
   }
 
@@ -361,7 +386,7 @@ async function main() {
       const finalCode = `${p.counterId}-${String(seqNum).padStart(3, '0')}`;
       const topicName = topicNameMap[p.topicCode] || p.doc.topicName;
 
-      const finalDoc = {
+      Object.keys(p.doc).forEach((k) => { if (p.doc[k] === undefined) delete p.doc[k]; }); const finalDoc = {
         ...p.doc,
         questionCode: finalCode,
         topic: topicName,
@@ -377,11 +402,11 @@ async function main() {
   }
 
   await syncTopicCountsToSyllabus(uniqueTopicCodes);
-  console.log(`🎉 Successfully imported ${prepared.length} question(s) and synced syllabus counts for ${uniqueTopicCodes.length} topic(s).`);
+  console.log(`Ã°Å¸Å½â€° Successfully imported ${prepared.length} question(s) and synced syllabus counts for ${uniqueTopicCodes.length} topic(s).`);
   process.exit(0);
 }
 
 main().catch((err) => {
-  console.error('❌ Import failed:', err);
+  console.error('Ã¢ÂÅ’ Import failed:', err);
   process.exit(1);
 });
