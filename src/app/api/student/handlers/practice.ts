@@ -359,7 +359,8 @@ export async function GET(req: NextRequest) {
       const d = doc.data();
       const startedAtMs = d.startedAt?.toDate ? d.startedAt.toDate().getTime() : new Date(d.startedAt || 0).getTime();
       const isWithin30Min = Number.isFinite(startedAtMs) && (now.getTime() - startedAtMs) <= thirtyMinutesMs;
-      return isWithin30Min && Array.isArray(d.questionIds) && d.questionIds.length > 0;
+      const categoryMatches = !d.category || d.category === category;
+      return isWithin30Min && categoryMatches && Array.isArray(d.questionIds) && d.questionIds.length > 0;
     });
 
     if (reusableAttemptDoc) {
