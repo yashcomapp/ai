@@ -358,10 +358,24 @@ for (const { rx, label } of higherGradePatterns) {
     process.exit(0);
   }
 
-  // Phase 3: Reserve sequence numbers transactionally & batch write
+  // Phase 3: Reserve sequence numbers transactionally (never collide with existing docs)
   const counterNeeds: Record<string, number> = {};
+  const maxExistingSeq: Record<string, number> = {};
   for (const p of prepared) {
     counterNeeds[p.counterId] = (counterNeeds[p.counterId] || 0) + 1;
+    if (maxExistingSeq[p.counterId] === undefined) {
+      let maxSeq = 0;
+      const existingList = existingByTopic[p.topicCode] || [];
+      const prefix = `${p.counterId}-`;
+      for (const ex of existingList) {
+        const code = String(ex.questionCode || ex.id || '');
+        if (code.startsWith(prefix)) {
+          const num = parseInt(code.slice(prefix.length), 10);
+          if (Number.isFinite(num) && num > maxSeq) maxSeq = num;
+        }
+      }
+      maxExistingSeq[p.counterId] = maxSeq;
+    }
   }
 
   const startSeqMap: Record<string, number> = {};
@@ -371,7 +385,8 @@ for (const { rx, label } of higherGradePatterns) {
     const snaps = await tx.getAll(...refs);
     snaps.forEach((snap) => {
       const cid = snap.id;
-      const currentSeq = snap.exists && snap.data() ? snap.data()!.nextSequence || 1 : 1;
+      const counterSeq = snap.exists && snap.data() ? snap.data()!.nextSequence || 1 : 1;
+      const currentSeq = Math.max(counterSeq, (maxExistingSeq[cid] || 0) + 1);
       startSeqMap[cid] = currentSeq;
       tx.set(snap.ref, { nextSequence: currentSeq + counterNeeds[cid] }, { merge: true });
     });
