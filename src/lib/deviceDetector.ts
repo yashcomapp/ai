@@ -14,6 +14,8 @@ export interface DetectedObject {
 
 export interface DeviceDetectionResult {
   hasPhone: boolean;
+  hasBook?: boolean;
+  detectedLabel?: 'cell phone' | 'book';
   score: number;
   detectedObjects: DetectedObject[];
 }
@@ -124,6 +126,7 @@ export async function detectSecondaryDevice(videoEl: HTMLVideoElement | null): P
     }
 
     let topPhoneScore = 0;
+    let topBookScore = 0;
     const phoneDetections = predictions.filter(pred => {
       const className = pred.class.toLowerCase();
       if (className === 'cell phone' && pred.score >= 0.50) {
@@ -132,10 +135,26 @@ export async function detectSecondaryDevice(videoEl: HTMLVideoElement | null): P
       }
       return false;
     });
+    const bookDetections = predictions.filter(pred => {
+      const className = pred.class.toLowerCase();
+      if (className === 'book' && pred.score >= 0.55) {
+        if (pred.score > topBookScore) topBookScore = pred.score;
+        return true;
+      }
+      return false;
+    });
+
+    const hasPhone = phoneDetections.length > 0;
+    const hasBook = bookDetections.length > 0;
+    const detectedLabel: 'cell phone' | 'book' | undefined = hasPhone
+      ? 'cell phone'
+      : (hasBook ? 'book' : undefined);
 
     return {
-      hasPhone: phoneDetections.length > 0,
-      score: topPhoneScore,
+      hasPhone,
+      hasBook,
+      detectedLabel,
+      score: Math.max(topPhoneScore, topBookScore),
       detectedObjects: predictions
     };
   } catch (err) {

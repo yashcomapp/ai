@@ -287,7 +287,7 @@ export function useProctoring({
       }
       const durationNoFace = now - noFaceStartRef.current;
       const wasLookingDown = lastHeadPoseRef.current && lastHeadPoseRef.current.pitch > 10;
-      const allowedBuffer = (wasLookingDown && isNumericalRef.current) ? 35000 : 4500;
+      const allowedBuffer = (wasLookingDown && isNumericalRef.current) ? 12000 : 4500;
       
       if (durationNoFace >= allowedBuffer) {
         if (now - lastNoFaceLogRef.current > 15000) {
@@ -400,13 +400,16 @@ export function useProctoring({
             isPhoneInferenceBusyRef.current = true;
             detectSecondaryDevice(videoRef.current)
               .then(result => {
-                if (result.hasPhone) {
+                if (result.hasPhone || result.hasBook) {
                   const nowDetect = Date.now();
                   if (nowDetect - lastPhoneDetectLogRef.current > 8000) {
                     lastPhoneDetectLogRef.current = nowDetect;
                     const confidencePct = Math.round(result.score * 100);
-                    onViolationRef.current?.('cell_phone', `Secondary mobile device detected (${confidencePct}% confidence)`, null);
-                    takeSnapshotRef.current('cell_phone', `Secondary mobile device detected (${confidencePct}% confidence)`);
+                    const label = result.detectedLabel === 'book'
+                      ? 'Unauthorized book / reference material detected'
+                      : 'Secondary mobile device detected';
+                    onViolationRef.current?.('cell_phone', `${label} (${confidencePct}% confidence)`, null);
+                    takeSnapshotRef.current('cell_phone', `${label} (${confidencePct}% confidence)`);
                   }
                 }
               })

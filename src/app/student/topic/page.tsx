@@ -138,31 +138,20 @@ function TopicPracticeContent() {
     if ((currentQuestion as any).relaxProctoring === true || (currentQuestion as any).isNumerical === true) {
       return true;
     }
+    const qType = String(currentQuestion.type || '').toLowerCase();
+    if (qType === 'one' || qType === 'ssn' || qType === 'sln' || qType.includes('numerical')) {
+      return true;
+    }
     const text = (currentQuestion.text || '').toLowerCase();
     const mathKeywords = [
-      'calculate', 'solve', 'evaluate', 'find the value', 'find the length', 
-      'find the area', 'simplify', 'ratio', 'percentage', 'theorem', 
-      'derivative', 'integral', 'factorize', 'expand', 'equation', 'expression',
-      'probability', 'mean', 'median', 'mode', 'standard deviation', 'calculate',
-      'numerical', 'geometry', 'algebra', 'prove', 'find the', 'what is the value'
+      'calculate', 'solve', 'evaluate', 'find the value', 'find the length',
+      'find the area', 'simplify', 'derivative', 'integral', 'factorize', 'expand',
+      'standard deviation', 'numerical'
     ];
     if (mathKeywords.some(keyword => text.includes(keyword))) return true;
-    
-    const mathSymbols = [
-      '\\frac', '\\sqrt', '\\times', '\\div', '\\angle', '\\cong', '\\parallel', 
-      '\\Delta', '\\pi', '\\theta', '\\alpha', '\\beta', '^', '=', '+', '-', '*', '/'
-    ];
-    if (mathSymbols.some(symbol => text.includes(symbol))) return true;
-    if (/\d+/.test(text)) return true;
 
-    if (currentQuestion.options && Array.isArray(currentQuestion.options)) {
-      for (const opt of currentQuestion.options) {
-        const optText = (opt.text || '').toLowerCase();
-        if (/\d+/.test(optText) || mathSymbols.some(symbol => optText.includes(symbol))) {
-          return true;
-        }
-      }
-    }
+    const mathSymbols = ['\\frac', '\\sqrt', '\\times', '\\div', '\\int'];
+    if (mathSymbols.some(symbol => text.includes(symbol))) return true;
     return false;
   }, [currentQuestion]);
 
@@ -173,7 +162,7 @@ function TopicPracticeContent() {
     lockdownShortcuts: true,
     lockdownContextMenu: true,
     lockdownWindowFocus: false,
-    lockdownFullscreen: false,
+    lockdownFullscreen: true,
     startCameraStream,
     stopCameraStream,
     cleanupLiveExam: cleanupProctoring,
@@ -320,6 +309,13 @@ function TopicPracticeContent() {
   const handleProceedToExam = () => {
     setStartModalOpen(false);
     setStarted(true);
+    try {
+      if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {});
+      }
+    } catch {
+      // Ignore fullscreen denial on unsupported mobile browsers
+    }
   };
 
   // Submit single question answer for immediate feedback
@@ -473,7 +469,10 @@ function TopicPracticeContent() {
             cellPhoneCount: proctoringViolations.cellPhone || 0,
             screenshots: []
           },
-          proctoringViolationTriggered: false
+          proctoringViolationTriggered:
+            tabViolations >= 3 ||
+            (proctoringViolations.cellPhone || 0) >= 2 ||
+            (noFaceCount + lookingAwayCount) >= 8
         })
       });
 
