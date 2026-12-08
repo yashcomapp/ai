@@ -18,6 +18,7 @@ import { deriveTopicCodeFromQuestionCode, getCanonicalSubjectName, parseTopicCod
 import { calculateSrsSchedule, SrsSchedule } from '@/lib/srsRotation';
 import { deduplicateAssignments, resolveIntegrityScore } from '@/lib/dashboardDbUtils';
 import { getAssignmentsForBatches, isAssignmentApplicableToStudent } from '@/services/exam.service';
+import { ReportCacheManager } from '@/lib/reportCache';
 
 export { getAssignmentsForBatches, isAssignmentApplicableToStudent };
 
@@ -218,6 +219,24 @@ export interface StudentCoreData {
 
 const inFlightCoreRequests = new Map<string, Promise<StudentCoreData>>();
 
+async function fetchBatchSubjectiveExamsCached(
+  type: 'classroom_test' | 'home_practice',
+  batchIds: string[]
+): Promise<any> {
+  if (!batchIds || batchIds.length === 0) return { docs: [] };
+  const sortedKey = [...batchIds].sort().join(',');
+  const cacheKey = `batch_subj_exams_${type}_${sortedKey}`;
+  const cached = getFromCache<any>(cacheKey);
+  if (cached) return cached;
+
+  const snap = await adminDb.collection('subjectiveExams')
+    .where('type', '==', type)
+    .where('batchId', 'in', batchIds)
+    .get();
+  setInCache(cacheKey, snap, 900 * 1000); // 15-minute batch-level TTL
+  return snap;
+}
+
 /**
  * Rule C2: SSOT Shared Student Core Data Pipeline
  * Loads essential student data in parallel with bounds and caches in memory for 180s.
@@ -294,18 +313,8 @@ export async function loadStudentCoreData(
           .where('studentCode', '==', studentCode)
           .get(),
         getCachedSyllabus(),
-        batchIds.length > 0
-          ? adminDb.collection('subjectiveExams')
-              .where('type', '==', 'classroom_test')
-              .where('batchId', 'in', batchIds)
-              .get()
-          : Promise.resolve({ docs: [] } as any),
-        batchIds.length > 0
-          ? adminDb.collection('subjectiveExams')
-              .where('type', '==', 'home_practice')
-              .where('batchId', 'in', batchIds)
-              .get()
-          : Promise.resolve({ docs: [] } as any),
+        fetchBatchSubjectiveExamsCached('classroom_test', batchIds),
+        fetchBatchSubjectiveExamsCached('home_practice', batchIds),
         adminDb.collection('parentReviews')
           .where('studentCode', '==', studentCode)
           .where('type', '==', 'practice')
@@ -357,6 +366,13 @@ export function invalidateStudentComputedCaches(studentCode: string) {
   invalidateCache(`learning_data_${studentCode}`);
   invalidateCache(`parent_dashboard_`);
   invalidateCache(`parent_learning_${studentCode}`);
+  if (studentCode) {
+    void Promise.all([
+      ReportCacheManager.invalidateReport(`student_dash_${studentCode}_7`),
+      ReportCacheManager.invalidateReport(`student_dash_${studentCode}_30`),
+      ReportCacheManager.invalidateReport(`student_learn_${studentCode}`)
+    ]).catch(() => null);
+  }
 }
 
 /**
@@ -428,9 +444,17 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
   try {
     let studentCode = userData.studentCode || '';
     const cacheKey = `student_dashboard_fn_${uid}_${studentCode || 'unknown'}_${rangeDays}`;
+    const dashKey = studentCode ? `student_dash_${studentCode}_${rangeDays}` : '';
     if (!bypassCache) {
       const cached = getFromCache<any>(cacheKey);
       if (cached) return cached;
+      if (dashKey) {
+        const persisted = await ReportCacheManager.getReport<any>(dashKey);
+        if (persisted) {
+          setInCache(cacheKey, persisted, 45000);
+          return persisted;
+        }
+      }
     }
 
     const batchIds = deriveStudentBatchIds(userData);
@@ -1232,6 +1256,7 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
       };
 
       setInCache(cacheKey, result, 45000); // 45s in-memory TTL (bounds multi-instance freshness)
+      await ReportCacheManager.setReport(`student_dash_${studentCode}_${rangeDays}`, result, 900); // 15m persistent Firestore cache
       return result;
     } catch (error: any) {
       console.error('getDashboardData error:', error);
@@ -1260,9 +1285,15 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
   }
 
   const cacheKey = `learning_data_${studentCode}`;
-  if (!bypassCache) {
+  const learnKey = `student_learn_${studentCode}`;
+  if (!bypassCache && !preloadedData) {
     const cached = getFromCache<any>(cacheKey);
-    if (cached && !preloadedData) return cached;
+    if (cached) return cached;
+    const persisted = await ReportCacheManager.getReport<any>(learnKey);
+    if (persisted) {
+      setInCache(cacheKey, persisted, 300000);
+      return persisted;
+    }
   }
 
   const batchIds = deriveStudentBatchIds(userData);
@@ -1560,6 +1591,7 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
   };
 
   setInCache(cacheKey, result, 300000); // 5 min in-memory TTL (invalidated/patched on submit)
+  await ReportCacheManager.setReport(learnKey, result, 900); // 15m persistent Firestore cache
   return result;
 }
 

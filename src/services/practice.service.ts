@@ -11,7 +11,7 @@ import { notifyReviewPending } from '@/lib/notifications';
 import { invalidateCache } from '@/lib/firebase/cache';
 import { evaluateSessionSincerity } from '@/lib/practiceTimeUtils';
 import { calculateSrsSchedule } from '@/lib/srsRotation';
-import { getRequiredConfidence, refreshStudentCorePartial } from '@/lib/studentDb';
+import { getRequiredConfidence, refreshStudentCorePartial, invalidateStudentComputedCaches } from '@/lib/studentDb';
 import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { assertCanonicalStudentCode, assertCanonicalTopicCode } from '@/lib/canonicalValidation';
@@ -712,6 +712,7 @@ export class PracticeService {
           studentCode,
         },
       });
+      invalidateStudentComputedCaches(studentCode);
     } catch (e) {}
 
     return {
