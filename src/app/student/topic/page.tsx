@@ -170,8 +170,8 @@ function TopicPracticeContent() {
   const { stopProctoring } = useProctoring({
     videoRef,
     enabled: started && !!cameraStream && !finished,
-    lockdownShortcuts: false,
-    lockdownContextMenu: false,
+    lockdownShortcuts: true,
+    lockdownContextMenu: true,
     lockdownWindowFocus: false,
     lockdownFullscreen: false,
     startCameraStream,
@@ -188,6 +188,8 @@ function TopicPracticeContent() {
         setProctoringViolations(prev => ({ ...prev, lookingAway: prev.lookingAway + 1 }));
       } else if (violationType === 'movement') {
         setProctoringViolations(prev => ({ ...prev, headMovement: prev.headMovement + 1 }));
+      } else if (violationType === 'cell_phone') {
+        setProctoringViolations(prev => ({ ...prev, cellPhone: (prev.cellPhone || 0) + 1 }));
       }
     }
   });
@@ -459,6 +461,8 @@ function TopicPracticeContent() {
           category,
           answers: formattedAnswers,
           durationSpent: totalSeconds,
+          awayTimeSeconds: totalAwaySeconds,
+          cameraActive: !!cameraStream,
           sessionId,
           violations: {
             tabOutCount: tabViolations,
@@ -466,6 +470,7 @@ function TopicPracticeContent() {
             multipleFacesCount,
             lookingAwayCount,
             headMovementCount,
+            cellPhoneCount: proctoringViolations.cellPhone || 0,
             screenshots: []
           },
           proctoringViolationTriggered: false
@@ -669,6 +674,8 @@ function TopicPracticeContent() {
               width: 100%;
               margin: 0 auto;
               padding: 20px 12px;
+              user-select: none;
+              -webkit-user-select: none;
             }
             .practice-progress-row {
               display: flex;

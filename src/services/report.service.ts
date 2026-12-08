@@ -318,7 +318,8 @@ export class ReportService {
       'masteryBefore',
       'durationSpent',
       'sincerityPacingScore',
-      'integrityScore'
+      'integrityScore',
+      'effectiveHonestyScore'
     ] as const;
 
     const fetchBoundedPracticeReviews = async () => {
@@ -488,9 +489,11 @@ export class ReportService {
       sessions.forEach(sess => {
         const { totalQuestions: qCount, scorePercent: acc } = deriveScoreMetrics(sess);
         totalAccuracy += acc;
-        const honesty = sess.integrityScore !== undefined
-          ? Number(sess.integrityScore)
-          : (sess.sincerityPacingScore !== undefined ? Number(sess.sincerityPacingScore) : 100);
+        const integrity = sess.integrityScore !== undefined ? Number(sess.integrityScore) : 100;
+        const pacing = sess.sincerityPacingScore !== undefined ? Number(sess.sincerityPacingScore) : 100;
+        const honesty = sess.effectiveHonestyScore !== undefined
+          ? Number(sess.effectiveHonestyScore)
+          : Math.min(integrity, pacing);
         totalHonesty += honesty;
         totalMastery += sess.masteryAfter !== undefined
           ? Number(sess.masteryAfter)

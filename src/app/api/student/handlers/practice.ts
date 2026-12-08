@@ -761,7 +761,7 @@ export async function POST(req: NextRequest) {
     }
 
     const body = await req.json();
-    const { action, category, answers, durationSpent, violations, sessionId, proctoringViolationTriggered, disputedQuestionIds } = body;
+    const { action, category, answers, durationSpent, awayTimeSeconds, cameraActive, violations, sessionId, proctoringViolationTriggered, disputedQuestionIds } = body;
     const topicCode = QuestionRepository.normalizeTopicCode(body.topicCode || '');
 
     if (!topicCode || !Array.isArray(answers)) {
@@ -784,6 +784,8 @@ export async function POST(req: NextRequest) {
       category,
       answers,
       durationSpent: Number(durationSpent || 0),
+      awayTimeSeconds: Number(awayTimeSeconds || 0),
+      cameraActive: cameraActive !== false,
       violations,
       sessionId,
       proctoringViolationTriggered: !!proctoringViolationTriggered,

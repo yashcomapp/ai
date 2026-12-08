@@ -82,12 +82,28 @@ export class PracticeService {
     category: string;
     answers: any[];
     durationSpent?: number;
+    awayTimeSeconds?: number;
+    cameraActive?: boolean;
     violations?: any;
     sessionId?: string;
     proctoringViolationTriggered?: boolean;
     disputedQuestionIds?: string[];
   }) {
-    const { studentCode, studentId, studentName, topicCode, category, answers, durationSpent, violations, sessionId, proctoringViolationTriggered, disputedQuestionIds = [] } = params;
+    const {
+      studentCode,
+      studentId,
+      studentName,
+      topicCode,
+      category,
+      answers,
+      durationSpent,
+      awayTimeSeconds = 0,
+      cameraActive = true,
+      violations,
+      sessionId,
+      proctoringViolationTriggered,
+      disputedQuestionIds = []
+    } = params;
     assertCanonicalStudentCode(studentCode);
     assertCanonicalTopicCode(topicCode);
     const disputedSet = new Set((disputedQuestionIds || []).map(id => String(id).trim().toLowerCase()));
@@ -329,21 +345,39 @@ export class PracticeService {
           noFace: violations.noFaceCount || 0,
           lookingAway: violations.lookingAwayCount || 0,
           multipleFaces: violations.multipleFacesCount || 0,
-          headMovement: violations.headMovementCount || 0
+          headMovement: violations.headMovementCount || 0,
+          cellPhone: violations.cellPhoneCount || 0
         }
       );
       integrityScore = calcScore;
 
       const tabOut = violations.tabOutCount || 0;
+      const cellPhone = violations.cellPhoneCount || 0;
       const otherViolations = (violations.noFaceCount || 0) + 
                              (violations.lookingAwayCount || 0) + 
                              (violations.multipleFacesCount || 0) + 
                              (violations.headMovementCount || 0);
-      if (tabOut > 2 || (violations.noFaceCount || 0) > 3 || (violations.lookingAwayCount || 0) > 3 || (tabOut + otherViolations) > 4 || proctoringViolationTriggered) {
+      if (cellPhone > 0 || tabOut > 1 || (violations.noFaceCount || 0) > 2 || (violations.lookingAwayCount || 0) > 3 || (tabOut + otherViolations) > 4 || proctoringViolationTriggered) {
         suspiciousLevel = 'red';
       } else if (tabOut > 0 || otherViolations > 0) {
         suspiciousLevel = 'yellow';
       }
+    }
+
+    // Strict Combined Honesty Score:
+    // Combines proctoring integrity, reading/deliberation pacing, sustained away-time, and camera presence.
+    const awaySeconds = Math.max(0, Number(awayTimeSeconds) || 0);
+    const awayPenalty = awaySeconds > 10 ? Math.min(40, Math.ceil((awaySeconds - 10) / 15) * 10) : 0;
+    let effectiveHonestyScore = Math.max(0, Math.min(integrityScore, sincerity.sincerityPacingScore) - awayPenalty);
+    if (cameraActive === false) {
+      effectiveHonestyScore = Math.min(effectiveHonestyScore, 60);
+      if (suspiciousLevel === 'green') suspiciousLevel = 'yellow';
+    }
+    if (sincerity.isSolvedTooFast && suspiciousLevel === 'green') {
+      suspiciousLevel = 'yellow';
+    }
+    if (effectiveHonestyScore < 75) {
+      suspiciousLevel = 'red';
     }
 
     if (sincerity.isSolvedTooFast && suspiciousLevel === 'green') {
@@ -598,6 +632,9 @@ export class PracticeService {
         parentAdvisoryMr: isRushedSession ? `हे सराव सत्र फक्त ${totalDuration} सेकंदात पूर्ण केले गेले, जे किमान विचारपूर्वक सोडवण्याच्या निकषांपेक्षा (${sincerity.minRealisticTimeSeconds} सेकंद) कमी आहे. तुमचा सराव कोटा सुरक्षित ठेवण्यासाठी हे सत्र रद्द (voided) केले गेले आहे आणि ३० मिनिटांचा विश्राम कालावधी लागू केला आहे.` : (sincerity.parentAdvisoryMr || null),
         suspiciousLevel,
         integrityScore,
+        effectiveHonestyScore,
+        awayTimeSeconds: awaySeconds,
+        cameraActive: cameraActive !== false,
         strengths: strengths.slice(0, 3),
         needsAttention: needsAttention.slice(0, 3),
         startedAt: sessionStartedAt,

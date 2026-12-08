@@ -21,6 +21,7 @@ const DAILY_PRACTICE_WA_FIELDS: WhatsAppFieldOption[] = [
   { key: 'sessions', label: 'Sessions', description: 'Practice sessions count' },
   { key: 'questions', label: 'Questions', description: 'Total questions attempted' },
   { key: 'accuracy', label: 'Accuracy %', description: 'Average accuracy chip' },
+  { key: 'honesty', label: 'Honesty %', description: 'Combined proctoring & pacing honesty score' },
   { key: 'efforts', label: 'Efforts %', description: 'Efforts percentage chip' },
   { key: 'mastery', label: 'Mastery %', description: 'Average mastery chip' },
   { key: 'time', label: 'Time Spent', description: 'Total practice time' },
@@ -72,6 +73,18 @@ function evaluateStudentPracticeRemark(
   const coveragePercent = totalTopics > 0 
     ? Math.round((attemptedTopics / totalTopics) * 100) 
     : 100;
+  const honestyScore = Math.round(s.avgHonesty ?? 100);
+
+  // Strict Integrity & Pacing Gate: Never praise or mask low-honesty sessions
+  if (s.sessionsCount > 0 && honestyScore < 75) {
+    return {
+      text: `🚨 Honesty कम (${honestyScore}%) — जांच आवश्यक`,
+      badgeType: 'negligent',
+      bg: '#fee2e2',
+      color: '#991b1b',
+      border: '1.5px solid #fca5a5'
+    };
+  }
 
   // Case 1: Student has 100% completed practice on all assigned curriculum topics
   if (isFullyCovered) {
@@ -290,13 +303,22 @@ function evaluateStudentPracticeRemark(
   }
 
   // Step 3C: Solid / High Practice Volume (>= 3 sets practiced today)
-  if (s.avgAccuracy >= 85 && (s.avgHonesty ?? 100) >= 70) {
+  if (s.sessionsCount >= 3 && s.totalQuestions >= 18 && s.avgAccuracy >= 85 && honestyScore >= 88) {
     return {
       text: '🌟 आज भरपूर अभ्यास, शानदार प्रदर्शन',
       badgeType: 'outstanding',
       bg: '#dcfce7',
       color: '#14532d',
       border: '1.5px solid #86efac'
+    };
+  }
+  if (s.avgAccuracy >= 80 && honestyScore < 88) {
+    return {
+      text: `⚠️ स्कोर अच्छा, पर Honesty (${honestyScore}%) सुधारें`,
+      badgeType: 'selective',
+      bg: '#fef3c7',
+      color: '#b45309',
+      border: '1.5px solid #f59e0b'
     };
   }
   if (s.avgAccuracy >= 75) {
@@ -760,7 +782,7 @@ export default function DailyPracticeSummaryPage() {
     if (!html2canvas) throw new Error('Could not initialize image export library.');
 
     const hasField = (key: string) => !selectedFields || selectedFields.includes(key);
-    const showActiveTable = ['rank', 'topicCoverage', 'sessions', 'questions', 'accuracy', 'efforts', 'mastery', 'time', 'remark'].some(k => hasField(k));
+    const showActiveTable = ['rank', 'topicCoverage', 'sessions', 'questions', 'accuracy', 'honesty', 'efforts', 'mastery', 'time', 'remark'].some(k => hasField(k));
 
     const targetActive = targetStudents.filter(s => s.sessionsCount > 0);
     const targetInactive = targetStudents.filter(s => s.sessionsCount === 0);
@@ -813,6 +835,7 @@ export default function DailyPracticeSummaryPage() {
         + (hasField('sessions') ? 85 : 0)
         + (hasField('questions') ? 95 : 0)
         + (hasField('accuracy') ? 95 : 0)
+        + (hasField('honesty') ? 95 : 0)
         + (hasField('efforts') ? 95 : 0)
         + (hasField('mastery') ? 95 : 0)
         + (hasField('time') ? 95 : 0)
@@ -874,6 +897,7 @@ export default function DailyPracticeSummaryPage() {
           ${hasField('sessions') ? `<td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #3b82f6;">${s.sessionsCount}</td>` : ''}
           ${hasField('questions') ? `<td style="padding: 10px 10px; font-weight: 800; text-align: center; color: #6366f1;">${s.totalQuestions}</td>` : ''}
           ${hasField('accuracy') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgAccuracy)}</td>` : ''}
+          ${hasField('honesty') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(Math.round(s.avgHonesty ?? 100))}</td>` : ''}
           ${hasField('efforts') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(effortPercent)}</td>` : ''}
           ${hasField('mastery') ? `<td style="padding: 10px 10px; text-align: center;">${getScoreChip(s.avgMastery)}</td>` : ''}
           ${hasField('time') ? `<td style="padding: 10px 10px; font-weight: 700; text-align: center; color: #475569; font-size: 12px;">${formatTimeSpent(s.totalTimeSpent)}</td>` : ''}
@@ -968,6 +992,7 @@ export default function DailyPracticeSummaryPage() {
                 ${hasField('sessions') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Sessions</th>' : ''}
                 ${hasField('questions') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Questions</th>' : ''}
                 ${hasField('accuracy') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Accuracy</th>' : ''}
+                ${hasField('honesty') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Honesty</th>' : ''}
                 ${hasField('efforts') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Efforts</th>' : ''}
                 ${hasField('mastery') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Mastery</th>' : ''}
                 ${hasField('time') ? '<th style="padding: 8px 10px; font-weight: 800; text-align: center; color: #475569;">Time</th>' : ''}
@@ -1742,6 +1767,13 @@ export default function DailyPracticeSummaryPage() {
                       Accuracy {sortField === 'avgAccuracy' ? (sortDirection === 'asc' ? '▲' : '▼') : ''}
                     </th>
                     <th 
+                      onClick={() => handleSort('avgHonesty')}
+                      className="sortable-th"
+                      style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 700, color: 'var(--text-muted)' }}
+                    >
+                      Honesty {sortField === 'avgHonesty' ? (sortDirection === 'asc' ? '▲' : '▼') : ''}
+                    </th>
+                    <th 
                       onClick={() => handleSort('coveragePercent')}
                       className="sortable-th"
                       style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 700, color: 'var(--text-muted)' }}
@@ -1777,7 +1809,7 @@ export default function DailyPracticeSummaryPage() {
                      ───────────────────────────────────────────────────────────── */}
                   {fullyCoveredInactiveList.length > 0 && (
                     <tr style={{ borderBottom: '1px solid var(--border-light)', background: 'rgba(16, 185, 129, 0.08)' }}>
-                      <td colSpan={9} style={{ padding: '12px 16px' }}>
+                      <td colSpan={10} style={{ padding: '12px 16px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', flexWrap: 'wrap', gap: '6px' }}>
                           <span style={{ fontWeight: 800, fontSize: '13px', color: '#047857' }}>
                             🎉 All Assigned Topics Practiced ({fullyCoveredInactiveList.length} Students)
@@ -1819,7 +1851,7 @@ export default function DailyPracticeSummaryPage() {
                      ───────────────────────────────────────────────────────────── */}
                   {pendingPracticeInactiveList.length > 0 && (
                     <tr style={{ borderBottom: '1px solid var(--border-light)', background: 'var(--danger-bg)' }}>
-                      <td colSpan={9} style={{ padding: '12px 16px', color: 'var(--danger)' }}>
+                      <td colSpan={10} style={{ padding: '12px 16px', color: 'var(--danger)' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px', flexWrap: 'wrap', gap: '6px' }}>
                           <span style={{ fontWeight: 800, fontSize: '13px', color: 'var(--danger)' }}>
                             🔴 Did Not Practice / Pending Practice ({pendingPracticeInactiveList.length} Students)
@@ -1863,7 +1895,7 @@ export default function DailyPracticeSummaryPage() {
                      ───────────────────────────────────────────────────────────── */}
                   {sortedActiveStudents.length === 0 ? (
                     <tr>
-                      <td colSpan={9} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                      <td colSpan={10} style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
                         📭 No active practice sessions completed in this duration.
                       </td>
                     </tr>
@@ -1930,6 +1962,19 @@ export default function DailyPracticeSummaryPage() {
                           </td>
                           <td style={{ padding: '10px 14px', textAlign: 'center' }}>
                             <span style={{ color: 'var(--success)', fontWeight: 700 }}>{row.avgAccuracy}%</span>
+                          </td>
+                          <td style={{ padding: '10px 14px', textAlign: 'center' }}>
+                            {(() => {
+                              const honestyPct = Math.round(row.avgHonesty ?? 100);
+                              return (
+                                <span style={{ 
+                                  color: honestyPct < 75 ? 'var(--error)' : (honestyPct < 88 ? 'var(--warning)' : 'var(--success)'),
+                                  fontWeight: 800
+                                }}>
+                                  {honestyPct}%
+                                </span>
+                              );
+                            })()}
                           </td>
                           <td style={{ padding: '10px 14px', textAlign: 'center' }}>
                             {(() => {
