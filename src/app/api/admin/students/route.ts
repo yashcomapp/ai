@@ -4,6 +4,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { verifyRole, invalidateUserCache, syncUserCustomClaims, invalidateParentDeactCache } from '@/lib/auth';
 import { ChunkedBatch } from '@/lib/firebase/batch';
 import { getFromCache, setInCache, invalidateCache, getCachedBatches } from '@/lib/firebase/cache';
+import { ReportCacheManager } from '@/lib/reportCache';
 import { isDemoUser } from '@/lib/studentDb';
 import { ExamReviewService } from '@/services/examReview.service';
 import { assertCanonicalStudentCode } from '@/lib/canonicalValidation';
@@ -18,8 +19,15 @@ export async function GET(request: Request) {
     const studentCode = searchParams.get('studentCode');
     
     if (studentCode) {
+      const alertsCacheKey = `admin_student_alerts_${studentCode}`;
+      const cachedAlerts = await ReportCacheManager.getReport<{ alerts: any[] }>(alertsCacheKey);
+      if (cachedAlerts) {
+        return NextResponse.json(cachedAlerts);
+      }
+
       const masterySnap = await adminDb.collection('studentTopicMastery')
         .where('studentCode', '==', studentCode)
+        .select('topicCode', 'topicName', 'chapterName', 'honestyAlerts')
         .get();
         
       const alerts: any[] = [];
@@ -34,11 +42,13 @@ export async function GET(request: Request) {
           });
         }
       });
-      return NextResponse.json({ alerts });
+      const alertsPayload = { alerts };
+      await ReportCacheManager.setReport(alertsCacheKey, alertsPayload, 600);
+      return NextResponse.json(alertsPayload);
     }
 
     const cacheKey = 'admin_students_list';
-    const cached = getFromCache<any>(cacheKey);
+    const cached = getFromCache<any>(cacheKey) || await ReportCacheManager.getReport<any>(cacheKey);
     if (cached) {
       return NextResponse.json(cached, {
         headers: {
@@ -68,7 +78,8 @@ export async function GET(request: Request) {
     }));
 
     const responseData = { students, batches };
-    setInCache(cacheKey, responseData, 300000); // 5m in-memory cache (invalidated on write)
+    setInCache(cacheKey, responseData, 600000); // 10m in-memory cache
+    await ReportCacheManager.setReport(cacheKey, responseData, 600); // 10m persistent cache across cold starts
 
     return NextResponse.json(responseData, {
       headers: {
@@ -288,6 +299,7 @@ export async function POST(request: Request) {
 
     invalidateUserCache(studentId);
     invalidateCache('admin_students_list');
+    await ReportCacheManager.invalidateReport('admin_students_list').catch(() => null);
     
     return NextResponse.json({ success: true });
   } catch (err: any) {
@@ -379,6 +391,7 @@ export async function DELETE(request: Request) {
     }
     
     invalidateCache('admin_students_list');
+    await ReportCacheManager.invalidateReport('admin_students_list').catch(() => null);
 
     return NextResponse.json({ success: true });
   } catch (err: any) {

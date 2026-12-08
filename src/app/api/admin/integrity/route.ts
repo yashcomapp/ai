@@ -28,9 +28,18 @@ export async function GET(request: Request) {
       return NextResponse.json({ history });
     }
 
-    // Fetch aggregate statistics AND student list via ReportService
+    // Fetch aggregate statistics AND student list via ReportService (10-min persistent ReportCacheManager TTL)
     const forceRefresh = url.searchParams.get('refresh') === 'true';
-    const data = await ReportService.getIntegrityReport(forceRefresh);
+    const batchIdParam = url.searchParams.get('batchId') || 'all';
+    const startDateParam = url.searchParams.get('startDate') || '';
+    const endDateParam = url.searchParams.get('endDate') || '';
+    const integrityCacheKey = `admin_integrity_report_${batchIdParam}_${startDateParam}_${endDateParam}`;
+
+    let data = forceRefresh ? null : await ReportCacheManager.getReport<any>(integrityCacheKey);
+    if (!data) {
+      data = await ReportService.getIntegrityReport(forceRefresh);
+      await ReportCacheManager.setReport(integrityCacheKey, data, 600);
+    }
     return NextResponse.json({
       totalScores: data.totalScores,
       reviewCount: data.reviewCount,
@@ -111,9 +120,12 @@ export async function POST(request: Request) {
 
     const writeBatch = new ChunkedBatch(adminDb);
 
-    // 1. Fetch practice and exam attempts matching studentCodes using chunked bulk queries
+    // 1. Fetch practice and exam attempts matching studentCodes using bounded date window & minimal .select()
     const reviewsByStudent = new Map<string, any[]>();
     const parentReviewsByStudent = new Map<string, any[]>();
+    const windowDays = Math.min(90, Math.max(1, Number(body.days) || 30));
+    const windowStartDate = body.startDate ? new Date(body.startDate) : new Date(currentDate.getTime() - windowDays * 86400000);
+    const integritySelectFields = ['studentCode', 'startedAt', 'createdAt', 'completedAt', 'tabViolations', 'proctoringViolations', 'violations', 'percentTimeAway'] as const;
 
     const chunks = [];
     const chunkSize = 30;
@@ -123,10 +135,34 @@ export async function POST(request: Request) {
 
     const [reviewsSnapList, parentReviewsSnapList] = await Promise.all([
       Promise.all(chunks.map(chunk =>
-        adminDb.collection('reviews').where('studentCode', 'in', chunk).get()
+        adminDb.collection('reviews')
+          .where('studentCode', 'in', chunk)
+          .where('completedAt', '>=', windowStartDate)
+          .select(...integritySelectFields)
+          .get()
+          .catch((err) => {
+            console.error('[INDEX MISSING] integrity reviews query failed:', err?.message || err);
+            return adminDb.collection('reviews')
+              .where('studentCode', 'in', chunk)
+              .limit(300)
+              .select(...integritySelectFields)
+              .get();
+          })
       )),
       Promise.all(chunks.map(chunk =>
-        adminDb.collection('parentReviews').where('studentCode', 'in', chunk).get()
+        adminDb.collection('parentReviews')
+          .where('studentCode', 'in', chunk)
+          .where('createdAt', '>=', windowStartDate)
+          .select(...integritySelectFields)
+          .get()
+          .catch((err) => {
+            console.error('[INDEX MISSING] integrity parentReviews query failed:', err?.message || err);
+            return adminDb.collection('parentReviews')
+              .where('studentCode', 'in', chunk)
+              .limit(300)
+              .select(...integritySelectFields)
+              .get();
+          })
       ))
     ]);
 

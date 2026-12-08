@@ -539,11 +539,9 @@ export class AttemptService {
       };
     });
 
-    // Incrementally refresh only exam-affected slices of student_core & invalidate derived views
+    // Incrementally refresh only exam-affected slices of student_core (admin caches rely on 10-15m TTL)
     try {
       await refreshStudentCorePartial(studentCode, { scope: 'exam' });
-      invalidateCache('admin_dashboard_');
-      invalidateCache('topic-coverage');
     } catch (e) {}
 
     return result;

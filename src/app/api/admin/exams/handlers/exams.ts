@@ -303,12 +303,15 @@ export async function GET(req: NextRequest) {
       }
 
       // Calculate unified metrics via Single Source of Truth (QuotientService & calculateUnifiedMetrics)
-      // Check cache first for instant sub-second response
-      const bulkLqCacheKey = `bulk-learning-quotients-v2-report-all`;
+      // Check cache first (keyed by batch/student scope with 15-min TTL) so cold starts read 1 doc
+      const scopeTag = batchIdParam ? `batch-${batchIdParam}` : 'all';
+      const sortedCodes = [...studentCodes].sort();
+      const scopeFingerprint = `${scopeTag}-${sortedCodes.length}-${sortedCodes[0] || ''}-${sortedCodes[sortedCodes.length - 1] || ''}`;
+      const bulkLqCacheKey = `bulk-learning-quotients-v2-report-${scopeFingerprint}`;
       let quotientsMap = await ReportCacheManager.getReport<Record<string, any>>(bulkLqCacheKey);
       if (!quotientsMap) {
         quotientsMap = await QuotientService.calculateBulkQuotients(studentCodes, 'all');
-        await ReportCacheManager.setReport(bulkLqCacheKey, quotientsMap, 1800);
+        await ReportCacheManager.setReport(bulkLqCacheKey, quotientsMap, 900);
       }
 
       // Generate dynamic sliding window / date keys in IST
@@ -375,13 +378,16 @@ export async function GET(req: NextRequest) {
         chunks.map(chunk =>
           adminDb.collection('parentReviews')
             .where('studentCode', 'in', chunk)
+            .where('type', '==', 'practice')
             .where('createdAt', '>=', windowStartDate)
             .select('studentCode', 'startedAt', 'createdAt', 'submittedAt', 'totalQuestions', 'questionsCount', 'correctCount', 'scorePercent', 'type', 'durationSpent')
             .get()
             .catch((err) => {
-              console.warn('[INDEX FALLBACK] parentReviews practiceTracks fell back to unbounded:', err?.message || err);
+              console.error('[INDEX MISSING] parentReviews practiceTracks query failed (deploy composite index studentCode+type+createdAt):', err?.message || err);
               return adminDb.collection('parentReviews')
                 .where('studentCode', 'in', chunk)
+                .where('type', '==', 'practice')
+                .limit(300)
                 .select('studentCode', 'startedAt', 'createdAt', 'submittedAt', 'totalQuestions', 'questionsCount', 'correctCount', 'scorePercent', 'type', 'durationSpent')
                 .get()
                 .catch(() => null);

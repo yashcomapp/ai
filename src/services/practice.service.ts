@@ -712,7 +712,6 @@ export class PracticeService {
           studentCode,
         },
       });
-      invalidateCache('admin_dashboard_');
     } catch (e) {}
 
     return {

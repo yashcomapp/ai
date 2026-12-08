@@ -5,6 +5,7 @@ import { isTopicPurelyQualitative } from '@/lib/curriculumGuard';
 import { deriveTopicCodeFromQuestionCode, normalizeTopicCode } from '@/lib/questionTypes';
 import { classifyAssignedTopics } from '@/lib/dashboardMetrics';
 import { getFromCache, setInCache, getCachedBatches } from '@/lib/firebase/cache';
+import { ReportCacheManager } from '@/lib/reportCache';
 import { getCachedSyllabusTopicsMap } from '@/lib/syllabusServerUtils';
 import { getStudentMode } from '@/types/user.types';
 import { isDemoUser } from '@/lib/studentDb';
@@ -39,9 +40,9 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ message: 'Missing batchId parameter.' }, { status: 400 });
     }
 
-    // 0. Cache Check (3-minute TTL for instant response and zero redundant reads)
+    // 0. Cache Check (15-minute persistent ReportCacheManager TTL to eliminate redundant bulk reads)
     const cacheKey = `topic-coverage_${batchId}`;
-    const cachedResponse = getFromCache<any>(cacheKey);
+    const cachedResponse = getFromCache<any>(cacheKey) || await ReportCacheManager.getReport<any>(cacheKey);
     if (cachedResponse) {
       return NextResponse.json(cachedResponse);
     }
@@ -337,6 +338,7 @@ export async function GET(req: NextRequest) {
           studentChunks.map(chunk =>
             adminDb.collection('studentTopicMastery')
               .where('studentCode', 'in', chunk)
+              .select('studentCode', 'topicCode', 'mastery', 'verifiedConfidence', 'confidence', 'requiredConfidence', 'practiceQuestionsAttempted', 'practiceCount')
               .get()
               .catch(() => ({ docs: [] } as any))
           )
@@ -505,8 +507,9 @@ export async function GET(req: NextRequest) {
       topics: topicsData
     };
 
-    // Cache result in memory for 3 minutes (invalidated immediately when teacher assigns practice)
-    setInCache(cacheKey, payload, 180000);
+    // Cache result in memory and persistent ReportCacheManager for 15 minutes
+    setInCache(cacheKey, payload, 900000);
+    await ReportCacheManager.setReport(cacheKey, payload, 900);
 
     return NextResponse.json(payload);
 
