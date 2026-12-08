@@ -542,15 +542,13 @@ export function isSubjectiveType(type: any): boolean {
   return CANONICAL_SUBJECTIVE_TYPES.includes(toCanonicalQuestionType(type));
 }
 
-export type CanonicalQuestionVault = 'exam' | 'practice' | 'foundation';
+export type CanonicalQuestionVault = 'exam' | 'practice';
 
 /**
  * SSOT Invariant: Resolves a question's canonical vault.
- * The system strictly supports 3 isolated vaults:
- * 1. 'exam'       - Classroom Exams & Official Tests (vault: 'exam', or standard/school/objective)
- * 2. 'practice'   - Student Adaptive Practice Sessions (vault: 'practice')
- * 3. 'foundation' - Foundation / Olympiad Mock Exams (vault: 'mock' | 'foundation' or examCategory: 'foundation' | 'mock')
- * Note: 'mock' and 'foundation' are identical representations of the same vault.
+ * The system strictly supports 2 isolated vaults:
+ * 1. 'exam'     - Classroom Exams & Official Tests (vault: 'exam', or standard/school/objective)
+ * 2. 'practice' - Student Adaptive Practice Sessions (vault: 'practice'; legacy 'foundation'/'mock' map here)
  */
 export function getCanonicalQuestionVault(q: any): CanonicalQuestionVault {
   if (!q) return 'exam';
@@ -558,10 +556,7 @@ export function getCanonicalQuestionVault(q: any): CanonicalQuestionVault {
   const c = String(q.examCategory || '').trim().toLowerCase();
 
   // 1. Authoritative explicit vault/pool takes strict precedence over legacy examCategory
-  if (v === 'mock' || v === 'foundation') {
-    return 'foundation';
-  }
-  if (v === 'practice') {
+  if (v === 'practice' || v === 'mock' || v === 'foundation') {
     return 'practice';
   }
   if (v === 'exam') {
@@ -569,10 +564,7 @@ export function getCanonicalQuestionVault(q: any): CanonicalQuestionVault {
   }
 
   // 2. Fallback to examCategory only when vault/pool is absent or non-canonical
-  if (c === 'foundation' || c === 'mock') {
-    return 'foundation';
-  }
-  if (c === 'practice') {
+  if (c === 'practice' || c === 'foundation' || c === 'mock') {
     return 'practice';
   }
   if (c === 'standard' || c === 'school' || c === 'objective') {
@@ -588,7 +580,10 @@ export function getCanonicalQuestionVault(q: any): CanonicalQuestionVault {
  */
 export function isQuestionInVault(q: any, targetVault: CanonicalQuestionVault | string): boolean {
   const normTarget = String(targetVault || '').trim().toLowerCase();
-  const canonicalTarget = (normTarget === 'mock' || normTarget === 'foundation') ? 'foundation' : (normTarget === 'practice' ? 'practice' : 'exam');
+  const canonicalTarget: CanonicalQuestionVault =
+    (normTarget === 'practice' || normTarget === 'mock' || normTarget === 'foundation')
+      ? 'practice'
+      : 'exam';
   return getCanonicalQuestionVault(q) === canonicalTarget;
 }
 

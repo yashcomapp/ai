@@ -573,14 +573,11 @@ export async function POST(req: NextRequest) {
 
         const rawVault = String(item.vault || '').trim().toLowerCase();
         if (rawVault && !['exam', 'practice', 'foundation', 'mock'].includes(rawVault)) {
-          return NextResponse.json({ message: `Question #${idx + 1} invalid vault "${item.vault}". Must be exam, practice, or foundation.` }, { status: 400 });
+          return NextResponse.json({ message: `Question #${idx + 1} invalid vault "${item.vault}". Must be exam or practice.` }, { status: 400 });
         }
-        const resolvedVault = rawVault === 'mock' ? 'foundation' : (rawVault || (String(item.examCategory || '').toLowerCase() === 'foundation' || String(item.examCategory || '').toLowerCase() === 'mock' ? 'foundation' : 'practice'));
+        const resolvedVault = (rawVault === 'exam') ? 'exam' : 'practice';
         const resolvedDiff = ['easy', 'medium', 'hard'].includes(String(item.difficulty || '').trim().toLowerCase()) ? String(item.difficulty).trim().toLowerCase() : 'medium';
-        if (resolvedVault === 'foundation' && resolvedDiff === 'easy') {
-          return NextResponse.json({ message: `Question #${idx + 1} failed: Foundation vault questions cannot have easy difficulty.` }, { status: 400 });
-        }
-        const alignedExamCategory = resolvedVault === 'foundation' ? 'foundation' : (resolvedVault === 'practice' ? 'practice' : 'standard');
+        const alignedExamCategory = resolvedVault === 'practice' ? 'practice' : 'standard';
 
         const questionDoc: any = {
           questionCode: finalCode,
@@ -785,13 +782,10 @@ export async function POST(req: NextRequest) {
 
     const rawVault = String(vault || '').trim().toLowerCase();
     if (rawVault && !['exam', 'practice', 'foundation', 'mock'].includes(rawVault)) {
-      return NextResponse.json({ message: `Invalid vault "${vault}". Must be exam, practice, or foundation.` }, { status: 400 });
+      return NextResponse.json({ message: `Invalid vault "${vault}". Must be exam or practice.` }, { status: 400 });
     }
-    const resolvedVault = rawVault === 'mock' ? 'foundation' : (rawVault || (String(examCategory || '').toLowerCase() === 'foundation' || String(examCategory || '').toLowerCase() === 'mock' ? 'foundation' : 'practice'));
-    if (resolvedVault === 'foundation' && String(difficulty || '').toLowerCase() === 'easy') {
-      return NextResponse.json({ message: 'Foundation vault questions cannot have easy difficulty.' }, { status: 400 });
-    }
-    const alignedExamCategory = resolvedVault === 'foundation' ? 'foundation' : (resolvedVault === 'practice' ? 'practice' : 'standard');
+    const resolvedVault = (rawVault === 'exam') ? 'exam' : 'practice';
+    const alignedExamCategory = resolvedVault === 'practice' ? 'practice' : 'standard';
 
     const questionDoc: any = {
       questionCode: finalCode,

@@ -471,8 +471,9 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    // Strict SSOT: Student Practice sessions strictly pull ONLY from Practice vault.
-    // Never leak Exam vault or Foundation/Mock questions into practice.
+    // Strict SSOT: Student Practice sessions strictly pull ONLY from Practice vault
+    // (which now includes merged Foundation/Olympiad high-rigor questions).
+    // Never leak Exam vault questions into practice.
     const allQuestions: any[] = candidatePool.filter(q => isQuestionInVault(q, 'practice'));
 
     let topicName = topicCode;
@@ -556,196 +557,21 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    // 1.3 Separate questions by priority and difficulty
-    const eligibleNewByDiff: Record<string, any[]> = { easy: [], medium: [], hard: [] };
-    const eligibleWrongByDiff: Record<string, any[]> = { easy: [], medium: [], hard: [] };
-    const eligibleCorrectByDiff: Record<string, any[]> = { easy: [], medium: [], hard: [] };
-
-    allQuestions.forEach((q: any) => {
-      const eligible = PracticeService.isQuestionEligible(q.id, questionHistory);
-      const priority = PracticeService.getQuestionPriority(q.id, questionHistory);
-      const rawDiff = String(q.difficulty || '').trim().toLowerCase();
-      const diff = (rawDiff === 'easy' || rawDiff === 'medium' || rawDiff === 'hard') ? rawDiff : 'medium';
-      
-      if ((priority === 1 || priority === 2) && eligible) {
-        if (priority === 2) {
-          const record = questionHistory.find((h: any) => h.questionId === q.id);
-          if (record && record.wasCorrect === false) {
-            eligibleNewByDiff[diff].push(q);
-          }
-        } else {
-          eligibleNewByDiff[diff].push(q);
-        }
-      }
-      else if (priority === 3 && eligible) eligibleWrongByDiff[diff].push(q);
-      else if (priority === 4 && eligible) eligibleCorrectByDiff[diff].push(q);
+    // 1.3 Sincerity-Proof Slot-Based Selection (Difficulty + Bloom's Taxonomy + Type Spread)
+    const {
+      selected: finalQuestions,
+      missingRequirements
+    } = PracticeService.selectSincerePracticeSet({
+      allQuestions,
+      questionHistory,
+      targetSize: finalSize,
+      mastery,
+      completedPractices,
+      hasNumericalFocus
     });
 
-    // 1.4 Compute counts
-    const difficultyDist = PracticeService.getDifficultyDistribution(mastery, category === 'revision', questionsAttempted);
-    const categoryDist = PracticeService.getCategoryDistribution(category);
-    const missingRequirements: any[] = [];
-
-    // Redirections if difficulties are completely missing
-    const hasEasy = (eligibleNewByDiff.easy.length + eligibleWrongByDiff.easy.length + eligibleCorrectByDiff.easy.length) > 0;
-    const hasMedium = (eligibleNewByDiff.medium.length + eligibleWrongByDiff.medium.length + eligibleCorrectByDiff.medium.length) > 0;
-    const hasHard = (eligibleNewByDiff.hard.length + eligibleWrongByDiff.hard.length + eligibleCorrectByDiff.hard.length) > 0;
-
-    if (!hasMedium && difficultyDist.medium > 0) {
-      difficultyDist.easy += difficultyDist.medium;
-      difficultyDist.medium = 0;
-      missingRequirements.push({
-        type: 'new_questions',
-        difficulty: 'medium',
-        bloomLevel: 'Understand',
-        count: 3,
-        priority: 'medium',
-        reason: 'No medium difficulty questions available for this topic'
-      });
-    }
-
-    if (!hasHard && difficultyDist.hard > 0) {
-      const toEasy = Math.floor(difficultyDist.hard / 2);
-      const toMedium = difficultyDist.hard - toEasy;
-      difficultyDist.easy += toEasy;
-      difficultyDist.medium += toMedium;
-      difficultyDist.hard = 0;
-      missingRequirements.push({
-        type: 'new_questions',
-        difficulty: 'hard',
-        bloomLevel: 'Analyze',
-        count: 2,
-        priority: 'medium',
-        reason: 'No hard difficulty questions available for advanced practice'
-      });
-    }
-
-    let easyNeeded = Math.round(finalSize * difficultyDist.easy / 100);
-    let mediumNeeded = Math.round(finalSize * difficultyDist.medium / 100);
-    let hardNeeded = finalSize - easyNeeded - mediumNeeded;
-
-    const easyAvailable = eligibleNewByDiff.easy.length + eligibleWrongByDiff.easy.length + eligibleCorrectByDiff.easy.length;
-    const mediumAvailable = eligibleNewByDiff.medium.length + eligibleWrongByDiff.medium.length + eligibleCorrectByDiff.medium.length;
-    const hardAvailable = eligibleNewByDiff.hard.length + eligibleWrongByDiff.hard.length + eligibleCorrectByDiff.hard.length;
-
-    if (easyNeeded > easyAvailable && easyAvailable > 0) easyNeeded = easyAvailable;
-    if (mediumNeeded > mediumAvailable && mediumAvailable > 0) mediumNeeded = mediumAvailable;
-    if (hardNeeded > hardAvailable && hardAvailable > 0) hardNeeded = hardAvailable;
-
-
-    // Helper to prioritize conceptual depth, word problems, and math formulas over trivial recall, while capping OTF (True/False)
-    const prioritizeCognitiveDepth = (pool: any[], currentSelected: any[], maxOtf = 1): any[] => {
-      const currentOtfCount = currentSelected.filter((q: any) => q.type === 'OTF' || q.type === 'true_false').length;
-      
-      const scored = pool.map((q: any) => {
-        const isOtf = q.type === 'OTF' || q.type === 'true_false';
-        const text = String(q.text || q.assertion || '');
-        const isMath = text.includes('\\frac') || text.includes('\\sqrt') || text.includes('\\int') || text.includes('=') || /[0-9]+\s*[\+\-\*\/]\s*[0-9]+/.test(text);
-        const isNum = q.type === 'ONE' || q.type === 'numerical' || q.isNumerical;
-        const isAr = q.type === 'OAR' || q.type === 'assertion_reason';
-        const isMulti = q.type === 'OMC' || q.type === 'multiple_mcq';
-
-        let weight = 10;
-        if (isNum || (isMath && !isOtf)) weight = 40;
-        else if (isAr || isMulti || text.length > 140) weight = 35;
-        else if (text.length > 80) weight = 25;
-        else if (isOtf) weight = 2;
-
-        const jitter = Math.random() * 12;
-        return { q, score: weight + jitter, isOtf };
-      });
-
-      const nonOtf = scored.filter(s => !s.isOtf);
-      const otf = scored.filter(s => s.isOtf);
-
-      let allowed: any[];
-      if (currentOtfCount >= maxOtf && nonOtf.length > 0) {
-        allowed = nonOtf;
-      } else {
-        allowed = [...nonOtf, ...otf];
-      }
-
-      allowed.sort((a, b) => b.score - a.score);
-      return allowed.map(s => s.q);
-    };
-
-    const selectForDifficulty = (
-      needed: number,
-      newPool: any[],
-      wrongPool: any[],
-      correctPool: any[],
-      existingSelected: any[]
-    ) => {
-      if (needed <= 0) return [];
-      const selected: any[] = [];
-      const currentSelected = [...existingSelected];
-
-      const newCount = Math.round(needed * categoryDist.new / 100);
-      const wrongCount = Math.round(needed * categoryDist.wrong / 100);
-      const correctCount = needed - newCount - wrongCount;
-
-      const pickFromPool = (pool: any[], count: number) => {
-        if (count <= 0) return;
-        const prioritized = prioritizeCognitiveDepth(pool, currentSelected, 1);
-        const distinct = filterDistinctCandidates(prioritized, currentSelected);
-        const picked = distinct.slice(0, count);
-        selected.push(...picked);
-        currentSelected.push(...picked);
-      };
-
-      pickFromPool(newPool, newCount);
-      pickFromPool(wrongPool, wrongCount);
-      pickFromPool(correctPool, correctCount);
-
-      // If still need more to reach 'needed' from this difficulty
-      if (selected.length < needed) {
-        const pool = [...newPool, ...wrongPool, ...correctPool];
-        const prioritized = prioritizeCognitiveDepth(pool, currentSelected, 1);
-        const distinct = filterDistinctCandidates(prioritized, currentSelected);
-        const extra = distinct.slice(0, needed - selected.length);
-        selected.push(...extra);
-        currentSelected.push(...extra);
-      }
-
-      return selected;
-    };
-
-    const finalQuestions: any[] = [];
-    const easyQuestions = selectForDifficulty(easyNeeded, eligibleNewByDiff.easy, eligibleWrongByDiff.easy, eligibleCorrectByDiff.easy, finalQuestions);
-    finalQuestions.push(...easyQuestions);
-
-    const mediumQuestions = selectForDifficulty(mediumNeeded, eligibleNewByDiff.medium, eligibleWrongByDiff.medium, eligibleCorrectByDiff.medium, finalQuestions);
-    finalQuestions.push(...mediumQuestions);
-
-    const hardQuestions = selectForDifficulty(hardNeeded, eligibleNewByDiff.hard, eligibleWrongByDiff.hard, eligibleCorrectByDiff.hard, finalQuestions);
-    finalQuestions.push(...hardQuestions);
-
-    if (finalQuestions.length < finalSize) {
-      const allEligible = [
-        ...eligibleNewByDiff.easy, ...eligibleNewByDiff.medium, ...eligibleNewByDiff.hard,
-        ...eligibleWrongByDiff.easy, ...eligibleWrongByDiff.medium, ...eligibleWrongByDiff.hard,
-        ...eligibleCorrectByDiff.easy, ...eligibleCorrectByDiff.medium, ...eligibleCorrectByDiff.hard
-      ];
-      if (allEligible.length > 0) {
-        const prioritized = prioritizeCognitiveDepth(allEligible, finalQuestions, 1);
-        const distinctEligible = filterDistinctCandidates(prioritized, finalQuestions);
-        const additionalNeeded = finalSize - finalQuestions.length;
-        finalQuestions.push(...distinctEligible.slice(0, additionalNeeded));
-      }
-      
-      // Secondary fallback: pull from all available topic questions (including seen/unseen)
-      if (finalQuestions.length < finalSize && allQuestions.length > 0) {
-        const prioritizedAll = prioritizeCognitiveDepth(allQuestions, finalQuestions, 1);
-        const distinctAll = filterDistinctCandidates(prioritizedAll, finalQuestions);
-        if (distinctAll.length > 0) {
-          const additionalNeeded = finalSize - finalQuestions.length;
-          finalQuestions.push(...distinctAll.slice(0, additionalNeeded));
-        }
-      }
-    }
-
-    // Shuffle final questions
-    let finalDeduplicatedQuestions = filterDistinctCandidates(shuffleArray(finalQuestions));
+    // Deduplicate final questions
+    let finalDeduplicatedQuestions = filterDistinctCandidates(finalQuestions);
     if (finalDeduplicatedQuestions.length === 0 && allQuestions.length > 0) {
       finalDeduplicatedQuestions = shuffleArray(allQuestions).slice(0, finalSize);
     }

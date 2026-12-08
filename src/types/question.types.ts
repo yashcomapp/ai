@@ -74,7 +74,7 @@ export interface Question {
   metadata?: any;
   relaxProctoring?: boolean;
   isNumerical?: boolean;
-  vault?: 'exam' | 'practice' | 'foundation' | string;
+  vault?: 'exam' | 'practice' | string;
   examCategory?: 'standard' | 'foundation' | string;
   [key: string]: any;
 }

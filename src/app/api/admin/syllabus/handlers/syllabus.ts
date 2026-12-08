@@ -11,6 +11,38 @@ import {
   buildSyllabusHierarchyFromDocs,
   matchTopicCode 
 } from '@/lib/syllabusUtils';
+import { isSubjectiveType, isQuestionInVault } from '@/lib/questionTypes';
+import {
+  SYLLABUS_STATS_COLLECTION,
+  SYLLABUS_STATS_VERSION,
+  SyllabusStatsDoc,
+  VaultCounts,
+  ChapterStatsEntry,
+  TopicStatsEntry,
+} from '@/lib/syllabusStats';
+
+function emptyVaultCounts(): VaultCounts {
+  return {
+    exam: { objective: 0, subjective: 0 },
+    practice: { objective: 0, subjective: 0 },
+  };
+}
+
+function sumVaultCounts(vc?: VaultCounts): { obj: number; subj: number } {
+  if (!vc) return { obj: 0, subj: 0 };
+  return {
+    obj: (vc.exam?.objective || 0) + (vc.practice?.objective || 0) + (vc.foundation?.objective || 0),
+    subj: (vc.exam?.subjective || 0) + (vc.practice?.subjective || 0) + (vc.foundation?.subjective || 0),
+  };
+}
+
+function addVaultCounts(target: VaultCounts, source?: VaultCounts) {
+  if (!source) return;
+  (['exam', 'practice'] as const).forEach((v) => {
+    target[v].objective += source[v]?.objective ?? 0;
+    target[v].subjective += source[v]?.subjective ?? 0;
+  });
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -21,112 +53,157 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const subjectId = searchParams.get('subjectId') || '';
+    const refresh = searchParams.get('refresh') === 'true';
 
     if (subjectId) {
       const cacheKey = `syllabus_subject_${subjectId}`;
-      const cached = getFromCache<any>(cacheKey);
-      if (cached) {
-        return NextResponse.json(cached, {
-          headers: {
-            'Cache-Control': 'private, max-age=30, stale-while-revalidate=60'
-          }
-        });
+      if (!refresh) {
+        const cached = getFromCache<any>(cacheKey);
+        if (cached) {
+          return NextResponse.json(cached, {
+            headers: {
+              'Cache-Control': 'private, max-age=30, stale-while-revalidate=60'
+            }
+          });
+        }
       }
 
-      const docSnap = await adminDb.collection('syllabus').doc(subjectId).get();
+      const [docSnap, statsSnap] = await Promise.all([
+        adminDb.collection('syllabus').doc(subjectId).get(),
+        !refresh
+          ? adminDb.collection(SYLLABUS_STATS_COLLECTION).doc(subjectId).get().catch(() => null)
+          : Promise.resolve(null),
+      ]);
+
       if (!docSnap.exists) {
         return NextResponse.json({ message: 'Subject not found.' }, { status: 404 });
       }
 
       const subjectData = docSnap.data()!;
+      const bCode = getCanonicalBoardCode(subjectData.boardCode || subjectData.board || '');
+      const cls = getCanonicalClass(subjectData.class);
+      const sCode = getCanonicalSubjectCode(bCode, cls, subjectData.subjectCode || subjectData.subject || '');
+      const canonicalTopicPrefix = `${bCode}-${cls}-${sCode}`;
 
-      // 1. Fetch questions matching board, class, subject
-      const qCounts: Record<string, { obj: number; subj: number }> = {};
-      try {
-        const boardVal = subjectData.board || '';
-        const classVal = subjectData.class !== undefined ? subjectData.class : '';
-        const subjectVal = subjectData.subject || '';
-
-        const cleanClassVal = String(classVal).replace(/\D/g, '');
-
-        const questionsSnap = await adminDb.collection('questions')
-          .where('class', '==', cleanClassVal)
-          .get();
-
-        questionsSnap.docs.forEach(doc => {
-          const q = doc.data();
-          const qBCode = getCanonicalBoardCode(q.boardCode || q.board);
-          const targetBCode = getCanonicalBoardCode(boardVal || subjectData.boardCode || subjectData.board);
-          if (qBCode !== targetBCode) return;
-
-          const s = String(q.subject || '').toLowerCase();
-          const sc = String(q.subjectCode || '').toLowerCase();
-          const targetSub = String(subjectVal || subjectData.subject || '').toLowerCase();
-          const targetSubCode = String(subjectData.subjectCode || '').toLowerCase();
-          const sMatch = s === targetSub || sc === targetSubCode || sc === targetSub || s === targetSubCode || s.includes(targetSub);
-          if (!sMatch) return;
-
-          const chNum = String(q.chapterNumber || '').trim();
-          const topNum = String(q.topicNumber || '').trim();
-          const subNum = String(q.subtopicNumber || '').trim();
-          const tCode = String(q.topicCode || q.topic || '').trim();
-          const sCode = String(q.subtopicCode || q.subtopic || '').trim();
-          const qtype = q.type || '';
-          const isObjective = !qtype.startsWith('subjective');
-
-          const increment = (k: string) => {
-            if (!k) return;
-            if (!qCounts[k]) qCounts[k] = { obj: 0, subj: 0 };
-            if (isObjective) qCounts[k].obj++;
-            else qCounts[k].subj++;
-          };
-
-          // 1. Direct topicCode / topic
-          increment(tCode);
-
-          // 2. Direct subtopicCode / subtopic
-          increment(sCode);
-
-          // 3. Direct `${chNum}_${topNum}` or `${chNum}_${subNum}`
-          if (chNum && topNum) increment(`${chNum}_${topNum}`);
-          if (chNum && subNum) increment(`${chNum}_${subNum}`);
-
-          // 4. Derived `${chap}_${top}` from topicCode
-          if (tCode.includes('-')) {
-            const parts = tCode.split('-');
-            if (parts.length >= 5) {
-              const derivedChap = parts[3];
-              const derivedTop = parts[4];
-              increment(`${derivedChap}_${derivedTop}`);
-            }
-          }
-
-          // 5. Derived `${chap}_${sub}` from subtopicCode
-          if (sCode.includes('-')) {
-            const parts = sCode.split('-');
-            if (parts.length >= 5) {
-              const derivedChap = parts[3];
-              const derivedSub = parts[4];
-              increment(`${derivedChap}_${derivedSub}`);
-            }
-          }
-        });
-      } catch (err) {
-        console.warn('Syllabus questions count error bypassed:', err);
+      let existingStats: SyllabusStatsDoc | null = null;
+      if (!refresh && statsSnap && statsSnap.exists) {
+        const candidate = statsSnap.data() as SyllabusStatsDoc;
+        if (candidate && candidate.version === SYLLABUS_STATS_VERSION && !candidate.questionsStale) {
+          existingStats = candidate;
+        }
       }
 
-      // 2. Fetch exams to count test coverage
+      // 1. Hydrate question vaultCounts from syllabusStats (1 read) or fallback to scoped .select() scan
+      const qVaultCounts: Record<string, VaultCounts> = {};
+      const usedCachedStats = Boolean(existingStats);
+
+      if (!existingStats) {
+        try {
+          const boardVal = subjectData.board || '';
+          const classVal = subjectData.class !== undefined ? subjectData.class : '';
+          const subjectVal = subjectData.subject || '';
+          const subjectCodeVal = subjectData.subjectCode || '';
+          const cleanClassVal = String(classVal).replace(/\D/g, '');
+          const classVariations = Array.from(new Set([cleanClassVal, Number(cleanClassVal), classVal].filter(v => v !== undefined && v !== '')));
+
+          const questionSelectFields = [
+            'boardCode', 'board', 'class', 'subjectCode', 'subject',
+            'chapterNumber', 'topicNumber', 'subtopicNumber',
+            'topicCode', 'subtopicCode', 'topic', 'subtopic',
+            'type', 'vault', 'examCategory', 'category'
+          ];
+
+          let questionsSnap: admin.firestore.QuerySnapshot | null = null;
+          if (subjectCodeVal) {
+            const subjectAliases = Array.from(new Set([
+              subjectCodeVal,
+              subjectCodeVal.toLowerCase(),
+              subjectCodeVal.toUpperCase(),
+              ...(subjectCodeVal === 'MTH' ? ['MATH'] : subjectCodeVal === 'MATH' ? ['MTH'] : [])
+            ]));
+            questionsSnap = await adminDb.collection('questions')
+              .where('class', 'in', classVariations)
+              .where('subjectCode', 'in', subjectAliases)
+              .select(...questionSelectFields)
+              .get()
+              .catch(() => null);
+          }
+
+          if (!questionsSnap || questionsSnap.empty) {
+            questionsSnap = await adminDb.collection('questions')
+              .where('class', '==', cleanClassVal)
+              .select(...questionSelectFields)
+              .get();
+          }
+
+          questionsSnap.docs.forEach(doc => {
+            const q = doc.data();
+            const qBCode = getCanonicalBoardCode(q.boardCode || q.board);
+            const targetBCode = getCanonicalBoardCode(boardVal || subjectData.boardCode || subjectData.board);
+            if (qBCode !== targetBCode) return;
+
+            const s = String(q.subject || '').toLowerCase();
+            const sc = String(q.subjectCode || '').toLowerCase();
+            const targetSub = String(subjectVal || subjectData.subject || '').toLowerCase();
+            const targetSubCode = String(subjectData.subjectCode || '').toLowerCase();
+            const sMatch = s === targetSub || sc === targetSubCode || sc === targetSub || s === targetSubCode || (targetSub && s.includes(targetSub));
+            if (!sMatch) return;
+
+            const chNum = String(q.chapterNumber || '').trim();
+            const topNum = String(q.topicNumber || '').trim();
+            const subNum = String(q.subtopicNumber || '').trim();
+            const tCode = String(q.topicCode || q.topic || '').trim();
+            const sCodeField = String(q.subtopicCode || q.subtopic || '').trim();
+            const isSubj = isSubjectiveType(q.type || '');
+            const vault: 'exam' | 'practice' = isQuestionInVault(q, 'practice')
+              ? 'practice'
+              : 'exam';
+
+            const increment = (k: string) => {
+              if (!k) return;
+              if (!qVaultCounts[k]) qVaultCounts[k] = emptyVaultCounts();
+              if (isSubj) qVaultCounts[k][vault].subjective++;
+              else qVaultCounts[k][vault].objective++;
+            };
+
+            increment(tCode);
+            increment(sCodeField);
+            if (chNum && topNum) increment(`${chNum}_${topNum}`);
+            if (chNum && subNum) increment(`${chNum}_${subNum}`);
+
+            if (tCode.includes('-')) {
+              const parts = tCode.split('-');
+              if (parts.length >= 5) {
+                increment(`${parts[3]}_${parts[4]}`);
+              }
+            }
+            if (sCodeField.includes('-')) {
+              const parts = sCodeField.split('-');
+              if (parts.length >= 5) {
+                increment(`${parts[3]}_${parts[4]}`);
+              }
+            }
+          });
+        } catch (err) {
+          console.warn('Syllabus questions count error bypassed:', err);
+        }
+      }
+
+      // 2. Fetch exams to count test coverage (using .select() to avoid downloading full question arrays)
       let examsList: any[] = [];
       let subjectiveExamsList: any[] = [];
       try {
         const cleanClassVal = String(subjectData.class !== undefined ? subjectData.class : '').replace(/\D/g, '');
         const classVariations = Array.from(new Set([cleanClassVal, Number(cleanClassVal), subjectData.class].filter(v => v !== undefined && v !== '')));
+        const examSelectFields = ['name', 'examCode', 'type', 'isPractice', 'boardCode', 'board', 'class', 'subjectCode', 'subject', 'subjects', 'topicCodes', 'questionIds', 'topics'];
         const [examsSnap, subjectiveExamsSnap] = await Promise.all([
           adminDb.collection('exams')
             .where('class', 'in', classVariations)
+            .select(...examSelectFields)
             .get(),
           adminDb.collection('subjectiveExams')
             .where('class', 'in', classVariations)
+            .select(...examSelectFields)
             .get()
         ]);
 
@@ -164,17 +241,11 @@ export async function GET(req: NextRequest) {
         });
       };
 
-      const bCode = subjectData.boardCode || (String(subjectData.board || '').toUpperCase().includes('CBSE') ? 'CBSE' : 'MH');
-      const cls = String(subjectData.class || '');
-      const sCode = String(subjectData.subjectCode || '');
-      const canonicalTopicPrefix = `${bCode}-${cls}-${sCode}`;
-
       const chapters = Array.isArray(subjectData.chapters) ? subjectData.chapters : [];
       try {
         chapters.forEach((chap: any) => {
           if (!chap || typeof chap !== 'object') return;
-          let chObj = 0;
-          let chSubj = 0;
+          const chapVault = emptyVaultCounts();
           const allTestsCountsUnderChapter: number[] = [];
           const chapNumStr = String(chap.number ?? '').trim();
 
@@ -185,12 +256,14 @@ export async function GET(req: NextRequest) {
             const topicCode = top.topicCode || `${canonicalTopicPrefix}-${chapNumStr}-${topNumStr}`;
             const cleanTopicCode = String(topicCode).trim();
 
-            // Count questions for this topic/subtopic
             const topicKey = `${chapNumStr}_${topNumStr}`;
-            const topicQStats = qCounts[cleanTopicCode] || qCounts[topicKey] || { obj: 0, subj: 0 };
-            
-            let topObj = topicQStats.obj;
-            let topSubj = topicQStats.subj;
+            const topVault = emptyVaultCounts();
+            if (existingStats) {
+              const stEntry = existingStats.topics?.[cleanTopicCode] || existingStats.topics?.[`${chapNumStr}:${topNumStr}`];
+              addVaultCounts(topVault, stEntry?.vaultCounts);
+            } else {
+              addVaultCounts(topVault, qVaultCounts[cleanTopicCode] || qVaultCounts[topicKey]);
+            }
 
             // Count tests covering this topic directly
             let directTopicTests = 0;
@@ -246,17 +319,26 @@ export async function GET(req: NextRequest) {
 
             // Subtopics processing
             const subtopics = Array.isArray(top.subtopics) ? top.subtopics : [];
+            const subAggVault = emptyVaultCounts();
             subtopics.forEach((sub: any) => {
               if (!sub || typeof sub !== 'object') return;
               const subNumStr = String(sub.number ?? '').trim();
-              const subCode = sub.subtopicCode || `${canonicalTopicPrefix}-${chapNumStr}-${subNumStr}`;
+              const subCode = sub.subtopicCode || sub.topicCode || `${canonicalTopicPrefix}-${chapNumStr}-${subNumStr}`;
               const cleanSubCode = String(subCode).trim();
 
               const subtopicKey = `${chapNumStr}_${subNumStr}`;
-              const subQStats = qCounts[cleanSubCode] || qCounts[subtopicKey] || { obj: 0, subj: 0 };
-              
-              sub.objectiveCount = subQStats.obj;
-              sub.subjectiveCount = subQStats.subj;
+              const subVault = emptyVaultCounts();
+              if (existingStats) {
+                const subEntry = existingStats.topics?.[cleanSubCode] || existingStats.topics?.[`${chapNumStr}:${subNumStr}`];
+                addVaultCounts(subVault, subEntry?.vaultCounts);
+              } else {
+                addVaultCounts(subVault, qVaultCounts[cleanSubCode] || qVaultCounts[subtopicKey]);
+              }
+
+              const subTotals = sumVaultCounts(subVault);
+              sub.vaultCounts = subVault;
+              sub.objectiveCount = subTotals.obj;
+              sub.subjectiveCount = subTotals.subj;
 
               // Count tests for subtopic
               let subTests = 0;
@@ -280,13 +362,27 @@ export async function GET(req: NextRequest) {
               sub.tests = subTestsList;
               allTestsCountsUnderChapter.push(subTests);
 
-              // Add subtopic counts to topic counts
-              topObj += sub.objectiveCount;
-              topSubj += sub.subjectiveCount;
+              addVaultCounts(subAggVault, subVault);
             });
 
-            top.objectiveCount = topObj;
-            top.subjectiveCount = topSubj;
+            // If subtopics exist and cached stats stored parent aggregate, avoid double-counting by taking subAggVault when non-empty
+            if (subtopics.length > 0) {
+              const subTotals = sumVaultCounts(subAggVault);
+              const directTotals = sumVaultCounts(topVault);
+              if (existingStats && directTotals.obj + directTotals.subj > 0 && subTotals.obj + subTotals.subj > 0) {
+                // In syllabusStats, parent topic already holds sum of subtopics; use subAggVault
+                top.vaultCounts = subAggVault;
+              } else {
+                addVaultCounts(topVault, subAggVault);
+                top.vaultCounts = topVault;
+              }
+            } else {
+              top.vaultCounts = topVault;
+            }
+
+            const topTotals = sumVaultCounts(top.vaultCounts);
+            top.objectiveCount = topTotals.obj;
+            top.subjectiveCount = topTotals.subj;
             
             // Topic tests count rule: must equal highest subtopic count if subtopics exist
             top.testsCount = subtopics.length > 0 
@@ -306,13 +402,13 @@ export async function GET(req: NextRequest) {
             
             allTestsCountsUnderChapter.push(top.testsCount);
 
-            // Add topic counts to chapter counts
-            chObj += topObj;
-            chSubj += topSubj;
+            addVaultCounts(chapVault, top.vaultCounts);
           });
 
-          chap.objectiveCount = chObj;
-          chap.subjectiveCount = chSubj;
+          const chapTotals = sumVaultCounts(chapVault);
+          chap.vaultCounts = chapVault;
+          chap.objectiveCount = chapTotals.obj;
+          chap.subjectiveCount = chapTotals.subj;
           
           // Chapter tests list: union of all child topic tests
           const chapAccumTests: any[] = [];
@@ -346,6 +442,57 @@ export async function GET(req: NextRequest) {
             ? 'all_conducted'
             : (leafTopicsTested > 0 ? 'partial_conducted' : 'unconducted');
         });
+
+        // Persist freshly computed stats to syllabusStats/{subjectId} so future loads take 1 read
+        if (!existingStats) {
+          const chaptersStatsMap: Record<string, ChapterStatsEntry> = {};
+          const topicsStatsMap: Record<string, TopicStatsEntry> = {};
+          chapters.forEach((chap: any) => {
+            if (!chap || typeof chap !== 'object') return;
+            const chapNumStr = String(chap.number ?? '').trim();
+            chaptersStatsMap[chapNumStr] = {
+              vaultCounts: chap.vaultCounts || emptyVaultCounts(),
+              totalTopicsCount: chap.totalTopicsCount || 0,
+              conductedTopicsCount: chap.conductedTopicsCount || 0,
+              examStatus: chap.examStatus || 'unconducted',
+              testsCount: chap.testsCount || 0,
+            };
+            (Array.isArray(chap.topics) ? chap.topics : []).forEach((top: any) => {
+              if (!top || typeof top !== 'object') return;
+              const topNumStr = String(top.number ?? '').trim();
+              const cleanTopicCode = String(top.topicCode || `${canonicalTopicPrefix}-${chapNumStr}-${topNumStr}`).trim();
+              topicsStatsMap[cleanTopicCode] = {
+                vaultCounts: top.vaultCounts || emptyVaultCounts(),
+                testsCount: top.testsCount || 0,
+              };
+              (Array.isArray(top.subtopics) ? top.subtopics : []).forEach((sub: any) => {
+                if (!sub || typeof sub !== 'object') return;
+                const subNumStr = String(sub.number ?? '').trim();
+                const cleanSubCode = String(sub.subtopicCode || sub.topicCode || `${canonicalTopicPrefix}-${chapNumStr}-${subNumStr}`).trim();
+                topicsStatsMap[cleanSubCode] = {
+                  vaultCounts: sub.vaultCounts || emptyVaultCounts(),
+                  testsCount: sub.testsCount || 0,
+                };
+              });
+            });
+          });
+
+          const statsToSave: SyllabusStatsDoc = {
+            version: SYLLABUS_STATS_VERSION,
+            docId: subjectId,
+            boardCode: bCode,
+            class: cls,
+            subjectCode: sCode,
+            questionsStale: false,
+            examsStale: false,
+            updatedAt: Date.now(),
+            chapters: chaptersStatsMap,
+            topics: topicsStatsMap,
+          };
+          adminDb.collection(SYLLABUS_STATS_COLLECTION).doc(subjectId).set(statsToSave, { merge: true }).catch(saveErr => {
+            console.warn('Failed to persist syllabusStats from syllabus API:', saveErr);
+          });
+        }
       } catch (loopErr) {
         console.warn('Syllabus chapter aggregation loop error bypassed:', loopErr);
       }
@@ -353,7 +500,9 @@ export async function GET(req: NextRequest) {
       const responseData = { 
         id: docSnap.id, 
         ...subjectData,
-        chapters
+        chapters,
+        statsSource: usedCachedStats ? 'syllabusStats' : 'recomputed',
+        statsUpdatedAt: existingStats?.updatedAt || Date.now(),
       };
 
       setInCache(cacheKey, responseData, 60000); // 60s cache

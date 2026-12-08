@@ -120,7 +120,7 @@ function CreateQBContent() {
   // Question Type and Generation settings
   const [questionType, setQuestionType] = useState<'objective' | 'subjective'>('objective');
   const [examCategory, setExamCategory] = useState<'standard' | 'foundation'>('standard');
-  const [vault, setVault] = useState<'practice' | 'exam' | 'foundation'>('practice');
+  const [vault, setVault] = useState<'practice' | 'exam'>('practice');
   const [includeNumericals, setIncludeNumericals] = useState<boolean>(false);
   const [numericalsManuallyToggled, setNumericalsManuallyToggled] = useState<boolean>(false);
 
@@ -130,10 +130,10 @@ function CreateQBContent() {
       setQuestionType(qtype as any);
     }
     const v = searchParams.get('vault');
-    if (v === 'exam' || v === 'practice' || v === 'foundation') {
+    if (v === 'exam' || v === 'practice') {
       setVault(v as any);
-    } else if (v === 'mock') {
-      setVault('foundation');
+    } else if (v === 'mock' || v === 'foundation') {
+      setVault('practice');
     }
   }, [searchParams]);
 
@@ -1162,7 +1162,7 @@ CRITICAL RULES & LEVEL/SOURCE FIDELITY:
    - Strictly DO NOT invent or fabricate artificial flow rates, methane extraction volumes, earthworm consumption mass, transpiration rates, lapse rates, stoichiometry, or synthetic physics equations for qualitative/biological concepts (environmental management, solid waste, disaster management, first aid, cell biology, taxonomy, microbes).
    - All questions MUST be purely conceptual, mechanistic, experimental, or factual questions using OSC, OMC, OTF, and OAR only.`}
 9. MANDATORY ATTRIBUTES: Each question object MUST include:
-   - "vault": "practice" | "exam" | "foundation"
+   - "vault": "practice" | "exam"
    - "bloomLevel": "Remember" | "Understand" | "Apply" | "Analyze" | "Evaluate" | "Create"
    - "difficulty": "easy" | "medium" | "hard"
    - "examCategory": "${isFoundation ? 'foundation' : 'standard'}"
@@ -2109,7 +2109,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                             setDefaultPerTopicCount(65);
                             if (selectedTopics[0]) setTopicCustomCounts({ [topicKey(selectedTopics[0])]: 65 });
                           }}
-                          title="Standard topic: 65 Questions (35 Exam | 20 Practice | 10 Foundation)"
+                          title="Standard topic: 65 Questions (35 Exam | 30 Practice)"
                         >
                           Standard (65)
                         </button>

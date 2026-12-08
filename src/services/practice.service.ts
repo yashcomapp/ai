@@ -1,6 +1,7 @@
 import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
-import { evaluateQuestionAnswer, parseTopicCode, isMultipleChoiceType, parseAnswerList } from '@/lib/questionTypes';
+import { evaluateQuestionAnswer, parseTopicCode, isMultipleChoiceType, parseAnswerList, toCanonicalQuestionType, shuffleArray } from '@/lib/questionTypes';
+import { filterDistinctCandidates } from '@/lib/questionSimilarity';
 import { QuestionRepository } from '@/repositories/question.repository';
 import { PracticeRepository } from '@/repositories/practice.repository';
 import { TopicMasteryRecord, TopicRecommendation } from '@/types/practice.types';
@@ -24,17 +25,226 @@ export class PracticeService {
    */
   static getDifficultyDistribution(mastery: number, revisionMode: boolean, questionsAttempted?: number) {
     if (revisionMode) {
-      return { easy: 10, medium: 40, hard: 50 };
+      return { easy: 0, medium: 40, hard: 60 };
     }
     // Challenging questions (100% hard) for practice should be given to any student who achieves mastery (>= 80) in less than 15 questions
     if (mastery >= 80 && questionsAttempted !== undefined && questionsAttempted < 15) {
       return { easy: 0, medium: 0, hard: 100 };
     }
-    // Competency-Based Pacing: Prioritize Conceptual (Medium) and Problem-Solving (Hard) over trivial recall (Easy)
-    if (mastery < 30) return { easy: 20, medium: 60, hard: 20 };
-    if (mastery < 60) return { easy: 15, medium: 55, hard: 30 };
-    if (mastery < 85) return { easy: 10, medium: 50, hard: 40 };
-    return { easy: 0, medium: 40, hard: 60 };
+    // Sincerity-Proof Pacing: Zero trivial recall (Easy) in standard practice; blend Conceptual (Medium) and High-Rigor (Hard)
+    if (mastery < 30) return { easy: 0, medium: 70, hard: 30 };
+    if (mastery < 60) return { easy: 0, medium: 60, hard: 40 };
+    if (mastery < 85) return { easy: 0, medium: 40, hard: 60 };
+    return { easy: 0, medium: 30, hard: 70 };
+  }
+
+  /**
+   * Sincerity-Proof 6-Question Practice Set Builder.
+   * Balances Difficulty, Bloom's Taxonomy, and Question Type diversity so that
+   * only serious, sincere students (not casual guessers) can score 6/6.
+   */
+  static selectSincerePracticeSet(params: {
+    allQuestions: any[];
+    questionHistory: any[];
+    targetSize: number;
+    mastery: number;
+    completedPractices: number;
+    hasNumericalFocus?: boolean;
+  }): {
+    selected: any[];
+    missingRequirements: any[];
+  } {
+    const {
+      allQuestions,
+      questionHistory,
+      targetSize,
+      mastery,
+      completedPractices,
+      hasNumericalFocus = false,
+    } = params;
+
+    if (!allQuestions || allQuestions.length === 0 || targetSize <= 0) {
+      return { selected: [], missingRequirements: [] };
+    }
+
+    type SlotSpec = {
+      label: string;
+      preferredDiffs: string[];
+      preferredBlooms: string[];
+      preferredTypes: string[];
+    };
+
+    const normalizeBloom = (b?: string): string => {
+      const s = String(b || '').trim().toLowerCase();
+      if (s === 'remember' || s === 'recall') return 'Remember';
+      if (s === 'understand' || s === 'comprehension') return 'Understand';
+      if (s === 'apply' || s === 'application') return 'Apply';
+      if (s === 'analyze' || s === 'analyse' || s === 'analysis') return 'Analyze';
+      if (s === 'evaluate' || s === 'evaluation') return 'Evaluate';
+      if (s === 'create' || s === 'synthesis') return 'Create';
+      return 'Understand';
+    };
+
+    const slots: SlotSpec[] = [];
+    if (targetSize === 3) {
+      // Precision Sprint (Set 3): 1 Analytical + 2 High-Rigor Boss
+      slots.push(
+        { label: 'analytical', preferredDiffs: ['medium', 'hard'], preferredBlooms: ['Apply', 'Analyze'], preferredTypes: hasNumericalFocus ? ['ONE', 'OAR', 'OMC'] : ['OAR', 'OMC', 'OSC'] },
+        { label: 'boss_1', preferredDiffs: ['hard'], preferredBlooms: ['Analyze', 'Evaluate', 'Create'], preferredTypes: hasNumericalFocus ? ['ONE', 'OMC'] : ['ONE', 'OMC', 'OSC'] },
+        { label: 'boss_2', preferredDiffs: ['hard'], preferredBlooms: ['Analyze', 'Evaluate', 'Create'], preferredTypes: hasNumericalFocus ? ['ONE', 'OAR'] : ['OMC', 'OAR', 'ONE'] },
+      );
+    } else if (completedPractices >= 1 && mastery < 50) {
+      // Set 2 Remedial Rigor: 3 Conceptual Repair (Medium, Understand/Apply) + 2 Analytical + 1 Boss Hard
+      slots.push(
+        { label: 'concept_1', preferredDiffs: ['medium'], preferredBlooms: ['Understand', 'Apply'], preferredTypes: ['OSC', 'OAR'] },
+        { label: 'concept_2', preferredDiffs: ['medium'], preferredBlooms: ['Understand', 'Apply'], preferredTypes: ['OAR', 'OSC'] },
+        { label: 'concept_3', preferredDiffs: ['medium'], preferredBlooms: ['Apply', 'Understand'], preferredTypes: hasNumericalFocus ? ['ONE', 'OSC'] : ['OSC', 'OMC'] },
+        { label: 'analytical_1', preferredDiffs: ['medium', 'hard'], preferredBlooms: ['Apply', 'Analyze'], preferredTypes: ['OAR', 'OMC'] },
+        { label: 'analytical_2', preferredDiffs: ['hard', 'medium'], preferredBlooms: ['Analyze', 'Apply'], preferredTypes: ['OMC', 'ONE', 'OAR'] },
+        { label: 'boss_1', preferredDiffs: ['hard'], preferredBlooms: ['Analyze', 'Evaluate', 'Create'], preferredTypes: ['ONE', 'OMC', 'OSC'] },
+      );
+    } else if (completedPractices >= 1 && mastery >= 70) {
+      // Set 2 High-Performer Mastery Gate: 1 Conceptual Trap + 2 Analytical + 3 High-Rigor Boss
+      slots.push(
+        { label: 'trap_1', preferredDiffs: ['medium'], preferredBlooms: ['Apply', 'Analyze'], preferredTypes: ['OAR', 'OSC'] },
+        { label: 'analytical_1', preferredDiffs: ['hard', 'medium'], preferredBlooms: ['Analyze', 'Apply'], preferredTypes: ['OMC', 'OAR'] },
+        { label: 'analytical_2', preferredDiffs: ['hard'], preferredBlooms: ['Analyze', 'Evaluate'], preferredTypes: ['OAR', 'OMC'] },
+        { label: 'boss_1', preferredDiffs: ['hard'], preferredBlooms: ['Analyze', 'Evaluate', 'Create'], preferredTypes: ['ONE', 'OMC', 'OSC'] },
+        { label: 'boss_2', preferredDiffs: ['hard'], preferredBlooms: ['Evaluate', 'Analyze', 'Create'], preferredTypes: ['OMC', 'ONE', 'OAR'] },
+        { label: 'boss_3', preferredDiffs: ['hard'], preferredBlooms: ['Analyze', 'Evaluate', 'Create'], preferredTypes: hasNumericalFocus ? ['ONE', 'OMC'] : ['OSC', 'ONE', 'OMC'] },
+      );
+    } else {
+      // Standard / Set 1 Diagnostic Baseline (2 Conceptual + 2 Analytical + 2 Boss Hard)
+      slots.push(
+        { label: 'concept_1', preferredDiffs: ['medium'], preferredBlooms: ['Understand', 'Apply'], preferredTypes: ['OSC', 'OAR'] },
+        { label: 'concept_2', preferredDiffs: ['medium'], preferredBlooms: ['Apply', 'Understand'], preferredTypes: ['OAR', 'OSC'] },
+        { label: 'analytical_1', preferredDiffs: ['medium', 'hard'], preferredBlooms: ['Apply', 'Analyze'], preferredTypes: ['OAR', 'OMC'] },
+        { label: 'analytical_2', preferredDiffs: ['hard', 'medium'], preferredBlooms: ['Analyze', 'Apply'], preferredTypes: ['OMC', 'ONE', 'OAR'] },
+        { label: 'boss_1', preferredDiffs: ['hard'], preferredBlooms: ['Analyze', 'Evaluate', 'Create'], preferredTypes: ['ONE', 'OMC', 'OSC'] },
+        { label: 'boss_2', preferredDiffs: ['hard'], preferredBlooms: ['Analyze', 'Evaluate', 'Create'], preferredTypes: hasNumericalFocus ? ['ONE', 'OMC'] : ['OMC', 'ONE', 'OSC'] },
+      );
+    }
+
+    // Pad or trim slots if a non-standard size is requested
+    while (slots.length < targetSize) {
+      slots.push({
+        label: `extra_${slots.length + 1}`,
+        preferredDiffs: ['hard', 'medium'],
+        preferredBlooms: ['Apply', 'Analyze', 'Evaluate'],
+        preferredTypes: ['OMC', 'OAR', 'ONE', 'OSC'],
+      });
+    }
+    const activeSlots = slots.slice(0, targetSize);
+
+    const selected: any[] = [];
+    const selectedIds = new Set<string>();
+    const typeCounts: Record<string, number> = {};
+
+    const annotatedPool = allQuestions.map((q: any) => {
+      const rawDiff = String(q.difficulty || '').trim().toLowerCase();
+      const diff = (rawDiff === 'easy' || rawDiff === 'medium' || rawDiff === 'hard') ? rawDiff : 'medium';
+      const bloom = normalizeBloom(q.bloomLevel);
+      const qType = toCanonicalQuestionType(q.type || 'OSC');
+      const eligible = PracticeService.isQuestionEligible(q.id, questionHistory);
+      const priority = PracticeService.getQuestionPriority(q.id, questionHistory);
+      const text = String(q.text || q.assertion || '');
+      const hasMath = text.includes('\\frac') || text.includes('\\sqrt') || text.includes('=') || /[0-9]+\s*[\+\-\*\/]\s*[0-9]+/.test(text);
+      return { q, diff, bloom, qType, eligible, priority, textLen: text.length, hasMath };
+    });
+
+    for (const slot of activeSlots) {
+      const remaining = annotatedPool.filter(item => !selectedIds.has(item.q.id));
+      if (remaining.length === 0) break;
+
+      // Enforce near-duplicate protection against already selected questions
+      const distinctQs = new Set(
+        filterDistinctCandidates(remaining.map(r => r.q), selected).map((q: any) => q.id)
+      );
+      const candidates = remaining.filter(r => distinctQs.has(r.q.id));
+      const poolToScore = candidates.length > 0 ? candidates : remaining;
+
+      const scored = poolToScore.map(item => {
+        let score = 0;
+
+        // 1. Cooldown & History Priority
+        if (item.eligible) score += 45;
+        if (item.priority === 1) score += 30;
+        else if (item.priority === 2) score += 22;
+        else if (item.priority === 3) score += 16;
+        else score -= 12;
+
+        // 2. Difficulty Match
+        const diffIdx = slot.preferredDiffs.indexOf(item.diff);
+        if (diffIdx === 0) score += 55;
+        else if (diffIdx > 0) score += 30;
+        else if (item.diff === 'easy') score -= 45; // Strongly avoid trivial easy questions
+        else score += 10;
+
+        // 3. Bloom's Taxonomy Match
+        const bloomIdx = slot.preferredBlooms.indexOf(item.bloom);
+        if (bloomIdx === 0) score += 40;
+        else if (bloomIdx > 0) score += 25;
+        else if (item.bloom === 'Remember') score -= 35; // Penalize pure rote recall
+        else if (['Analyze', 'Evaluate', 'Create'].includes(item.bloom)) score += 18;
+
+        // 4. Question Type Rigor & Variety
+        const typeIdx = slot.preferredTypes.indexOf(item.qType);
+        if (hasNumericalFocus && item.qType === 'ONE') score += 50;
+        if (typeIdx === 0) score += 35;
+        else if (typeIdx > 0) score += 22;
+
+        if (item.qType === 'OTF') score -= 110; // Eliminate 50% guessing traps unless no alternative
+        else if (item.qType === 'OFB') score -= 18;
+
+        const existingTypeCount = typeCounts[item.qType] || 0;
+        if (item.qType === 'OSC' && existingTypeCount >= 2) score -= 28;
+        else if (existingTypeCount >= 2) score -= 35;
+        else if (existingTypeCount === 1) score -= 8;
+
+        // 5. Conceptual Depth / Multi-step signal
+        if (item.hasMath && item.qType !== 'OTF') score += 10;
+        if (item.textLen > 120) score += 6;
+
+        // Small jitter for variety across students
+        score += Math.random() * 6;
+        return { item, score };
+      });
+
+      scored.sort((a, b) => b.score - a.score);
+      const chosen = scored[0].item;
+      selected.push(chosen.q);
+      selectedIds.add(chosen.q.id);
+      typeCounts[chosen.qType] = (typeCounts[chosen.qType] || 0) + 1;
+    }
+
+    const missingRequirements: any[] = [];
+    const hardCount = annotatedPool.filter(i => i.diff === 'hard' && i.eligible).length;
+    const higherOrderCount = annotatedPool.filter(i => ['Analyze', 'Evaluate', 'Create'].includes(i.bloom) && i.eligible).length;
+    if (hardCount < 2) {
+      missingRequirements.push({
+        type: 'new_questions',
+        difficulty: 'hard',
+        bloomLevel: 'Analyze',
+        count: 2 - hardCount,
+        priority: 'medium',
+        reason: 'Low hard difficulty question supply for sincerity-proof practice sets',
+      });
+    }
+    if (higherOrderCount < 2) {
+      missingRequirements.push({
+        type: 'new_questions',
+        difficulty: 'hard',
+        bloomLevel: 'Evaluate',
+        count: 2 - higherOrderCount,
+        priority: 'medium',
+        reason: 'Low Analyze/Evaluate Bloom question supply for practice sets',
+      });
+    }
+
+    return {
+      selected: shuffleArray(selected),
+      missingRequirements,
+    };
   }
 
   static getCategoryDistribution(category: string) {

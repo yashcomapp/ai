@@ -220,10 +220,19 @@ export async function GET(req: NextRequest) {
                          usedInExamsSet.has(String(q.questionCode || '').trim());
           const unusedMatch = !isUsed;
           // Strict Category / Vault Isolation SSOT:
-          // 'exam' tests ONLY pull from 'exam' vault
-          // 'foundation' / 'mock' tests ONLY pull from 'foundation' vault ('mock' === 'foundation')
+          // 'exam' / 'standard' tests ONLY pull from 'exam' vault
           // 'practice' tests ONLY pull from 'practice' vault
-          const categoryMatch = isQuestionInVault(q, examCategory);
+          // 'foundation' / 'mock' tests source ONLY hard / higher-order questions from BOTH 'exam' and 'practice' pools
+          const normCat = String(examCategory || '').trim().toLowerCase();
+          let categoryMatch = false;
+          if (normCat === 'foundation' || normCat === 'mock') {
+            const qDiff = String(q.difficulty || '').trim().toLowerCase();
+            const qBloom = String(q.bloomLevel || '').trim().toLowerCase();
+            const isHigherOrderBloom = ['analyze', 'analyse', 'evaluate', 'create'].includes(qBloom);
+            categoryMatch = qDiff === 'hard' || (qDiff !== 'easy' && isHigherOrderBloom);
+          } else {
+            categoryMatch = isQuestionInVault(q, examCategory);
+          }
 
           // Chapter boundary check if chapterNumbers are provided
           if (chapterNumbers.length > 0) {
@@ -677,14 +686,14 @@ export async function GET(req: NextRequest) {
                   practice: {
                     objective: subQuestions.filter(q => q.isObjective && q.vault === 'practice').length,
                     subjective: subQuestions.filter(q => !q.isObjective && q.vault === 'practice').length
-                  },
-                  foundation: {
-                    objective: subQuestions.filter(q => q.isObjective && q.vault === 'foundation').length,
-                    subjective: subQuestions.filter(q => !q.isObjective && q.vault === 'foundation').length
                   }
                 };
-                sub.objectiveCount = sub.vaultCounts[activeVault]?.objective ?? 0;
-                sub.subjectiveCount = sub.vaultCounts[activeVault]?.subjective ?? 0;
+                sub.objectiveCount = activeVault === 'foundation'
+                  ? (sub.vaultCounts.exam?.objective ?? 0) + (sub.vaultCounts.practice?.objective ?? 0) + (sub.vaultCounts.foundation?.objective ?? 0)
+                  : (sub.vaultCounts[activeVault]?.objective ?? 0);
+                sub.subjectiveCount = activeVault === 'foundation'
+                  ? (sub.vaultCounts.exam?.subjective ?? 0) + (sub.vaultCounts.practice?.subjective ?? 0) + (sub.vaultCounts.foundation?.subjective ?? 0)
+                  : (sub.vaultCounts[activeVault]?.subjective ?? 0);
                 let subTests = 0;
                 examsList.forEach(exam => {
                   const topicCodes = Array.isArray(exam.topicCodes) ? exam.topicCodes : [];
@@ -728,17 +737,6 @@ export async function GET(req: NextRequest) {
               return tCode === cleanTopicCode || String(q.topNum || '') === topNumStr;
             }).length;
 
-            const directObjFoundation = topicBranchQuestions.filter(q => {
-              if (!q.isObjective || q.vault !== 'foundation') return false;
-              const tCode = String(q.tCode || '');
-              return tCode === cleanTopicCode || String(q.topNum || '') === topNumStr;
-            }).length;
-            const directSubjFoundation = topicBranchQuestions.filter(q => {
-              if (q.isObjective || q.vault !== 'foundation') return false;
-              const tCode = String(q.tCode || '');
-              return tCode === cleanTopicCode || String(q.topNum || '') === topNumStr;
-            }).length;
-
             const cachedTopStats = !needQuestionsRecompute ? (existingStats?.topics?.[cleanTopicCode] || existingStats?.topics?.[`${chapNumStr}:${topNumStr}`]) : null;
             top.vaultCounts = cachedTopStats?.vaultCounts || {
               exam: {
@@ -748,14 +746,14 @@ export async function GET(req: NextRequest) {
               practice: {
                 objective: subtopics.length > 0 ? (directObjPractice + subtopics.reduce((acc: number, s: any) => acc + (s.vaultCounts?.practice?.objective || 0), 0)) : topicBranchQuestions.filter(q => q.isObjective && q.vault === 'practice').length,
                 subjective: subtopics.length > 0 ? (directSubjPractice + subtopics.reduce((acc: number, s: any) => acc + (s.vaultCounts?.practice?.subjective || 0), 0)) : topicBranchQuestions.filter(q => !q.isObjective && q.vault === 'practice').length
-              },
-              foundation: {
-                objective: subtopics.length > 0 ? (directObjFoundation + subtopics.reduce((acc: number, s: any) => acc + (s.vaultCounts?.foundation?.objective || 0), 0)) : topicBranchQuestions.filter(q => q.isObjective && q.vault === 'foundation').length,
-                subjective: subtopics.length > 0 ? (directSubjFoundation + subtopics.reduce((acc: number, s: any) => acc + (s.vaultCounts?.foundation?.subjective || 0), 0)) : topicBranchQuestions.filter(q => !q.isObjective && q.vault === 'foundation').length
               }
             };
-            top.objectiveCount = top.vaultCounts[activeVault]?.objective ?? 0;
-            top.subjectiveCount = top.vaultCounts[activeVault]?.subjective ?? 0;
+            top.objectiveCount = activeVault === 'foundation'
+              ? (top.vaultCounts.exam?.objective ?? 0) + (top.vaultCounts.practice?.objective ?? 0) + (top.vaultCounts.foundation?.objective ?? 0)
+              : (top.vaultCounts[activeVault]?.objective ?? 0);
+            top.subjectiveCount = activeVault === 'foundation'
+              ? (top.vaultCounts.exam?.subjective ?? 0) + (top.vaultCounts.practice?.subjective ?? 0) + (top.vaultCounts.foundation?.subjective ?? 0)
+              : (top.vaultCounts[activeVault]?.subjective ?? 0);
 
             if (subtopics.length > 0) {
               top.testsCount = Math.max(directTopicTests, ...subtopics.map((s: any) => s.testsCount || 0));
@@ -777,14 +775,14 @@ export async function GET(req: NextRequest) {
             practice: {
               objective: chapQuestions.filter(q => q.isObjective && q.vault === 'practice').length,
               subjective: chapQuestions.filter(q => !q.isObjective && q.vault === 'practice').length
-            },
-            foundation: {
-              objective: chapQuestions.filter(q => q.isObjective && q.vault === 'foundation').length,
-              subjective: chapQuestions.filter(q => !q.isObjective && q.vault === 'foundation').length
             }
           };
-          chap.objectiveCount = chap.vaultCounts[activeVault]?.objective ?? 0;
-          chap.subjectiveCount = chap.vaultCounts[activeVault]?.subjective ?? 0;
+          chap.objectiveCount = activeVault === 'foundation'
+            ? (chap.vaultCounts.exam?.objective ?? 0) + (chap.vaultCounts.practice?.objective ?? 0) + (chap.vaultCounts.foundation?.objective ?? 0)
+            : (chap.vaultCounts[activeVault]?.objective ?? 0);
+          chap.subjectiveCount = activeVault === 'foundation'
+            ? (chap.vaultCounts.exam?.subjective ?? 0) + (chap.vaultCounts.practice?.subjective ?? 0) + (chap.vaultCounts.foundation?.subjective ?? 0)
+            : (chap.vaultCounts[activeVault]?.subjective ?? 0);
           chap.testsCount = allTestsCountsUnderChapter.length > 0 ? Math.max(0, ...allTestsCountsUnderChapter) : 0;
           chap.totalTopicsCount = leafTopicsTotal;
           chap.conductedTopicsCount = leafTopicsTested;

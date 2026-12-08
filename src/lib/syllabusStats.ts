@@ -9,14 +9,13 @@ export const SYLLABUS_STATS_VERSION = 1;
 
 export const SSOT_VAULT_QUOTAS = {
   exam: 35,
-  practice: 20,
-  foundation: 10,
+  practice: 30,
 } as const;
 
 export interface VaultCounts {
   exam: { objective: number; subjective: number };
   practice: { objective: number; subjective: number };
-  foundation: { objective: number; subjective: number };
+  foundation?: { objective: number; subjective: number };
 }
 
 export interface ChapterStatsEntry {
@@ -56,17 +55,19 @@ export interface SyllabusStatsDoc {
 }
 
 /**
- * Returns true if a topic's vaultCounts satisfy the unified 35 Exam / 20 Practice / 10 Foundation SSOT quota.
+ * Returns true if a topic's vaultCounts satisfy the unified 35 Exam / 30 Practice SSOT quota (65 total).
  */
 export function isTopicQtyCompliant(vc?: VaultCounts): boolean {
   if (!vc) return false;
   const exam = (vc.exam?.objective || 0) + (vc.exam?.subjective || 0);
-  const practice = (vc.practice?.objective || 0) + (vc.practice?.subjective || 0);
-  const foundation = (vc.foundation?.objective || 0) + (vc.foundation?.subjective || 0);
+  const practice =
+    (vc.practice?.objective || 0) +
+    (vc.practice?.subjective || 0) +
+    (vc.foundation?.objective || 0) +
+    (vc.foundation?.subjective || 0);
   return (
     exam >= SSOT_VAULT_QUOTAS.exam &&
-    practice >= SSOT_VAULT_QUOTAS.practice &&
-    foundation >= SSOT_VAULT_QUOTAS.foundation
+    practice >= SSOT_VAULT_QUOTAS.practice
   );
 }
 
@@ -92,15 +93,8 @@ export function getQuestionSsotDefects(q: any): string[] {
   errs.push(...vErrs);
 
   const rawVault = String(q.vault || '').trim().toLowerCase();
-  const rawExamCat = String(q.examCategory || '').trim().toLowerCase();
   if (rawVault && !['exam', 'practice', 'foundation', 'mock'].includes(rawVault)) {
     errs.push('invalid_vault');
-  }
-  if (rawVault === 'practice' && (rawExamCat === 'foundation' || rawExamCat === 'mock')) {
-    errs.push('vault_examCategory_conflict');
-  }
-  if (q.vault === 'foundation' && q.difficulty === 'easy') {
-    errs.push('foundation_easy');
   }
   if (!q.solution && !q.explanation && (!Array.isArray(q.answerLines) || q.answerLines.length === 0)) {
     errs.push('missing_solution');
@@ -115,8 +109,27 @@ export function getQuestionSsotDefects(q: any): string[] {
 export function applySyllabusStatsToSubjectDoc(
   subjectData: any,
   stats: SyllabusStatsDoc,
-  activeVault: 'exam' | 'practice' | 'foundation'
+  activeVault: 'exam' | 'practice' | 'foundation' | 'combined'
 ) {
+  const getCountsForActiveVault = (vc?: VaultCounts) => {
+    if (!vc) return { objective: 0, subjective: 0 };
+    if (activeVault === 'foundation' || activeVault === 'combined') {
+      return {
+        objective: (vc.exam?.objective ?? 0) + (vc.practice?.objective ?? 0) + (vc.foundation?.objective ?? 0),
+        subjective: (vc.exam?.subjective ?? 0) + (vc.practice?.subjective ?? 0) + (vc.foundation?.subjective ?? 0),
+      };
+    }
+    if (activeVault === 'practice') {
+      return {
+        objective: (vc.practice?.objective ?? 0) + (vc.foundation?.objective ?? 0),
+        subjective: (vc.practice?.subjective ?? 0) + (vc.foundation?.subjective ?? 0),
+      };
+    }
+    return {
+      objective: vc.exam?.objective ?? 0,
+      subjective: vc.exam?.subjective ?? 0,
+    };
+  };
   const bCode = getCanonicalBoardCode(subjectData.boardCode || subjectData.board || '');
   const cls = getCanonicalClass(subjectData.class);
   const sCode = getCanonicalSubjectCode(bCode, cls, subjectData.subjectCode || subjectData.subject || '');
@@ -129,9 +142,10 @@ export function applySyllabusStatsToSubjectDoc(
     const chapStats = stats.chapters?.[chapNumStr];
 
     if (chapStats) {
+      const counts = getCountsForActiveVault(chapStats.vaultCounts);
       chap.vaultCounts = chapStats.vaultCounts;
-      chap.objectiveCount = chapStats.vaultCounts?.[activeVault]?.objective ?? 0;
-      chap.subjectiveCount = chapStats.vaultCounts?.[activeVault]?.subjective ?? 0;
+      chap.objectiveCount = counts.objective;
+      chap.subjectiveCount = counts.subjective;
       chap.testsCount = chapStats.testsCount ?? 0;
       chap.totalTopicsCount = chapStats.totalTopicsCount ?? 0;
       chap.conductedTopicsCount = chapStats.conductedTopicsCount ?? 0;
@@ -146,9 +160,10 @@ export function applySyllabusStatsToSubjectDoc(
       const topStats = stats.topics?.[cleanTopicCode] || stats.topics?.[`${chapNumStr}:${topNumStr}`];
 
       if (topStats) {
+        const counts = getCountsForActiveVault(topStats.vaultCounts);
         top.vaultCounts = topStats.vaultCounts;
-        top.objectiveCount = topStats.vaultCounts?.[activeVault]?.objective ?? 0;
-        top.subjectiveCount = topStats.vaultCounts?.[activeVault]?.subjective ?? 0;
+        top.objectiveCount = counts.objective;
+        top.subjectiveCount = counts.subjective;
         top.testsCount = topStats.testsCount ?? 0;
       }
 
@@ -174,9 +189,10 @@ export function applySyllabusStatsToSubjectDoc(
         const subStats = stats.topics?.[cleanSubCode] || stats.topics?.[`${chapNumStr}:${subNumStr}`];
 
         if (subStats) {
+          const counts = getCountsForActiveVault(subStats.vaultCounts);
           subObj.vaultCounts = subStats.vaultCounts;
-          subObj.objectiveCount = subStats.vaultCounts?.[activeVault]?.objective ?? 0;
-          subObj.subjectiveCount = subStats.vaultCounts?.[activeVault]?.subjective ?? 0;
+          subObj.objectiveCount = counts.objective;
+          subObj.subjectiveCount = counts.subjective;
           subObj.testsCount = subStats.testsCount ?? 0;
         }
         return subObj;

@@ -14,13 +14,12 @@ function emptyVaultCounts(): VaultCounts {
   return {
     exam: { objective: 0, subjective: 0 },
     practice: { objective: 0, subjective: 0 },
-    foundation: { objective: 0, subjective: 0 },
   };
 }
 
 function addVaultCounts(target: VaultCounts, source?: VaultCounts) {
   if (!source) return;
-  (['exam', 'practice', 'foundation'] as const).forEach((v) => {
+  (['exam', 'practice'] as const).forEach((v) => {
     target[v].objective += source[v]?.objective ?? 0;
     target[v].subjective += source[v]?.subjective ?? 0;
   });
@@ -134,7 +133,7 @@ export async function syncTopicCountsToSyllabus(topicCodes: string[]) {
           }
 
           if (!topicVaultCounts[tCode]) topicVaultCounts[tCode] = emptyVaultCounts();
-          (['exam', 'practice', 'foundation'] as const).forEach((v) => {
+          (['exam', 'practice'] as const).forEach((v) => {
             if (isQuestionInVault(q, v)) {
               if (isSubj) topicVaultCounts[tCode][v].subjective += 1;
               else topicVaultCounts[tCode][v].objective += 1;

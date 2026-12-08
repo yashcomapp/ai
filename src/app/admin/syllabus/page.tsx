@@ -38,6 +38,29 @@ const getSubjectiveTestsCount = (tests: any[] | undefined) => {
   return subjTests.length;
 };
 
+const getVaultBreakdown = (node: any) => {
+  const vc = node?.vaultCounts;
+  if (!vc) {
+    const total = (Number(node?.objectiveCount) || 0) + (Number(node?.subjectiveCount) || 0);
+    return { exam: 0, practice: 0, total, hasVaults: false };
+  }
+  const exam = (vc.exam?.objective || 0) + (vc.exam?.subjective || 0);
+  const practice =
+    (vc.practice?.objective || 0) +
+    (vc.practice?.subjective || 0) +
+    (vc.foundation?.objective || 0) +
+    (vc.foundation?.subjective || 0);
+  return { exam, practice, total: exam + practice, hasVaults: true };
+};
+
+const isLeafQuotaReady = (node: any) => {
+  const vb = getVaultBreakdown(node);
+  if (vb.hasVaults) {
+    return vb.exam >= 35 && vb.practice >= 30;
+  }
+  return vb.total >= 65;
+};
+
 export default function AdminSyllabusPage() {
   const { firebaseUser } = useAuth();
   const router = useRouter();
@@ -57,6 +80,8 @@ export default function AdminSyllabusPage() {
   // Selected subject for tree view
   const [selectedSubjectId, setSelectedSubjectId] = useState('');
   const [activeSubjectDoc, setActiveSubjectDoc] = useState<Subject | null>(null);
+  const [treeLoading, setTreeLoading] = useState(false);
+  const [treeFilter, setTreeFilter] = useState<'all' | 'unpopulated' | 'partial' | 'ready'>('all');
 
   // Drag and drop states for topic rearrangement
   const [draggedTopic, setDraggedTopic] = useState<{ chIdx: number; topIdx: number } | null>(null);
@@ -221,7 +246,7 @@ export default function AdminSyllabusPage() {
   });
 
   // Load selected subject doc detail
-  const handleSubjectTreeSelect = async (id: string) => {
+  const handleSubjectTreeSelect = async (id: string, forceRefresh = false) => {
     setSelectedSubjectId(id);
     if (!id) {
       setActiveSubjectDoc(null);
@@ -229,9 +254,11 @@ export default function AdminSyllabusPage() {
     }
     if (!firebaseUser) return;
 
+    setTreeLoading(true);
     try {
       const idToken = await firebaseUser.getIdToken();
-      const res = await fetch(`/api/admin/syllabus?subjectId=${id}`, {
+      const url = `/api/admin/syllabus?subjectId=${id}${forceRefresh ? '&refresh=true' : ''}`;
+      const res = await fetch(url, {
         headers: {
           'Authorization': `Bearer ${idToken}`
         }
@@ -242,13 +269,15 @@ export default function AdminSyllabusPage() {
       }
     } catch (err) {
       console.error(err);
+    } finally {
+      setTreeLoading(false);
     }
   };
 
   // Re-fetch tree detail
   const refreshTreeDoc = async () => {
     if (selectedSubjectId) {
-      await handleSubjectTreeSelect(selectedSubjectId);
+      await handleSubjectTreeSelect(selectedSubjectId, true);
     }
   };
 
@@ -1149,24 +1178,57 @@ Return ONLY a valid JSON object matching the schema below:
                     </th>
                     <th style={{ padding: '12px 16px' }}>Subject Code</th>
                     <th style={{ padding: '12px 16px' }}>Chapters</th>
+                    <th style={{ padding: '12px 16px' }}>Question Status</th>
                     <th style={{ padding: '12px 16px', textAlign: 'right' }}>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {sortedSubjects.length === 0 ? (
                     <tr>
-                      <td colSpan={6} style={{ padding: '30px', textAlign: 'center', color: 'var(--text-muted)' }}>No syllabus subjects registered yet.</td>
+                      <td colSpan={7} style={{ padding: '30px', textAlign: 'center', color: 'var(--text-muted)' }}>No syllabus subjects registered yet.</td>
                     </tr>
                   ) : (
-                    sortedSubjects.map(s => (
+                    sortedSubjects.map(s => {
+                      const chList = Array.isArray(s.chapters) ? s.chapters : [];
+                      const chCount = chList.length;
+                      const sumObj = chList.reduce((acc, c: any) => acc + (Number(c?.objectiveCount) || 0), 0);
+                      const sumSubj = chList.reduce((acc, c: any) => acc + (Number(c?.subjectiveCount) || 0), 0);
+                      const totalQs = (s.totalObjectiveQuestions !== undefined || s.totalSubjectiveQuestions !== undefined)
+                        ? (Number(s.totalObjectiveQuestions) || 0) + (Number(s.totalSubjectiveQuestions) || 0)
+                        : sumObj + sumSubj;
+                      const unpopChCount = chList.filter((c: any) => ((Number(c?.objectiveCount) || 0) + (Number(c?.subjectiveCount) || 0)) === 0).length;
+
+                      return (
                       <tr key={s.id} style={{ borderBottom: '1px solid var(--border-light)' }}>
                         <td style={{ padding: '12px 16px', fontWeight: 600 }}>{s.subject}</td>
                         <td style={{ padding: '12px 16px' }}>{s.board}</td>
                         <td style={{ padding: '12px 16px' }}>Class {s.class}</td>
                         <td style={{ padding: '12px 16px' }}>{s.subjectCode}</td>
-                        <td style={{ padding: '12px 16px' }}>{s.chapters?.length || 0} chapters</td>
+                        <td style={{ padding: '12px 16px' }}>{chCount} chapters</td>
+                        <td style={{ padding: '12px 16px' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: '11px', fontWeight: 700, padding: '2px 7px', borderRadius: '4px', background: totalQs > 0 ? 'rgba(16, 185, 129, 0.1)' : 'rgba(239, 68, 68, 0.1)', color: totalQs > 0 ? 'var(--success)' : 'var(--danger)' }}>
+                              {totalQs} Qs
+                            </span>
+                            {chCount > 0 && unpopChCount > 0 && (
+                              <span style={{ fontSize: '10.5px', fontWeight: 650, padding: '2px 6px', borderRadius: '4px', background: 'rgba(239, 68, 68, 0.08)', color: 'var(--danger)' }}>
+                                🔴 {unpopChCount} unpopulated ch.
+                              </span>
+                            )}
+                          </div>
+                        </td>
                         <td style={{ padding: '12px 16px', textAlign: 'right' }}>
-                          <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end' }}>
+                          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
+                            <button
+                              className="btn btn-primary"
+                              style={{ padding: '3px 10px', fontSize: '11px' }}
+                              onClick={() => {
+                                setActiveTab('tree');
+                                handleSubjectTreeSelect(s.id);
+                              }}
+                            >
+                              🌲 Tree
+                            </button>
                             <button className="btn btn-secondary" style={{ padding: '3px 10px', fontSize: '11px' }} onClick={() => handleOpenEditSubject(s)}>
                               ✏️ Edit
                             </button>
@@ -1176,7 +1238,8 @@ Return ONLY a valid JSON object matching the schema below:
                           </div>
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
@@ -1881,7 +1944,7 @@ Return ONLY a valid JSON object matching the schema below:
                 Competitive Question Standard
               </label>
               <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--warning)' }}>
-                🎯 Target: 65 Questions (35 Exam | 20 Practice | 10 Foundation)
+                🎯 Target: 65 Questions (35 Exam | 30 Practice)
               </div>
             </div>
 
@@ -1967,7 +2030,7 @@ Return ONLY a valid JSON object matching the schema below:
                 Competitive Question Standard
               </label>
               <div style={{ fontSize: '12px', fontWeight: 700, color: 'var(--warning)' }}>
-                🎯 Target: 65 Questions (35 Exam | 20 Practice | 10 Foundation)
+                🎯 Target: 65 Questions (35 Exam | 30 Practice)
               </div>
             </div>
 
