@@ -632,6 +632,98 @@ export default function DailyPracticeSummaryPage() {
     }
   }, [startDate, endDate, earliestExamDate]);
 
+  // Highlighted report classification based on selected duration
+  const durationMeta = useMemo(() => {
+    const todayStr = getTodayISTStr();
+    const yDate = new Date();
+    yDate.setDate(yDate.getDate() - 1);
+    const yesterdayStr = getDateKeyIST(yDate);
+
+    if (durationPreset === 'today' || (durationPreset === 'custom' && startDate === endDate && startDate === todayStr)) {
+      return {
+        label: "Today's Performance",
+        badgeText: "TODAY'S PERFORMANCE",
+        subLabel: 'Daily Snapshot',
+        icon: '📅',
+        bg: '#ecfdf5',
+        color: '#065f46',
+        border: '#6ee7b7',
+        gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+      };
+    }
+    if (durationPreset === 'yesterday' || (durationPreset === 'custom' && startDate === endDate && startDate === yesterdayStr)) {
+      return {
+        label: "Yesterday's Performance",
+        badgeText: "YESTERDAY'S PERFORMANCE",
+        subLabel: 'Previous Day Snapshot',
+        icon: '⏮️',
+        bg: '#eff6ff',
+        color: '#1e40af',
+        border: '#93c5fd',
+        gradient: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)',
+      };
+    }
+    if (durationPreset === '7d' || (durationPreset === 'custom' && durationDays === 7)) {
+      return {
+        label: 'Weekly Performance',
+        badgeText: 'WEEKLY PERFORMANCE • 7 DAYS',
+        subLabel: '7-Day Track',
+        icon: '📊',
+        bg: '#eef2ff',
+        color: '#3730a3',
+        border: '#a5b4fc',
+        gradient: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)',
+      };
+    }
+    if (durationPreset === '14d' || (durationPreset === 'custom' && durationDays === 14)) {
+      return {
+        label: 'Bi-Weekly Performance',
+        badgeText: 'BI-WEEKLY PERFORMANCE • 14 DAYS',
+        subLabel: '14-Day Track',
+        icon: '📈',
+        bg: '#f5f3ff',
+        color: '#5b21b6',
+        border: '#c4b5fd',
+        gradient: 'linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%)',
+      };
+    }
+    if (durationPreset === 'thisMonth' || durationPreset === '30d' || (durationPreset === 'custom' && durationDays >= 28 && durationDays <= 31)) {
+      const tag = durationPreset === 'thisMonth' ? 'THIS MONTH' : `${durationDays} DAYS`;
+      return {
+        label: 'Monthly Performance',
+        badgeText: `MONTHLY PERFORMANCE • ${tag}`,
+        subLabel: durationPreset === 'thisMonth' ? 'Current Month Track' : '30-Day Track',
+        icon: '🗓️',
+        bg: '#fdf4ff',
+        color: '#86198f',
+        border: '#f0abfc',
+        gradient: 'linear-gradient(135deg, #a21caf 0%, #c026d3 100%)',
+      };
+    }
+    if (startDate === endDate) {
+      return {
+        label: 'Daily Performance',
+        badgeText: 'DAILY PERFORMANCE',
+        subLabel: 'Single Day Snapshot',
+        icon: '📅',
+        bg: '#f0f9ff',
+        color: '#0369a1',
+        border: '#7dd3fc',
+        gradient: 'linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%)',
+      };
+    }
+    return {
+      label: `${durationDays}-Day Performance`,
+      badgeText: `${durationDays}-DAY PERFORMANCE`,
+      subLabel: 'Custom Period Track',
+      icon: '📆',
+      bg: '#fffbeb',
+      color: '#92400e',
+      border: '#fcd34d',
+      gradient: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)',
+    };
+  }, [durationPreset, startDate, endDate, durationDays]);
+
   const selectedBatchName = selectedBatchId === 'all' 
     ? 'All Batches' 
     : batches.find(b => b.id === selectedBatchId)?.name || 'Selected Batch';
@@ -935,12 +1027,17 @@ export default function DailyPracticeSummaryPage() {
     container.innerHTML = `
       <div style="display: flex; justify-content: space-between; align-items: flex-start; padding-bottom: 16px; border-bottom: 2px solid #e2e8f0; margin-bottom: 16px;">
         <div>
-          <div style="font-size: 20px; font-weight: 900; letter-spacing: -0.5px; color: #0f172a; display: flex; align-items: center; gap: 8px;">
+          <div style="font-size: 20px; font-weight: 900; letter-spacing: -0.5px; color: #0f172a; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             <span>🏆 YASHCOM Learning OS</span>
-            <span style="font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 6px; background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">Practice Track Summary</span>
+            <span style="font-size: 11.5px; font-weight: 900; padding: 4px 12px; border-radius: 999px; background: ${durationMeta.gradient}; color: #ffffff; letter-spacing: 0.4px; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);">${durationMeta.icon} ${durationMeta.badgeText}</span>
+            <span style="font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1;">Practice Track</span>
           </div>
-          <div style="font-size: 13px; font-weight: 600; color: #64748b; margin-top: 4px;">
-            <strong>Batch:</strong> ${headerBatchLabel} &nbsp;•&nbsp; <strong>Duration:</strong> ${dateLabel}
+          <div style="font-size: 13px; font-weight: 600; color: #475569; margin-top: 7px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span><strong style="color: #0f172a;">Batch:</strong> ${headerBatchLabel}</span>
+            <span style="color: #cbd5e1;">•</span>
+            <span style="display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 6px; background: ${durationMeta.bg}; color: ${durationMeta.color}; border: 1px solid ${durationMeta.border}; font-weight: 800; font-size: 12px;">
+              Duration: ${dateLabel}${durationDays > 1 ? ` (${durationDays} Days)` : ''}
+            </span>
           </div>
         </div>
         <div style="text-align: right;">
@@ -1259,9 +1356,9 @@ export default function DailyPracticeSummaryPage() {
 
       {/* Header Info Block (Only visible on Print) */}
       <div className="print-header-info">
-        <h2 style={{ margin: '0 0 5px 0', color: 'var(--text)' }}>Yashcom Foundation - Practice Track Summary</h2>
+        <h2 style={{ margin: '0 0 5px 0', color: 'var(--text)' }}>Yashcom Foundation - {durationMeta.label} (Practice Track)</h2>
         <div style={{ fontSize: '12px', color: 'var(--text-muted)', borderBottom: '2px solid var(--text)', paddingBottom: '10px' }}>
-          <strong>Batch:</strong> {selectedBatchName} | <strong>Duration:</strong> {formatDurationLabel()} | <strong>Exported:</strong> {new Date().toLocaleTimeString('en-IN')}
+          <strong>Batch:</strong> {selectedBatchName} | <strong>Duration:</strong> {formatDurationLabel()}{durationDays > 1 ? ` (${durationDays} Days)` : ''} | <strong>Exported:</strong> {new Date().toLocaleTimeString('en-IN')}
         </div>
         <div style={{ display: 'flex', gap: '20px', marginTop: '10px', fontSize: '11px' }}>
           <span><strong>Total Students Practiced:</strong> {totalPracticedCount}</span>
@@ -1276,19 +1373,21 @@ export default function DailyPracticeSummaryPage() {
         {/* Page Title & Subtitle */}
         <div className="no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <h2 style={{ fontSize: '19px', fontWeight: 800, color: 'var(--text)', margin: 0 }}>
-                📝 Practice Track & Daily Report
+                📝 Practice Track &amp; Performance Report
               </h2>
               <span style={{
-                fontSize: '11px',
-                fontWeight: 700,
-                padding: '2px 8px',
-                borderRadius: '8px',
-                background: 'rgba(16, 185, 129, 0.12)',
-                color: 'var(--success, #10b981)'
+                fontSize: '11.5px',
+                fontWeight: 800,
+                padding: '3px 11px',
+                borderRadius: '999px',
+                background: durationMeta.gradient,
+                color: '#ffffff',
+                letterSpacing: '0.3px',
+                boxShadow: '0 2px 6px rgba(15, 23, 42, 0.14)'
               }}>
-                Multi-Day Duration & Topic Breadth
+                {durationMeta.icon} {durationMeta.badgeText}
               </span>
             </div>
             <p style={{ fontSize: '12.5px', color: 'var(--text-muted)', margin: '4px 0 0 0' }}>
@@ -1499,14 +1598,14 @@ export default function DailyPracticeSummaryPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span style={{
                 fontSize: '11.5px',
-                fontWeight: 700,
+                fontWeight: 800,
                 padding: '4px 10px',
                 borderRadius: '6px',
-                background: 'rgba(59, 130, 246, 0.12)',
-                color: 'var(--primary, #3b82f6)',
-                border: '1px solid rgba(59, 130, 246, 0.25)'
+                background: durationMeta.bg,
+                color: durationMeta.color,
+                border: `1px solid ${durationMeta.border}`
               }}>
-                📅 {formatDurationLabel()}
+                {durationMeta.icon} {durationMeta.label}: {formatDurationLabel()}
               </span>
               <button
                 type="button"
