@@ -19,6 +19,7 @@ import {
   QUESTION_TYPE_MAP,
   canonicalizeQuestionAnswers,
   normalizeBloomLevel,
+  extractAssertionAndReason,
 } from '@/lib/questionTypes';
 import { isTopicPurelyQualitative } from '@/lib/curriculumGuard';
 import { areQuestionsTooSimilar } from '@/lib/questionSimilarity';
@@ -184,6 +185,16 @@ async function main() {
     const resolvedMarks =
       QUESTION_TYPE_MAP[canonicalType]?.defaultMarks ?? (Number(raw.marks) > 0 ? Number(raw.marks) : 4);
 
+    const extractedOar =
+      canonicalType === 'OAR'
+        ? extractAssertionAndReason({
+            text: String(raw.text || ''),
+            assertion: String(raw.assertion || ''),
+            reason: String(raw.reason || ''),
+            type: 'OAR',
+          })
+        : { assertion: String(raw.assertion || '').trim(), reason: String(raw.reason || '').trim() };
+
     const candidateDoc: any = {
       questionCode: String(raw.questionCode || `${counterId}-${90001 + i}`).trim(),
       type: canonicalType,
@@ -192,8 +203,8 @@ async function main() {
       correctAnswer: canonicalAns,
       correctAnswers: canonicalAnsList,
       numericalValue: raw.numericalValue,
-      assertion: String(raw.assertion || '').trim(),
-      reason: String(raw.reason || '').trim(),
+      assertion: extractedOar.assertion.trim(),
+      reason: extractedOar.reason.trim(),
       solution: String(raw.solution || raw.explanation || '').trim(),
       explanation: String(raw.explanation || raw.solution || '').trim(),
       difficulty: resolvedDiff,

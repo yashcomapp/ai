@@ -6,7 +6,7 @@ import { verifyRole, isStudentLimited } from '@/lib/auth';
 import { QuestionRepository } from '@/repositories/question.repository';
 import { PracticeService } from '@/services/practice.service';
 import { EvaluationService } from '@/services/evaluation.service';
-import { shuffleArray, isObjectiveType, isSingleChoiceType, isMultipleChoiceType, isAssertionReasonType, isQuestionQuarantined, DEFAULT_ASSERTION_REASON_OPTIONS, isQuestionInVault, validateQuestion, evaluateQuestionAnswer, parseAnswerList } from '@/lib/questionTypes';
+import { shuffleArray, isObjectiveType, isSingleChoiceType, isMultipleChoiceType, isQuestionQuarantined, isQuestionInVault, validateQuestion, evaluateQuestionAnswer, parseAnswerList } from '@/lib/questionTypes';
 import { evaluateQuestionConsistency } from '@/app/api/admin/questions/handlers/auditConsistency';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { getRequiredConfidence } from '@/lib/studentDb';
@@ -25,49 +25,7 @@ async function getQuestionsByTopic(topicCode: string) {
  * Strips answer keys, solutions, and option-level correctness flags before sending questions to the client.
  */
 function sanitizePracticeQuestion(q: any) {
-  let assertion = q.assertion || '';
-  let reason = q.reason || '';
   let options = q.options || [];
-
-  if (isAssertionReasonType(q.type)) {
-    if ((!assertion || !reason) && q.text) {
-      const textStr = String(q.text);
-      const assertionMatch = textStr.match(/Assertion\s*(?:\(A\))?\s*[:\-]?\s*([\s\S]*?)(?=Reason\s*(?:\(R\))?\s*[:\-]|$)/i);
-      const reasonMatch = textStr.match(/Reason\s*(?:\(R\))?\s*[:\-]?\s*([\s\S]*)$/i);
-
-      if (!assertion && assertionMatch && assertionMatch[1]) {
-        assertion = assertionMatch[1].trim().replace(/^Assertion\s*(?:\(A\))?\s*[:\-]?\s*/i, '');
-      }
-      if (!reason && reasonMatch && reasonMatch[1]) {
-        reason = reasonMatch[1].trim().replace(/^Reason\s*(?:\(R\))?\s*[:\-]?\s*/i, '');
-      }
-
-      if (!assertion && q.text) {
-        const parts = textStr.split(/Reason\s*(?:\(R\))?\s*[:\-]|R\./i);
-        if (parts.length >= 2) {
-          assertion = parts[0].replace(/Assertion\s*(?:\(A\))?\s*[:\-]|A\./i, '').trim();
-          if (!reason) reason = parts[1].trim();
-        } else {
-          assertion = textStr;
-        }
-      }
-    }
-
-    const isCorruptedCharArray =
-      Array.isArray(options) &&
-      options.length > 10 &&
-      options.every((o: any) => typeof o === 'string' && o.length <= 1);
-    if (isCorruptedCharArray && !reason) {
-      reason = options.join('');
-    }
-    if (!options || options.length === 0 || isCorruptedCharArray) {
-      options = DEFAULT_ASSERTION_REASON_OPTIONS.map((optText, idx) => ({
-        text: optText,
-        value: String.fromCharCode(65 + idx)
-      }));
-    }
-  }
-
   if (Array.isArray(options)) {
     options = options.map((opt: any) => {
       if (typeof opt === 'object' && opt !== null) {
@@ -84,8 +42,8 @@ function sanitizePracticeQuestion(q: any) {
     text: q.text || q.assertion || '',
     type: q.type || 'OSC',
     options,
-    assertion,
-    reason,
+    assertion: q.assertion || '',
+    reason: q.reason || '',
     difficulty: q.difficulty || 'medium',
     bloomLevel: q.bloomLevel || 'Understand'
   };

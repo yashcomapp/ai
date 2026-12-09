@@ -1811,6 +1811,12 @@ export function validateQuestion(q: any, questionType: 'objective' | 'subjective
   checkMathDelimiters(q.text, 'question text');
   checkMathDelimiters(q.solution || q.explanation, 'solution');
   if (Array.isArray(q.options)) {
+    const isCorruptedCharArray =
+      q.options.length > 10 &&
+      q.options.every((o: any) => typeof o === 'string' && o.length <= 1);
+    if (isCorruptedCharArray) {
+      errors.push('Corrupted options array: single-character string spread detected.');
+    }
     q.options.forEach((opt: any, idx: number) => {
       checkMathDelimiters(typeof opt === 'object' ? opt.text : opt, `Option ${String.fromCharCode(65 + idx)}`);
     });
@@ -1871,6 +1877,21 @@ export function validateQuestion(q: any, questionType: 'objective' | 'subjective
       const correctNorm = String(q.correctAnswer || '').trim().toUpperCase();
       if (!['A', 'B', 'C', 'D'].includes(correctNorm)) {
         errors.push('Correct answer for Assertion-Reason must be A, B, C, or D.');
+      }
+      if (!Array.isArray(q.options) || q.options.length !== 4) {
+        errors.push('Assertion-Reason questions must have exactly 4 options.');
+      }
+      const extracted = extractAssertionAndReason({
+        text: q.text,
+        assertion: q.assertion,
+        reason: q.reason,
+        type: 'OAR',
+      });
+      if (!extracted.assertion || !extracted.assertion.trim()) {
+        errors.push('Assertion-Reason question is missing Assertion (A) text.');
+      }
+      if (!extracted.reason || !extracted.reason.trim()) {
+        errors.push('Assertion-Reason question is missing Reason (R) text.');
       }
     } else if (canonicalType === 'ONE' || canonicalType === 'OFB') {
       if (!q.correctAnswer || !String(q.correctAnswer).trim()) {

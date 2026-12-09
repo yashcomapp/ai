@@ -4,7 +4,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { verifyRole } from '@/lib/auth';
 import { QuestionRepository } from '@/repositories/question.repository';
 import { ChunkedBatch } from '@/lib/firebase/batch';
-import { validateQuestion, normalizeBloomLevel, OBJECTIVE_QUESTION_TYPES, SUBJECTIVE_QUESTION_TYPES, QUESTION_TYPE_MAP, cleanStringForMatch, toCanonicalQuestionType, isObjectiveType, isSubjectiveType, stripCitations, canonicalizeQuestionAnswers, isQuestionInVault, isMultipleChoiceType } from '@/lib/questionTypes';
+import { validateQuestion, normalizeBloomLevel, OBJECTIVE_QUESTION_TYPES, SUBJECTIVE_QUESTION_TYPES, QUESTION_TYPE_MAP, cleanStringForMatch, toCanonicalQuestionType, isObjectiveType, isSubjectiveType, stripCitations, canonicalizeQuestionAnswers, isQuestionInVault, isMultipleChoiceType, extractAssertionAndReason, DEFAULT_ASSERTION_REASON_OPTIONS } from '@/lib/questionTypes';
 import { validateBatchDistinctness, areQuestionsTooSimilar } from '@/lib/questionSimilarity';
 import { validateQuestionCurriculum } from '@/lib/curriculumGuard';
 import { getFromCache, setInCache, updateCachedEntriesByPrefix } from '@/lib/firebase/cache';
@@ -552,7 +552,24 @@ export async function POST(req: NextRequest) {
         }
 
         const resolvedMarks = QUESTION_TYPE_MAP[p.typeCode]?.defaultMarks ?? QUESTION_TYPE_MAP[normalizedQType]?.defaultMarks ?? marksMap[normalizedQType] ?? (Number(item.marks) > 0 ? Number(item.marks) : 4);
-        const cleanOptions = Array.isArray(item.options) ? item.options.map((opt: any) => stripCitations(opt)) : [];
+        let cleanOptions = Array.isArray(item.options) ? item.options.map((opt: any) => stripCitations(opt)) : [];
+        let resolvedAssertion = stripCitations(item.assertion || '');
+        let resolvedReason = stripCitations(item.reason || '');
+        if (p.typeCode === 'OAR') {
+          if (cleanOptions.length === 0) {
+            cleanOptions = [...DEFAULT_ASSERTION_REASON_OPTIONS];
+          }
+          if (!resolvedAssertion || !resolvedReason) {
+            const extractedOar = extractAssertionAndReason({
+              text: stripCitations(item.text),
+              assertion: resolvedAssertion,
+              reason: resolvedReason,
+              type: 'OAR',
+            });
+            if (!resolvedAssertion) resolvedAssertion = extractedOar.assertion || '';
+            if (!resolvedReason) resolvedReason = extractedOar.reason || '';
+          }
+        }
 
         // Curriculum Guard (Middle/Secondary School Boundaries & Zero-Invented-Numericals)
         const currValidation = validateQuestionCurriculum({
@@ -586,16 +603,16 @@ export async function POST(req: NextRequest) {
           options: cleanOptions,
           correctAnswer: stripCitations(canonicalAns),
           correctAnswers: canonicalAnsList.map((ans: any) => stripCitations(ans)),
-          assertion: stripCitations(item.assertion || ''),
-          reason: stripCitations(item.reason || ''),
+          assertion: resolvedAssertion,
+          reason: resolvedReason,
           solution: stripCitations(item.solution || item.explanation || ''),
           explanation: stripCitations(item.explanation || item.solution || ''),
           difficulty: resolvedDiff,
           bloomLevel: normalizeBloomLevel(item.bloomLevel, item.difficulty, normalizedQType),
           board: finalBoard,
           boardCode: p.boardCode,
-          class: p.cleanClass,
-          subject: item.subjectName || item.subject,
+          class: String(p.cleanClass),
+          subject: item.subjectName || item.subject || p.subjectCode,
           subjectCode: p.subjectCode,
           chapterNumber: chapterPart,
           topicNumber: topicPart,
