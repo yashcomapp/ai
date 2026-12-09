@@ -30,30 +30,37 @@ function sanitizePracticeQuestion(q: any) {
   let options = q.options || [];
 
   if (isAssertionReasonType(q.type)) {
-    if (!assertion && !reason && q.text) {
+    if ((!assertion || !reason) && q.text) {
       const textStr = String(q.text);
-      const assertionMatch = textStr.match(/Assertion\s*[:\-]?\s*([^R]*(?:R(?!eason)[^R]*)*)(?=Reason:|$)/i);
-      const reasonMatch = textStr.match(/Reason\s*[:\-]?\s*(.*)$/is);
+      const assertionMatch = textStr.match(/Assertion\s*(?:\(A\))?\s*[:\-]?\s*([\s\S]*?)(?=Reason\s*(?:\(R\))?\s*[:\-]|$)/i);
+      const reasonMatch = textStr.match(/Reason\s*(?:\(R\))?\s*[:\-]?\s*([\s\S]*)$/i);
 
-      if (assertionMatch && assertionMatch[1]) {
-        assertion = assertionMatch[1].trim().replace(/^Assertion\s*[:\-]?\s*/i, '');
+      if (!assertion && assertionMatch && assertionMatch[1]) {
+        assertion = assertionMatch[1].trim().replace(/^Assertion\s*(?:\(A\))?\s*[:\-]?\s*/i, '');
       }
-      if (reasonMatch && reasonMatch[1]) {
-        reason = reasonMatch[1].trim().replace(/^Reason\s*[:\-]?\s*/i, '');
+      if (!reason && reasonMatch && reasonMatch[1]) {
+        reason = reasonMatch[1].trim().replace(/^Reason\s*(?:\(R\))?\s*[:\-]?\s*/i, '');
       }
 
       if (!assertion && q.text) {
-        const parts = textStr.split(/Reason:|R\./i);
+        const parts = textStr.split(/Reason\s*(?:\(R\))?\s*[:\-]|R\./i);
         if (parts.length >= 2) {
-          assertion = parts[0].replace(/Assertion:|A\./i, '').trim();
-          reason = parts[1].trim();
+          assertion = parts[0].replace(/Assertion\s*(?:\(A\))?\s*[:\-]|A\./i, '').trim();
+          if (!reason) reason = parts[1].trim();
         } else {
           assertion = textStr;
         }
       }
     }
 
-    if (!options || options.length === 0) {
+    const isCorruptedCharArray =
+      Array.isArray(options) &&
+      options.length > 10 &&
+      options.every((o: any) => typeof o === 'string' && o.length <= 1);
+    if (isCorruptedCharArray && !reason) {
+      reason = options.join('');
+    }
+    if (!options || options.length === 0 || isCorruptedCharArray) {
       options = DEFAULT_ASSERTION_REASON_OPTIONS.map((optText, idx) => ({
         text: optText,
         value: String.fromCharCode(65 + idx)
