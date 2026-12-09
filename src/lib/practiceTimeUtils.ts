@@ -12,7 +12,14 @@ interface QuestionTimeProfile {
 
 function getQuestionTimeProfile(q: any): QuestionTimeProfile {
   const type = String(q?.type || q?.questionType || '').toLowerCase();
-  const text = String(q?.text || q?.assertion || '');
+  const rawText = String(q?.text || q?.assertion || '');
+  // Strip inline SVG/HTML markup so SVG attributes (width="...", =) and tag length
+  // do not falsely classify conceptual/factual diagram questions as numericals.
+  const text = rawText
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
   const isMath = text.includes('\\frac') || text.includes('\\sqrt') || text.includes('\\int') || text.includes('=') || /[0-9]+\s*[\+\-\*\/]\s*[0-9]+/.test(text);
 
   // 1. Numerical / Calculative / HOTS (Minimum 45s, Ideal 90s)
@@ -103,8 +110,10 @@ export function evaluateSessionSincerity(params: {
   } else if (durationSpent >= idealTimeSeconds * 0.70) {
     sincerityPacingScore = 100;
   } else if (durationSpent >= minRealisticTimeSeconds) {
+    // Student met or exceeded the minimum deliberation threshold: scale between 78 and 100
+    // so non-rushed sessions with clean proctoring never falsely trip the < 75 integrity gate.
     const ratio = (durationSpent - minRealisticTimeSeconds) / Math.max(1, (idealTimeSeconds * 0.70 - minRealisticTimeSeconds));
-    sincerityPacingScore = Math.round(60 + ratio * 40);
+    sincerityPacingScore = Math.round(78 + Math.min(1, ratio) * 22);
   } else {
     // Rushed under minimum reading speed (severe penalty to reflect lack of deliberation)
     const severity = Math.max(0.05, durationSpent / minRealisticTimeSeconds);
