@@ -582,17 +582,15 @@ export class PracticeService {
       }
     }
 
-    // Strict Combined Honesty Score:
-    // Combines proctoring integrity, reading/deliberation pacing, sustained away-time, and camera presence.
+    // Strict Proctoring Honesty Score:
+    // Combines proctoring integrity, sustained away-time, and camera presence.
+    // Pacing/rushed deliberation is enforced independently via `isRushedSession` (`sincerity.isSolvedTooFast`).
     const awaySeconds = Math.max(0, Number(awayTimeSeconds) || 0);
     const awayPenalty = awaySeconds > 10 ? Math.min(40, Math.ceil((awaySeconds - 10) / 15) * 10) : 0;
-    let effectiveHonestyScore = Math.max(0, Math.min(integrityScore, sincerity.sincerityPacingScore) - awayPenalty);
+    let effectiveHonestyScore = Math.max(0, integrityScore - awayPenalty);
     if (cameraActive === false) {
       effectiveHonestyScore = Math.min(effectiveHonestyScore, 60);
       if (suspiciousLevel === 'green') suspiciousLevel = 'yellow';
-    }
-    if (sincerity.isSolvedTooFast && suspiciousLevel === 'green') {
-      suspiciousLevel = 'yellow';
     }
     if (effectiveHonestyScore < 75) {
       suspiciousLevel = 'red';
