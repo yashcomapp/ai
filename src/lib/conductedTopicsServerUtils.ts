@@ -1,5 +1,6 @@
 import { adminDb } from '@/lib/firebase/admin';
 import { getFromCache, setInCache } from '@/lib/firebase/cache';
+import { ReportCacheManager } from '@/lib/reportCache';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { normalizeTopicCode, deriveTopicCodeFromQuestionCode } from '@/lib/questionTypes';
 import { isExamConductedOrPast } from '@/lib/dashboardMetrics';
@@ -39,7 +40,7 @@ export async function getConductedTopicCodesForBatches(
   const cleanBatchIds = Array.from(new Set((batchIds || []).filter(Boolean)));
   if (cleanBatchIds.length === 0) return result;
 
-  const uncachedBatchIds: string[] = [];
+  const memMissBatchIds: string[] = [];
   cleanBatchIds.forEach(bId => {
     const cacheKey = `batch_conducted_topics_v3_${bId}`;
     if (!options.bypassCache) {
@@ -49,8 +50,30 @@ export async function getConductedTopicCodesForBatches(
         return;
       }
     }
-    uncachedBatchIds.push(bId);
+    memMissBatchIds.push(bId);
   });
+
+  if (memMissBatchIds.length === 0) {
+    return result;
+  }
+
+  const uncachedBatchIds: string[] = [];
+  if (!options.bypassCache) {
+    await Promise.all(
+      memMissBatchIds.map(async bId => {
+        const cacheKey = `batch_conducted_topics_v3_${bId}`;
+        const persisted = await ReportCacheManager.getReport<string[]>(cacheKey);
+        if (persisted && Array.isArray(persisted)) {
+          setInCache(cacheKey, persisted, 60000);
+          result.set(bId, new Set(persisted));
+          return;
+        }
+        uncachedBatchIds.push(bId);
+      })
+    );
+  } else {
+    uncachedBatchIds.push(...memMissBatchIds);
+  }
 
   if (uncachedBatchIds.length === 0) {
     return result;
@@ -203,8 +226,10 @@ export async function getConductedTopicCodesForBatches(
       const leafTopics = resolveLeafTopicCodes(rawTopicCodes);
       result.set(bId, leafTopics);
 
-      // Cache for 60 seconds
-      setInCache(`batch_conducted_topics_v3_${bId}`, Array.from(leafTopics), 60000);
+      // Cache for 60s in-memory + 10m persistent Firestore cache across instances
+      const leafArr = Array.from(leafTopics);
+      setInCache(`batch_conducted_topics_v3_${bId}`, leafArr, 60000);
+      await ReportCacheManager.setReport(`batch_conducted_topics_v3_${bId}`, leafArr, 600);
     })
   );
 

@@ -7,7 +7,7 @@ import { AttemptRepository } from '@/repositories/attempt.repository';
 import { ProctoringViolations, QuestionDetail, ExamAttempt, ViolationLogEntry } from '@/types/attempt.types';
 import { deriveTopicCodeFromQuestionCode, isMultipleChoiceType, parseAnswerList, resolveOptionDisplayText, getOptionText, toCanonicalQuestionType, CANONICAL_OBJECTIVE_TYPES } from '@/lib/questionTypes';
 import { invalidateCache } from '@/lib/firebase/cache';
-import { refreshStudentCorePartial, invalidateStudentComputedCaches } from '@/lib/studentDb';
+import { refreshStudentCorePartial } from '@/lib/studentDb';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { ChunkedBatch } from '@/lib/firebase/batch';
 import { getMidnightIST } from '@/lib/dateUtils';
@@ -539,10 +539,9 @@ export class AttemptService {
       };
     });
 
-    // Incrementally refresh only exam-affected slices of student_core (admin caches rely on 10-15m TTL)
+    // Incrementally refresh only exam-affected slices of student_core (also invalidates computed caches)
     try {
       await refreshStudentCorePartial(studentCode, { scope: 'exam' });
-      invalidateStudentComputedCaches(studentCode);
     } catch (e) {}
 
     return result;

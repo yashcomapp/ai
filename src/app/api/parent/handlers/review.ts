@@ -9,6 +9,7 @@ import { getDateKeyIST } from '@/lib/dateUtils';
 import { MasteryService } from '@/services/mastery.service';
 import { ExamService } from '@/services/exam.service';
 import { getFromCache, setInCache, invalidateCache } from '@/lib/firebase/cache';
+import { invalidateStudentComputedCaches } from '@/lib/studentDb';
 import { resolveParentStudentCodes } from '@/lib/dashboardDbUtils';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { deriveScoreMetrics } from '@/lib/scoreUtils';
@@ -929,13 +930,16 @@ export async function POST(req: NextRequest) {
     }
 
     if (success) {
-      // Invalidate in-memory parent reviews and student results cache
+      // Invalidate in-memory + persistent parent/student caches
       invalidateCache(`parent_reviews_${childStudentCode}`);
       invalidateCache(`student_results_${childStudentCode}`);
       invalidateCache(childStudentCode);
-
-      // Invalidate parent pending / sincerity report caches
-      await ReportCacheManager.invalidateReport('parent-sincerity-report').catch(() => null);
+      invalidateStudentComputedCaches(childStudentCode);
+      const safeParentKey = (parentEmail || 'unknown').toLowerCase().trim().replace(/[^a-z0-9_-]/g, '_');
+      await Promise.all([
+        ReportCacheManager.invalidateReport('parent-sincerity-report').catch(() => null),
+        ReportCacheManager.invalidatePattern(`parent_dash_${safeParentKey}`).catch(() => null)
+      ]);
 
       // Write parent sincerity log with 2-point camera verification & duration
       const resolvedDuration = Number(body.reviewDurationSeconds ?? body.durationSeconds) || 0;

@@ -389,6 +389,7 @@ export async function refreshStudentCorePartial(
   const cached = getFromCache<StudentCoreData>(fullKey);
   if (!cached) {
     invalidateCache(studentCode);
+    invalidateStudentComputedCaches(studentCode);
     return;
   }
 
@@ -1256,7 +1257,7 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
       };
 
       setInCache(cacheKey, result, 45000); // 45s in-memory TTL (bounds multi-instance freshness)
-      await ReportCacheManager.setReport(`student_dash_${studentCode}_${rangeDays}`, result, 900); // 15m persistent Firestore cache
+      await ReportCacheManager.setReport(`student_dash_${studentCode}_${rangeDays}`, result, 3600); // 1h persistent Firestore cache
       return result;
     } catch (error: any) {
       console.error('getDashboardData error:', error);
@@ -1591,7 +1592,7 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
   };
 
   setInCache(cacheKey, result, 300000); // 5 min in-memory TTL (invalidated/patched on submit)
-  await ReportCacheManager.setReport(learnKey, result, 900); // 15m persistent Firestore cache
+  await ReportCacheManager.setReport(learnKey, result, 14400); // 4h persistent Firestore cache (invalidated on submit)
   return result;
 }
 

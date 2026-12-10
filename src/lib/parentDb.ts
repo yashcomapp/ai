@@ -7,6 +7,7 @@ import { getConductedTopicCodesForStudent } from '@/lib/conductedTopicsServerUti
 import { getCachedSyllabusTopicsMap, fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { calculateProctoringIntegrityScore } from '@/lib/proctoring';
 import { getFromCache, setInCache, getCachedBatches } from '@/lib/firebase/cache';
+import { ReportCacheManager } from '@/lib/reportCache';
 import { deduplicateAssignments, resolveIntegrityScore, calculateTimeLogSummary, resolveParentStudentCodes } from '@/lib/dashboardDbUtils';
 import { getAssignmentsForBatches } from '@/services/exam.service';
 import { deriveScoreMetrics, deriveScorePercent } from '@/lib/scoreUtils';
@@ -20,9 +21,16 @@ export async function getParentDashboardData(
   bypassCache: boolean = false
 ) {
   const cacheKey = `parent_dashboard_fn_${parentEmail || 'unknown'}_${selectedStudentCode || 'all'}_${rangeDays}`;
+  const safeParentKey = (parentEmail || 'unknown').toLowerCase().trim().replace(/[^a-z0-9_-]/g, '_');
+  const reportCacheKey = `parent_dash_${safeParentKey}_${selectedStudentCode || 'all'}_${rangeDays}`;
   if (!bypassCache) {
     const cached = getFromCache<any>(cacheKey);
     if (cached) return cached;
+    const persisted = await ReportCacheManager.getReport<any>(reportCacheKey);
+    if (persisted) {
+      setInCache(cacheKey, persisted, 45000);
+      return persisted;
+    }
   }
 
   // Resolve child list
@@ -915,5 +923,6 @@ export async function getParentDashboardData(
   };
 
   setInCache(cacheKey, result, 45000); // 45s in-memory TTL (bounds multi-instance freshness)
+  await ReportCacheManager.setReport(reportCacheKey, result, 3600); // 1h persistent Firestore cache
   return result;
 }
