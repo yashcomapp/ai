@@ -62,9 +62,26 @@ interface StudentRemarkEvaluation {
   border?: string;
 }
 
+interface BatchPracticeMeans {
+  meanSessions: number;
+  meanTimeSpent: number;
+}
+
+function computeBatchPracticeMeans(activeStudents: StudentSummary[]): BatchPracticeMeans {
+  const count = activeStudents.length;
+  if (count === 0) return { meanSessions: 0, meanTimeSpent: 0 };
+  const totalSessions = activeStudents.reduce((sum, s) => sum + s.sessionsCount, 0);
+  const totalTime = activeStudents.reduce((sum, s) => sum + s.totalTimeSpent, 0);
+  return {
+    meanSessions: totalSessions / count,
+    meanTimeSpent: totalTime / count
+  };
+}
+
 function evaluateStudentPracticeRemark(
   s: StudentSummary,
-  durationDays: number
+  durationDays: number,
+  batchMeans?: BatchPracticeMeans
 ): StudentRemarkEvaluation {
   const totalTopics = s.totalAssignedTopics || 0;
   const attemptedTopics = s.topicsAttemptedCount || 0;
@@ -253,19 +270,20 @@ function evaluateStudentPracticeRemark(
   }
 
   // Case 3: Single Day duration (durationDays <= 1)
-  // Step 3A: Minimal Effort (Only 1 set practiced today, ~6 questions)
-  if (s.sessionsCount <= 1) {
-    if (s.avgAccuracy >= 80) {
-      return {
-        text: '🌱 आज शुरुआत हुई, और सेट्स करें',
-        badgeType: 'irregular',
-        bg: '#ffedd5',
-        color: '#c2410c',
-        border: '1.5px solid #fdba74'
-      };
-    }
+  // Strict Mean & Minimum Effort Gate when assigned topics are still pending:
+  // Never praise students who did <= 2 sets, < 10 minutes, or below batch mean on both sessions & time.
+  const isBelowBatchMean = Boolean(
+    batchMeans &&
+    batchMeans.meanSessions > 0 &&
+    batchMeans.meanTimeSpent > 0 &&
+    s.sessionsCount < batchMeans.meanSessions &&
+    s.totalTimeSpent < batchMeans.meanTimeSpent
+  );
+  if (s.sessionsCount <= 2 || s.totalTimeSpent < 600 || isBelowBatchMean) {
     return {
-      text: '💡 आज का अभ्यास कम, और समय दें',
+      text: s.avgAccuracy < 50
+        ? '⚠️ मेहनत की सख्त कमी, ध्यानपूर्वक अभ्यास करें'
+        : '⚠️ मेहनत की सख्त कमी, अभ्यास व समय बढ़ाएं',
       badgeType: 'needs_practice',
       bg: '#fee2e2',
       color: '#991b1b',
@@ -273,36 +291,7 @@ function evaluateStudentPracticeRemark(
     };
   }
 
-  // Step 3B: Moderate Practice (2 sets practiced today, ~12 questions)
-  if (s.sessionsCount === 2) {
-    if (s.avgAccuracy >= 80 && (s.avgHonesty ?? 100) >= 75) {
-      return {
-        text: '✅ आज अच्छा अभ्यास, गति बनाए रखें',
-        badgeType: 'strong',
-        bg: '#e0f2fe',
-        color: '#0369a1',
-        border: '1.5px solid #7dd3fc'
-      };
-    }
-    if (s.avgAccuracy >= 50) {
-      return {
-        text: '🌱 आज 2 सेट्स किए, Accuracy सुधारें',
-        badgeType: 'sincere',
-        bg: '#fef9c3',
-        color: '#854d0e',
-        border: '1.5px solid #fde047'
-      };
-    }
-    return {
-      text: '💡 आज का अभ्यास कम, ध्यानपूर्वक करें',
-      badgeType: 'needs_practice',
-      bg: '#fee2e2',
-      color: '#991b1b',
-      border: '1.5px solid #fca5a5'
-    };
-  }
-
-  // Step 3C: Solid / High Practice Volume (>= 3 sets practiced today)
+  // Step 3C: Solid / High Practice Volume (>= 3 sets, >= 10 mins, and not below batch mean)
   if (s.sessionsCount >= 3 && s.totalQuestions >= 18 && s.avgAccuracy >= 85 && honestyScore >= 88) {
     return {
       text: '🌟 आज भरपूर अभ्यास, शानदार प्रदर्शन',
@@ -954,11 +943,12 @@ export default function DailyPracticeSummaryPage() {
     container.style.opacity = '1';
 
     const isPerformanceRanked = sortField !== 'name' && sortDirection === 'desc';
+    const exportBatchMeans = computeBatchPracticeMeans(targetActive);
 
     const activeRowsHtml = targetSortedActive.map((s, idx) => {
       const rank = idx + 1;
       const displayName = formatReportStudentName(s.name);
-      const evalResult = evaluateStudentPracticeRemark(s, durationDays);
+      const evalResult = evaluateStudentPracticeRemark(s, durationDays, exportBatchMeans);
       const isRedRemark = evalResult.badgeType === 'negligent' || evalResult.badgeType === 'careless' || evalResult.badgeType === 'backlog' || evalResult.badgeType === 'needs_practice' || evalResult.color === '#991b1b' || evalResult.bg === '#fee2e2';
 
       const rankBadge = isPerformanceRanked
@@ -1999,8 +1989,10 @@ export default function DailyPracticeSummaryPage() {
                       </td>
                     </tr>
                   ) : (
-                    sortedActiveStudents.map((row, idx) => {
-                      const evalResult = evaluateStudentPracticeRemark(row, durationDays);
+                    (() => {
+                      const tableBatchMeans = computeBatchPracticeMeans(activeList);
+                      return sortedActiveStudents.map((row, idx) => {
+                      const evalResult = evaluateStudentPracticeRemark(row, durationDays, tableBatchMeans);
                       const pendingTopics = row.totalAssignedTopics ? Math.max(0, row.totalAssignedTopics - (row.topicsAttemptedCount || 0)) : 0;
                       const isRedRemark = evalResult.badgeType === 'negligent' || evalResult.badgeType === 'careless' || evalResult.badgeType === 'backlog' || evalResult.badgeType === 'needs_practice' || evalResult.color === '#991b1b' || evalResult.bg === '#fee2e2';
 
@@ -2113,7 +2105,8 @@ export default function DailyPracticeSummaryPage() {
                           </td>
                         </tr>
                       );
-                    })
+                    });
+                    })()
                   )}
                 </tbody>
               </table>
