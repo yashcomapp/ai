@@ -8,7 +8,6 @@ import { TopicMasteryRecord, TopicRecommendation } from '@/types/practice.types'
 import { IntegrityService } from '@/services/integrity.service';
 import { MasteryService } from '@/services/mastery.service';
 import { EvaluationService } from '@/services/evaluation.service';
-import { notifyReviewPending } from '@/lib/notifications';
 import { invalidateCache } from '@/lib/firebase/cache';
 import { evaluateSessionSincerity } from '@/lib/practiceTimeUtils';
 import { calculateSrsSchedule } from '@/lib/srsRotation';
@@ -953,23 +952,7 @@ export class PracticeService {
         console.warn('Failed to write masteryExamLog:', logErr);
       }
 
-      // Trigger push notification to Parent if not autonomous
-      if (!isAutonomous) {
-        notifyReviewPending({
-          studentCode,
-          studentName: finalStudentName,
-          topicName: resolvedTopicName,
-          scorePercent,
-          reviewId: logId,
-          startedAt: sessionStartedAt,
-          completedAt: now,
-          durationSpentSec: durationSpent || 0,
-          tabViolations: violations?.tabOutCount || 0,
-          gazeViolations: violations?.lookingAwayCount || 0
-        }).catch(err => {
-          console.error('Error sending review pending notification:', err);
-        });
-      }
+      // Practice submissions are auto-approved; parent approval notifications are not used.
     }
 
     // Incrementally patch student_core cache (1 read) & invalidate derived dashboard/learning views

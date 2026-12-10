@@ -185,10 +185,22 @@ export async function GET(req: NextRequest) {
       adminDb.collection('reviews')
         .where('studentCode', '==', studentCode)
         .get(),
-      // Practice Reviews (always fetch so history is visible to Admins and in student dossier)
-      adminDb.collection('parentReviews')
-        .where('studentCode', '==', studentCode)
-        .get(),
+      // Practice Reviews: skipped for parent callers (practice is auto-approved and never uses parent approvals).
+      // For admin callers (student dossier), project only summary fields to avoid downloading question payloads.
+      parent
+        ? Promise.resolve({ docs: [] as FirebaseFirestore.QueryDocumentSnapshot[] })
+        : adminDb.collection('parentReviews')
+            .where('studentCode', '==', studentCode)
+            .select(
+              'type', 'practiceSessionId', 'topicCode', 'topicName', 'subjectName', 'chapterName',
+              'reviewedByActor', 'startedAt', 'createdAt', 'updatedAt', 'scorePercent', 'correctCount',
+              'totalQuestions', 'score', 'totalMarks', 'percentage', 'masteryBefore', 'masteryAfter',
+              'masteryChange', 'strengths', 'needsAttention', 'suspiciousLevel', 'durationSpent',
+              'idealTimeSeconds', 'minRealisticTimeSeconds', 'sincerityPacingScore', 'isFastFluency',
+              'isSolvedTooFast', 'feedbackBadge', 'parentAdvisory', 'parentAdvisoryMr',
+              'proctoringViolationTriggered'
+            )
+            .get(),
       // Subjective Reviews (always fetch so history is visible to Admins and in student dossier)
       adminDb.collection('subjectiveAttempts')
         .where('studentCode', '==', studentCode)
