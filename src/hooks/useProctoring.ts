@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { calculateHeadPose, checkLookingAway, checkExcessiveMovement, assessSecondaryDeviceRisk, HeadPose, PROCTOR_THRESHOLDS } from '@/utils/headPose';
-import { detectSecondaryDevice } from '@/lib/deviceDetector';
+import { calculateHeadPose, checkLookingAway, checkExcessiveMovement, HeadPose, PROCTOR_THRESHOLDS } from '@/utils/headPose';
 
 export interface ProctoringSnapshot {
   id: string;
@@ -95,16 +94,12 @@ export function useProctoring({
   }, []);
   
   const lookingAwayStartRef = useRef<number | null>(null);
-  const chinDownStartRef = useRef<number | null>(null);
   const headMovementStartRef = useRef<number | null>(null);
   const multipleFacesStartRef = useRef<number | null>(null);
   const noFaceStartRef = useRef<number | null>(null);
   
   const lastNoFaceLogRef = useRef<number>(0);
   const lastMultipleLogRef = useRef<number>(0);
-  const lastPhoneDetectLogRef = useRef<number>(0);
-  const lastPhoneInferenceRef = useRef<number>(0);
-  const isPhoneInferenceBusyRef = useRef<boolean>(false);
 
   const isNumericalRef = useRef(isNumerical);
   useEffect(() => {
@@ -200,25 +195,7 @@ export function useProctoring({
     const lookingAway = checkLookingAway(currentPose);
     setIsLookingAway(lookingAway);
 
-    // Dedicated Chin-Down / Desk-Gaze Detection (operating a second phone on lap or desk)
-    const isChinDown = currentPose.pitch > 15.5;
-    if (isChinDown) {
-      if (!chinDownStartRef.current) {
-        chinDownStartRef.current = now;
-      }
-      const chinDuration = now - chinDownStartRef.current;
-      const deviceRisk = assessSecondaryDeviceRisk(currentPose, landmarks, chinDuration, isNumericalRef.current);
-
-      if (deviceRisk.isSuspicious) {
-        onViolation?.('cell_phone', deviceRisk.reason, null);
-        takeSnapshot('cell_phone', deviceRisk.reason);
-        chinDownStartRef.current = now + 12000; // throttle 12s before next capture
-      }
-    } else {
-      chinDownStartRef.current = null;
-    }
-
-    if (lookingAway && !isChinDown) {
+    if (lookingAway) {
       if (!lookingAwayStartRef.current) {
         lookingAwayStartRef.current = now;
       }
@@ -229,7 +206,7 @@ export function useProctoring({
         takeSnapshot('gaze', 'Looking away from screen');
         lookingAwayStartRef.current = now; // reset to throttle
       }
-    } else if (!isChinDown) {
+    } else {
       lookingAwayStartRef.current = null;
     }
 
@@ -390,33 +367,6 @@ export function useProctoring({
             } finally {
               isProcessing = false;
             }
-          }
-        }
-
-        // Secondary Device (Cell Phone) AI Object Inference loop (every 2.5s)
-        if (now - lastPhoneInferenceRef.current >= 2500 && !isPhoneInferenceBusyRef.current) {
-          if (videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0) {
-            lastPhoneInferenceRef.current = now;
-            isPhoneInferenceBusyRef.current = true;
-            detectSecondaryDevice(videoRef.current)
-              .then(result => {
-                if (result.hasPhone || result.hasBook) {
-                  const nowDetect = Date.now();
-                  if (nowDetect - lastPhoneDetectLogRef.current > 8000) {
-                    lastPhoneDetectLogRef.current = nowDetect;
-                    const confidencePct = Math.round(result.score * 100);
-                    const label = result.detectedLabel === 'book'
-                      ? 'Unauthorized book / reference material detected'
-                      : 'Secondary mobile device detected';
-                    onViolationRef.current?.('cell_phone', `${label} (${confidencePct}% confidence)`, null);
-                    takeSnapshotRef.current('cell_phone', `${label} (${confidencePct}% confidence)`);
-                  }
-                }
-              })
-              .catch(err => console.warn('[proctoring] Device detection error:', err))
-              .finally(() => {
-                isPhoneInferenceBusyRef.current = false;
-              });
           }
         }
 

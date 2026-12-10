@@ -569,12 +569,11 @@ export class PracticeService {
       integrityScore = calcScore;
 
       const tabOut = violations.tabOutCount || 0;
-      const cellPhone = violations.cellPhoneCount || 0;
       const otherViolations = (violations.noFaceCount || 0) + 
                              (violations.lookingAwayCount || 0) + 
                              (violations.multipleFacesCount || 0) + 
                              (violations.headMovementCount || 0);
-      if (cellPhone > 0 || tabOut > 1 || (violations.noFaceCount || 0) > 2 || (violations.lookingAwayCount || 0) > 3 || (tabOut + otherViolations) > 4 || proctoringViolationTriggered) {
+      if (tabOut > 1 || (violations.noFaceCount || 0) > 2 || (violations.lookingAwayCount || 0) > 3 || (tabOut + otherViolations) > 4 || proctoringViolationTriggered) {
         suspiciousLevel = 'red';
       } else if (tabOut > 0 || otherViolations > 0) {
         suspiciousLevel = 'yellow';

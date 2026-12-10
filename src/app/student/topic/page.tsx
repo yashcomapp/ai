@@ -513,7 +513,6 @@ function TopicPracticeContent() {
           },
           proctoringViolationTriggered:
             tabViolations >= 3 ||
-            (proctoringViolations.cellPhone || 0) >= 2 ||
             (noFaceCount + lookingAwayCount) >= 8
         })
       });
