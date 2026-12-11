@@ -218,7 +218,7 @@ export default function AdminLiveMonitorPage() {
       if (typeof document !== 'undefined' && !document.hidden) {
         setOnline();
       }
-    }, 60000);
+    }, 300000);
 
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.hidden) {

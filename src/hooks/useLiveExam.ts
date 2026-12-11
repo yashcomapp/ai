@@ -370,7 +370,7 @@ export function useLiveExam({
       const admins = (data?.activeAdmins || {}) as Record<string, { active?: boolean; updatedAt?: number }>;
       const now = Date.now();
       fsActive = Object.values(admins).some(
-        (entry) => Boolean(entry?.active) && (now - Number(entry?.updatedAt || 0)) < 3 * 60 * 1000
+        (entry) => Boolean(entry?.active) && (now - Number(entry?.updatedAt || 0)) < 6 * 60 * 1000
       );
       updateProctorState();
     }, (err) => {
