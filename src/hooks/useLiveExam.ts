@@ -312,6 +312,7 @@ export function useLiveExam({
   }, [started, examId, studentCode, examType]);
 
   const liveSessionDocRef = useRef<any>(null);
+  const liveSessionIdRef = useRef<string>('');
   const liveSessionActiveRef = useRef<boolean>(false);
   const isProctorActiveRef = useRef<boolean>(false);
   const rtcConnectionRef = useRef<RTCPeerConnection | null>(null);
@@ -341,9 +342,9 @@ export function useLiveExam({
     cellPhone: 0
   });
 
-  // Listen to RTDB proctor presence: ONLY stream live exam metrics to Firestore when an admin is actively watching
+  // Listen to RTDB proctor presence: ONLY stream live exam/practice metrics to Firestore when an admin is actively watching
   useEffect(() => {
-    if (mock || examType === 'practice' || !rtdb || !started) return;
+    if (mock || !rtdb || !started) return;
 
     const proctorPresenceRef = ref(rtdb, 'proctorPresence');
     const unsubscribe = onValue(proctorPresenceRef, (snapshot) => {
@@ -354,7 +355,9 @@ export function useLiveExam({
 
       // If a proctor just came online, immediately publish our current state so we appear on their monitor!
       if (hasActiveProctors && !wasActive && liveSessionDocRef.current && liveSessionActiveRef.current) {
-        flushLiveProctoringSession(pendingUpdatesRef.current || {});
+        const dataToFlush = pendingUpdatesRef.current || {};
+        pendingUpdatesRef.current = null;
+        flushLiveProctoringSession(dataToFlush);
       }
     });
 
@@ -384,7 +387,7 @@ export function useLiveExam({
   };
 
   const flushLiveProctoringSession = async (updates: any) => {
-    if (mock || examType === 'practice') return;
+    if (mock) return;
     if (!liveSessionDocRef.current || !liveSessionActiveRef.current) return;
     try {
       lastSyncTimeRef.current = Date.now();
@@ -396,7 +399,7 @@ export function useLiveExam({
   };
 
   const queueLiveProctoringSession = (updates: any, isUrgent = false) => {
-    if (mock || examType === 'practice') return;
+    if (mock) return;
     if (!liveSessionDocRef.current || !liveSessionActiveRef.current) return;
 
     pendingUpdatesRef.current = { ...(pendingUpdatesRef.current || {}), ...updates };
@@ -434,12 +437,13 @@ export function useLiveExam({
   };
 
   const initLiveProctoringSession = async (stream?: MediaStream | null) => {
-    if (mock || examType === 'practice') return;
+    if (mock) return;
     if (!studentCode || !examId) return;
 
     const sId = getSessionDocId(examId, studentCode);
     const docRef = getLiveSessionRef(sId);
     liveSessionDocRef.current = docRef;
+    liveSessionIdRef.current = sId;
     liveSessionActiveRef.current = true;
     lastSyncTimeRef.current = Date.now();
 
@@ -541,7 +545,6 @@ export function useLiveExam({
       queueLiveProctoringSession({
         currentQuestionIndex,
         answeredCount,
-        violationLogs: violationLogsRef.current,
         violations: {
           tabViolations,
           noFaceCount: proctoringViolations.noFace,
@@ -556,7 +559,7 @@ export function useLiveExam({
   }, [currentQuestionIndex, answeredCount, tabViolations, proctoringViolations, awayTimeTotal, violationLogs]);
 
   const setupWebRTCSignaling = async (stream: MediaStream) => {
-    if (mock || examType === 'practice') return;
+    if (mock) return;
     if (!rtdb) return;
     const sId = getSessionDocId(examId, studentCode);
     const sigRef = ref(rtdb, `webrtcSignaling/${sId}`);
@@ -666,7 +669,7 @@ export function useLiveExam({
     }
     liveSessionActiveRef.current = false;
     cleanupWebRTC();
-    if (mock || examType === 'practice') return;
+    if (mock) return;
 
     if (liveSessionDocRef.current) {
       const finalUpdates = {
@@ -681,7 +684,7 @@ export function useLiveExam({
     }
 
     if (rtdb) {
-      const sId = getSessionDocId(examId, studentCode);
+      const sId = liveSessionIdRef.current || getSessionDocId(examId, studentCode);
       off(ref(rtdb, `webrtcSignaling/${sId}`));
       off(ref(rtdb, `webrtcSignaling/${sId}/callerCandidates`));
       remove(ref(rtdb, `webrtcSignaling/${sId}`)).catch(() => {});

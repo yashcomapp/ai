@@ -101,7 +101,7 @@ function TopicPracticeContent() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const questionContainerRef = useRef<HTMLDivElement>(null);
 
-  // Live Exam client-side controller (In-Memory only for practice, zero Firestore streaming)
+  // Live Exam client-side controller (On-demand admin presence gated via RTDB proctorPresence)
   const {
     tabViolations,
     awayTimeTotal: totalAwaySeconds,
@@ -114,7 +114,7 @@ function TopicPracticeContent() {
     cleanupProctoring
   } = useLiveExam({
     examId: topicCode || '',
-    examName: topicCode || 'Practice Topic',
+    examName: data?.topicName || topicCode || 'Practice Topic',
     studentCode: user?.studentCode || '',
     studentName: user?.name || user?.email || 'Student',
     examType: 'practice',
