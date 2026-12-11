@@ -792,7 +792,10 @@ export async function POST(req: NextRequest) {
     }
 
     const resolvedMarks = marksMap[normalizedQType] ?? (Number(body.marks) > 0 ? Number(body.marks) : 4);
-    const cleanOptions = Array.isArray(options) ? options.map((opt: any) => stripCitations(opt)) : [];
+    let cleanOptions = Array.isArray(options) ? options.map((opt: any) => stripCitations(opt)) : [];
+    if (typeCode === 'OAR' && cleanOptions.length === 0) {
+      cleanOptions = [...DEFAULT_ASSERTION_REASON_OPTIONS];
+    }
 
     // Curriculum Guard (Middle/Secondary School Boundaries & Zero-Invented-Numericals)
     const currValidation = validateQuestionCurriculum({

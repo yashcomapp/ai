@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 import { useMathRender } from '@/hooks/useMathRender';
-import { preprocessMathText, toCanonicalQuestionType, isMultipleChoiceType, robustParseAIJson, validateQuestion, normalizeOptionText, cleanOptionPrefix, cleanStringForMatch, isOptionMatch, shuffleArray, normalizeBloomLevel, BLOOM_TAXONOMY_MAP, stripCitations } from '@/lib/questionTypes';
+import { preprocessMathText, toCanonicalQuestionType, isMultipleChoiceType, robustParseAIJson, validateQuestion, normalizeOptionText, cleanOptionPrefix, cleanStringForMatch, isOptionMatch, shuffleArray, normalizeBloomLevel, BLOOM_TAXONOMY_MAP, stripCitations, DEFAULT_ASSERTION_REASON_OPTIONS, extractAssertionAndReason } from '@/lib/questionTypes';
 import QuestionDisplay, { QuestionStemDisplay, QuestionExplanationDisplay, RichMathText } from '@/components/QuestionDisplay';
 import { highlightModelAnswerKeywords } from '@/lib/questionTypes';
 import { SyllabusSelector } from '@/components/SyllabusSelector';
@@ -1460,6 +1460,9 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     let finalCorrectAnswer = '';
     let finalCorrectAnswers: string[] = [];
 
+    let resolvedAssertion = stripCitations(q.assertion || '');
+    let resolvedReason = stripCitations(q.reason || '');
+
     if (finalType === 'OSC' || finalType === 'OTF' || finalType === 'ONE') {
       let rawAns = String(q.correctAnswer ?? (Array.isArray(q.correctAnswers) ? q.correctAnswers[0] : (q.ans ?? q.answer ?? q.correctOption ?? '')) ?? '').trim();
       const letterMatch = rawAns.match(/^[A-D]$/i);
@@ -1509,7 +1512,18 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     } else if (finalType === 'OAR') {
       const normLetter = String(q.correctAnswer || '').trim().toUpperCase();
       finalCorrectAnswer = ['A', 'B', 'C', 'D'].includes(normLetter) ? normLetter : (normLetter.match(/[A-D]/i)?.[0]?.toUpperCase() || 'A');
-      cleanOptions = [];
+      finalCorrectAnswers = [finalCorrectAnswer];
+      cleanOptions = cleanOptions.length === 4 ? cleanOptions : [...DEFAULT_ASSERTION_REASON_OPTIONS];
+      if (!resolvedAssertion || !resolvedReason) {
+        const extractedOar = extractAssertionAndReason({
+          text: stripCitations(q.text || ''),
+          assertion: resolvedAssertion,
+          reason: resolvedReason,
+          type: 'OAR',
+        });
+        if (!resolvedAssertion) resolvedAssertion = extractedOar.assertion || '';
+        if (!resolvedReason) resolvedReason = extractedOar.reason || '';
+      }
     } else {
       finalCorrectAnswer = String(q.correctAnswer || '').trim();
     }
@@ -1537,8 +1551,8 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       options: cleanOptions,
       correctAnswer: stripCitations(finalCorrectAnswer),
       correctAnswers: finalCorrectAnswers.map(ans => stripCitations(ans)),
-      assertion: stripCitations(q.assertion || ''),
-      reason: stripCitations(q.reason || ''),
+      assertion: resolvedAssertion,
+      reason: resolvedReason,
       solution: stripCitations(q.solution || ''),
       difficulty: q.difficulty || 'medium',
       bloomLevel: normalizeBloomLevel(q.bloomLevel, q.difficulty, finalType),
