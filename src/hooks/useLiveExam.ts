@@ -359,6 +359,8 @@ export function useLiveExam({
         pendingUpdatesRef.current = null;
         flushLiveProctoringSession(dataToFlush);
       }
+    }, (err) => {
+      console.warn('[useLiveExam] proctorPresence listener error:', err);
     });
 
     return () => {
@@ -497,7 +499,9 @@ export function useLiveExam({
         const timeSinceSync = Date.now() - lastSyncTimeRef.current;
         if (timeSinceSync >= 30000) {
           try {
-            await updateLiveSession(docRef, {});
+            const dataToFlush = pendingUpdatesRef.current || {};
+            pendingUpdatesRef.current = null;
+            await updateLiveSession(docRef, dataToFlush);
             lastSyncTimeRef.current = Date.now();
           } catch (e) {
             console.warn('Heartbeat update failed:', e);
