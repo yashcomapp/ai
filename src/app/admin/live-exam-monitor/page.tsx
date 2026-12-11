@@ -76,6 +76,8 @@ export default function AdminLiveMonitorPage() {
 
   // Heartbeat staleness ticker
   const [tickerTime, setTickerTime] = useState(Date.now());
+  const [proctorPresenceStatus, setProctorPresenceStatus] = useState<'connecting' | 'online' | 'error'>('connecting');
+  const [proctorPresenceError, setProctorPresenceError] = useState<string>('');
 
   // Proctoring & Evidence Modal State (includes auto-snapshots & manual captures)
   const [snapshotsModal, setSnapshotsModal] = useState<{
@@ -147,12 +149,32 @@ export default function AdminLiveMonitorPage() {
       console.warn('onDisconnect registration warning:', e);
     }
 
-    const setOnline = () => {
-      set(myPresenceRef, {
-        active: true,
-        email: firebaseUser.email || 'admin',
-        updatedAt: Date.now()
-      }).catch(err => console.warn('Failed to set proctor presence:', err));
+    const setOnline = async () => {
+      try {
+        await set(myPresenceRef, {
+          active: true,
+          email: firebaseUser.email || 'admin',
+          updatedAt: Date.now()
+        });
+        setProctorPresenceStatus('online');
+        setProctorPresenceError('');
+      } catch (err: any) {
+        console.warn('Failed to set proctor presence, refreshing token and retrying:', err);
+        try {
+          await firebaseUser.getIdToken(true);
+          await set(myPresenceRef, {
+            active: true,
+            email: firebaseUser.email || 'admin',
+            updatedAt: Date.now()
+          });
+          setProctorPresenceStatus('online');
+          setProctorPresenceError('');
+        } catch (retryErr: any) {
+          console.error('Proctor presence retry failed:', retryErr);
+          setProctorPresenceStatus('error');
+          setProctorPresenceError(retryErr?.message || 'RTDB write failed');
+        }
+      }
     };
 
     const setOffline = () => {
@@ -908,8 +930,25 @@ export default function AdminLiveMonitorPage() {
 
         {/* Info card */}
         <div id="live-info-section" className="card" style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-light)', padding: '15px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-          <div style={{ fontSize: '13px' }}>
-            <strong>{list.length}</strong> students currently active
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px', fontSize: '13px', flexWrap: 'wrap' }}>
+            <div><strong>{list.length}</strong> students currently active</div>
+            <span
+              title={proctorPresenceError || 'RTDB proctor presence status'}
+              style={{
+                fontSize: '11px',
+                fontWeight: 700,
+                padding: '2px 8px',
+                borderRadius: '10px',
+                background: proctorPresenceStatus === 'online' ? 'rgba(16, 185, 129, 0.14)' : proctorPresenceStatus === 'error' ? 'rgba(239, 68, 68, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+                color: proctorPresenceStatus === 'online' ? 'var(--success)' : proctorPresenceStatus === 'error' ? 'var(--danger)' : 'var(--warning)'
+              }}
+            >
+              {proctorPresenceStatus === 'online'
+                ? '🟢 Proctor Signal Active'
+                : proctorPresenceStatus === 'error'
+                  ? `🔴 Proctor Signal Error${proctorPresenceError ? `: ${proctorPresenceError}` : ''}`
+                  : '🟡 Connecting Proctor Signal...'}
+            </span>
           </div>
           <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
             Sessions drop off automatically 5 minutes after disconnection.
