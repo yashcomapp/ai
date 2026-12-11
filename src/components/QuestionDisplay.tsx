@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
 import Image from 'next/image';
 import {
   formatRichText,
@@ -169,6 +170,11 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
   const [dragStart, setDragStart] = useState({ x: 0, y: 0 });
   const [touchDistance, setTouchDistance] = useState<number | null>(null);
   const [highContrast, setHighContrast] = useState(false);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Reset zoom, pan, and contrast whenever modal opens or media changes
   useEffect(() => {
@@ -224,7 +230,7 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
     return svg;
   }, [media]);
 
-  if (!isOpen || !media) return null;
+  if (!isOpen || !media || !mounted || typeof document === 'undefined') return null;
 
   const handleZoomIn = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -305,15 +311,22 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
     ? (highContrast ? '1px solid #cbd5e1' : '1px solid #334155')
     : (highContrast ? '1px solid #334155' : '1px solid #cbd5e1');
 
-  return (
+  const portalTarget = document.fullscreenElement || document.body;
+
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-label="Figure Inspection Modal"
-      onClick={onClose}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
       style={{
         position: 'fixed',
         inset: 0,
+        width: '100vw',
+        height: '100dvh',
         zIndex: 999999,
         background: 'rgba(10, 15, 29, 0.94)',
         backdropFilter: 'blur(10px)',
@@ -322,6 +335,8 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
         alignItems: 'center',
         justifyContent: 'space-between',
         padding: '16px',
+        boxSizing: 'border-box',
+        overflow: 'hidden',
         userSelect: 'none'
       }}
     >
@@ -329,6 +344,9 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
       <div
         onClick={e => e.stopPropagation()}
         style={{
+          position: 'relative',
+          zIndex: 20,
+          flexShrink: 0,
           width: '100%',
           maxWidth: '960px',
           display: 'flex',
@@ -462,17 +480,26 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={(e) => {
+              e.stopPropagation();
+              onClose();
+            }}
+            onTouchEnd={(e) => {
+              e.stopPropagation();
+            }}
             style={{
               background: 'rgba(239, 68, 68, 0.25)',
-              border: '1px solid rgba(239, 68, 68, 0.4)',
+              border: '1px solid rgba(239, 68, 68, 0.45)',
               color: '#fca5a5',
               borderRadius: '6px',
               padding: '6px 14px',
+              minHeight: '36px',
               fontSize: '13px',
               fontWeight: 700,
               cursor: 'pointer',
-              marginLeft: '4px'
+              marginLeft: '4px',
+              flexShrink: 0,
+              touchAction: 'manipulation'
             }}
             title="Close (Esc)"
           >
@@ -494,6 +521,7 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
         onClick={e => e.stopPropagation()}
         style={{
           flex: 1,
+          minHeight: 0,
           width: '100%',
           maxWidth: '1050px',
           display: 'flex',
@@ -501,6 +529,7 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
           justifyContent: 'center',
           overflow: 'hidden',
           position: 'relative',
+          zIndex: 1,
           cursor: isDragging ? 'grabbing' : (scale > 1 ? 'grab' : 'default'),
           touchAction: 'none'
         }}
@@ -561,6 +590,9 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
       <div
         onClick={e => e.stopPropagation()}
         style={{
+          position: 'relative',
+          zIndex: 20,
+          flexShrink: 0,
           fontSize: '12px',
           color: 'rgba(255, 255, 255, 0.75)',
           background: 'rgba(255, 255, 255, 0.08)',
@@ -576,7 +608,8 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
         <span>💡</span>
         <span>Pinch or use <strong>+</strong> / <strong>−</strong> to zoom • Drag to pan • Toggle <strong>🌓 Contrast</strong> • Tap <strong>✕</strong> or backdrop to close</span>
       </div>
-    </div>
+    </div>,
+    portalTarget
   );
 };
 

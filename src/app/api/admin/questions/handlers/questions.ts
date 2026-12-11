@@ -594,7 +594,9 @@ export async function POST(req: NextRequest) {
           chapterName: finalTopicName
         });
         if (!currValidation.valid) {
-          throw new Error(`Curriculum violation on item #${idx + 1} (${p.typeCode}): ${currValidation.errors.join(' | ')}`);
+          return NextResponse.json({
+            message: `Curriculum violation on item #${idx + 1} (${p.typeCode}): ${currValidation.errors.join(' | ')}`
+          }, { status: 400 });
         }
 
         const { correctAnswer: canonicalAns, correctAnswers: canonicalAnsList } = canonicalizeQuestionAnswers({

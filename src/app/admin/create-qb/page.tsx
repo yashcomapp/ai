@@ -620,25 +620,28 @@ function CreateQBContent() {
   };
 
   const getVaultBreakdown = (count: number) => {
-    if (count === 80) {
-      return { practice: 20, exam: 40, foundation: 20 };
+    if (count === 65) {
+      // SSOT Standard Topic Pack (Rule T & SSOT_VAULT_QUOTAS): 35 Exam + 30 Practice (20 Core Practice + 10 Foundation HOTS)
+      return { practice: 30, exam: 35, corePractice: 20, foundation: 10 };
+    } else if (count === 80) {
+      return { practice: 30, exam: 50, corePractice: 20, foundation: 10 };
     } else if (count === 60) {
-      return { practice: 20, exam: 40 };
+      return { practice: 25, exam: 35 };
     } else if (count === 30) {
       return { practice: 18, exam: 12 };
     } else if (count === 50) {
       return { practice: 20, exam: 30 };
     } else if (count === 90) {
-      return { practice: 20, exam: 40, foundation: 30 };
+      return { practice: 30, exam: 60, corePractice: 20, foundation: 10 };
     } else {
-      const practice = Math.min(20, Math.round(count * 0.3));
+      const practice = Math.min(30, Math.round(count * 0.46));
       const exam = Math.max(0, count - practice);
       return { practice, exam };
     }
   };
 
   const getTotalTargetQuestions = (): number => {
-    const fallbackCount = typeof defaultPerTopicCount === 'number' ? defaultPerTopicCount : (parseInt(String(defaultPerTopicCount), 10) || (questionType === 'subjective' ? 10 : 80));
+    const fallbackCount = typeof defaultPerTopicCount === 'number' ? defaultPerTopicCount : (parseInt(String(defaultPerTopicCount), 10) || (questionType === 'subjective' ? 10 : 65));
     if (selectedTopics.length <= 1) {
       return fallbackCount;
     }
@@ -656,7 +659,7 @@ function CreateQBContent() {
 
   const getEffectiveTopicCounts = (scope: 'all' | 'practice_only' | 'exam_only' = promptScope): Record<string, number> => {
     const map: Record<string, number> = {};
-    const fallbackCount = typeof defaultPerTopicCount === 'number' ? defaultPerTopicCount : (parseInt(String(defaultPerTopicCount), 10) || (questionType === 'subjective' ? 10 : 80));
+    const fallbackCount = typeof defaultPerTopicCount === 'number' ? defaultPerTopicCount : (parseInt(String(defaultPerTopicCount), 10) || (questionType === 'subjective' ? 10 : 65));
     const promptTopics = getPromptTargetTopics();
     promptTopics.forEach(t => {
       const k = topicKey(t);
@@ -751,7 +754,7 @@ function CreateQBContent() {
         topicNumber: t.topicNumber || '',
         topicCode: t.topicCode || ''
       };
-      const count = countsMap ? countsMap[topicKey(t)] : (t.targetQuestions || defaultPerTopicCount || 80);
+      const count = countsMap ? countsMap[topicKey(t)] : (t.targetQuestions || defaultPerTopicCount || 65);
       const countLine = (count !== null && count !== undefined) ? `\nMandatory questions to generate for this topic: ${count}` : '';
       const topicCodeLine = t.topicCode ? `\nTopic Code: ${t.topicCode}` : '';
       return `contextId: ${cid}\nSubject: ${t.subject || ''}\nChapter: ${t.chapterName || ''}\nChapter Number: ${t.chapterNumber || ''}\nTopic: ${t.topic || ''}\nTopic Number: ${t.topicNumber || ''}${topicCodeLine}${countLine}`;
@@ -1037,25 +1040,27 @@ For this batch, generate EXACTLY ${effectiveTargetQs} QUESTIONS tagged strictly 
 `;
       } else {
         const totalPractice = promptTopics.reduce((sum, t) => {
-          const cnt = topicCounts[topicKey(t)] || (Number(defaultPerTopicCount) || 80);
+          const cnt = topicCounts[topicKey(t)] || (Number(defaultPerTopicCount) || 65);
           return sum + getVaultBreakdown(cnt).practice;
         }, 0);
         const totalExam = effectiveTargetQs - totalPractice;
+        const practicePct = Math.round((totalPractice / (effectiveTargetQs || 1)) * 100);
+        const examPct = 100 - practicePct;
         const topicHeader = promptTopics.length === 1
           ? `For each topic (EXACTLY ${effectiveTargetQs} Questions Total), generate and tag questions strictly into the 2 Storage Vaults:`
           : `For each topic, generate and tag questions strictly into the 2 Storage Vaults matching the per-topic quotas specified below (EXACTLY ${effectiveTargetQs} Questions Total across ${promptTopics.length} topics):`;
 
         vaultPartitionGuide = allowNumericals ? `
 ========================================
-UNIVERSAL 2-VAULT PARTITION REQUIREMENT:
+UNIVERSAL 2-VAULT PARTITION REQUIREMENT (SINGLE COMPETITIVE QUALITY STANDARD):
 ========================================
 ${topicHeader}
-1. 🟢 PRACTICE VAULT ("vault": "practice") — EXACTLY ${totalPractice} QUESTIONS TOTAL (~60%):
-   - Dedicated for student self-paced practice, concept mastery, and spaced repetition (SRS).
-   - Distribution: Foundation & Recall (~30%) + Conceptual Reasoning (~40%) + Numerical & Application (~30%).
+1. 🟢 PRACTICE VAULT ("vault": "practice") — EXACTLY ${totalPractice} QUESTIONS TOTAL (~${practicePct}%):
+   - Dedicated for student self-paced adaptive practice, concept mastery, and spaced repetition (includes 20 Core Adaptive Practice + 10 High-Difficulty Foundation/HOTS reasoning questions per standard 65Q topic pack).
+   - Distribution: Foundation & Recall (~30%) + Conceptual Reasoning (~40%) + Numerical & HOTS Application (~30%).
    - Mix: OSC, OMC, OTF, OAR, ONE.
 
-2. 🔵 EXAM VAULT ("vault": "exam") — EXACTLY ${totalExam} QUESTIONS TOTAL (~40%):
+2. 🔵 EXAM VAULT ("vault": "exam") — EXACTLY ${totalExam} QUESTIONS TOTAL (~${examPct}%):
    - Reserved exclusively for teacher classroom tests, chapter tests, and scheduled term exams (must be fresh and unseen by students).
    - Distribution: Core Recall (~25%) + Conceptual Reasoning (~40%) + Numerical & Higher Application (~35%).
    - Mix: OSC, OMC, OTF, OAR, ONE.
@@ -1064,12 +1069,12 @@ ${topicHeader}
 UNIVERSAL 2-VAULT PARTITION REQUIREMENT (THEORY ONLY - ZERO NUMERICALS):
 ========================================
 ${topicHeader}
-1. 🟢 PRACTICE VAULT ("vault": "practice") — EXACTLY ${totalPractice} QUESTIONS TOTAL (~60%):
-   - Dedicated for student self-paced practice, concept mastery, and spaced repetition (SRS).
+1. 🟢 PRACTICE VAULT ("vault": "practice") — EXACTLY ${totalPractice} QUESTIONS TOTAL (~${practicePct}%):
+   - Dedicated for student self-paced adaptive practice, concept mastery, and spaced repetition (includes 20 Core Adaptive Practice + 10 High-Difficulty Foundation/HOTS reasoning questions per standard 65Q topic pack).
    - Distribution: Foundation & Recall (~35%) + Conceptual Reasoning (~40%) + Application & Mechanisms (~25%).
    - Mix: OSC, OMC, OTF, OAR. (NO ONE / NO NUMERICALS).
 
-2. 🔵 EXAM VAULT ("vault": "exam") — EXACTLY ${totalExam} QUESTIONS TOTAL (~40%):
+2. 🔵 EXAM VAULT ("vault": "exam") — EXACTLY ${totalExam} QUESTIONS TOTAL (~${examPct}%):
    - Reserved exclusively for teacher classroom tests, chapter tests, and scheduled term exams (must be fresh and unseen by students).
    - Distribution: Core Recall (~30%) + Conceptual Reasoning (~40%) + Applied Scenarios (~30%).
    - Mix: OSC, OMC, OTF, OAR. (NO ONE / NO NUMERICALS).
@@ -1169,6 +1174,9 @@ CRITICAL RULES & LEVEL/SOURCE FIDELITY:
    - "conceptTag": "concise subtopic or concept name"
 10. ZERO WEB CITATIONS & CLEAN TEXT: Strictly NEVER include web research citations, search footnotes, or citation tags (such as [cite: 1], [cite: 1, 2], [cite: ...]) in "text", "options", "solution", or any other field. All content must be clean, direct textbook prose.
 11. Strict KaTeX Math Formatting: Use \\( ... \\) for inline math and \\[ ... \\] for display math. Double-escape all backslashes (\\\\frac, \\\\pi, \\\\theta). Wrap chemical formulas in \\ce{...}.
+12. COMPETITIVE QUALITY & 3-PART STRUCTURED SOLUTION STANDARD:
+   - Every question across both vaults must meet competitive examination rigor (analytical depth, 4 plausible mutually exclusive options, zero trivial filler).
+   - Every "solution" MUST follow a clear 3-part step-by-step structure: (1) Core Principle / Formula, (2) Step-by-Step Reasoning / Calculation, (3) Final Conclusion.
 
 ========================================
 CRITICAL JSON & MARKDOWN ESCAPING RULES:
@@ -1440,7 +1448,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     let rawType = q.type || 'OSC';
     if (rawType === 'numerical5') rawType = 'numerical';
     const isMultiple = rawType === 'multiple_mcq' || rawType === 'OMC' || ((rawType === 'single_mcq' || rawType === 'OSC') && Array.isArray(q.correctAnswers) && q.correctAnswers.length > 1);
-    const finalType = isMultiple ? 'OMC' : rawType;
+    const finalType = toCanonicalQuestionType(isMultiple ? 'OMC' : rawType);
 
     // 1. Clean options array: strip "A. ", "Option A: ", "(A) ", etc.
     let cleanOptions: string[] = [];
@@ -1452,7 +1460,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     let finalCorrectAnswer = '';
     let finalCorrectAnswers: string[] = [];
 
-    if (finalType === 'OSC' || finalType === 'OTF' || finalType === 'ONE' || finalType === 'single_mcq' || finalType === 'true_false' || finalType === 'numerical') {
+    if (finalType === 'OSC' || finalType === 'OTF' || finalType === 'ONE') {
       let rawAns = String(q.correctAnswer ?? (Array.isArray(q.correctAnswers) ? q.correctAnswers[0] : (q.ans ?? q.answer ?? q.correctOption ?? '')) ?? '').trim();
       const letterMatch = rawAns.match(/^[A-D]$/i);
       const digitMatch = rawAns.match(/^[0-4]$/);
@@ -1475,7 +1483,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       if (cleanOptions.length >= 2) {
         cleanOptions = shuffleArray(cleanOptions);
       }
-    } else if (finalType === 'OMC' || finalType === 'multiple_mcq') {
+    } else if (finalType === 'OMC') {
       const rawAnsList = Array.isArray(q.correctAnswers) ? q.correctAnswers : (q.correctAnswer ? [q.correctAnswer] : []);
       finalCorrectAnswers = rawAnsList.map((rawAns: any) => {
         const str = String(rawAns || '').trim();
@@ -1498,7 +1506,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       if (cleanOptions.length >= 2) {
         cleanOptions = shuffleArray(cleanOptions);
       }
-    } else if (finalType === 'assertion_reason' || finalType === 'OAR') {
+    } else if (finalType === 'OAR') {
       const normLetter = String(q.correctAnswer || '').trim().toUpperCase();
       finalCorrectAnswer = ['A', 'B', 'C', 'D'].includes(normLetter) ? normLetter : (normLetter.match(/[A-D]/i)?.[0]?.toUpperCase() || 'A');
       cleanOptions = [];
@@ -1506,15 +1514,24 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       finalCorrectAnswer = String(q.correctAnswer || '').trim();
     }
 
+    const bCode = getCanonicalBoardCode(selectedBoard);
+    const cleanClass = getCanonicalClass(selectedClass);
+    const sCode = getCanonicalSubjectCode(bCode, cleanClass, targetSubject);
+    const canonicalTCode = (finalTopicCode && String(finalTopicCode).split('-').length >= 5)
+      ? finalTopicCode
+      : getCanonicalTopicCode(bCode, cleanClass, sCode, extractChapterFromTopic(String(resolvedTopicNumber), targetChapterNum), String(resolvedTopicNumber));
+
     return {
-      board: selectedBoard,
-      class: selectedClass,
+      board: getCanonicalBoardName(selectedBoard),
+      boardCode: bCode,
+      class: cleanClass,
       subject: targetSubject,
+      subjectCode: sCode,
       chapter: targetChapterName,
       chapterNumber: targetChapterNum,
       topic: finalTopicName,
       topicNumber: String(resolvedTopicNumber),
-      topicCode: finalTopicCode,
+      topicCode: canonicalTCode,
       type: finalType,
       text: stripCitations(q.text || ''),
       options: cleanOptions,
@@ -1567,20 +1584,30 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     const finalTopicName = matchedTopic ? matchedTopic.topic : resolvedTopicName;
     const finalTopicCode = matchedTopic?.topicCode || ctx.topicCode || '';
 
+    const bCode = getCanonicalBoardCode(selectedBoard);
+    const cleanClass = getCanonicalClass(selectedClass);
+    const sCode = getCanonicalSubjectCode(bCode, cleanClass, targetSubject);
+    const canonicalTCode = (finalTopicCode && String(finalTopicCode).split('-').length >= 5)
+      ? finalTopicCode
+      : getCanonicalTopicCode(bCode, cleanClass, sCode, extractChapterFromTopic(String(resolvedTopicNumber), targetChapterNum), String(resolvedTopicNumber));
+    const canonicalSubjType = toCanonicalQuestionType(q.type || defaultType);
+
     return {
-      board: selectedBoard,
-      class: selectedClass,
+      board: getCanonicalBoardName(selectedBoard),
+      boardCode: bCode,
+      class: cleanClass,
       subject: targetSubject,
+      subjectCode: sCode,
       chapter: targetChapterName,
       chapterNumber: targetChapterNum,
       topic: finalTopicName,
       topicNumber: String(resolvedTopicNumber),
-      topicCode: finalTopicCode,
-      type: q.type || defaultType,
+      topicCode: canonicalTCode,
+      type: canonicalSubjType,
       text: stripCitations(q.text || ''),
       marks: marks,
       difficulty: q.difficulty || 'medium',
-      bloomLevel: normalizeBloomLevel(q.bloomLevel, q.difficulty, q.type || defaultType),
+      bloomLevel: normalizeBloomLevel(q.bloomLevel, q.difficulty, canonicalSubjType),
       answerLines: answerLines,
       keywords: q.keywords || [],
       solution: solText,
@@ -1646,6 +1673,10 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
           marks: Number(q.marks) || 0,
           vault: q.vault || vault,
           conceptTag: q.conceptTag || q.topicName || q.topic || '',
+          requiresFigure: !!q.requiresFigure,
+          imageUrl: q.imageUrl || '',
+          isSolvedExample: !!q.isSolvedExample,
+          isTheorem: !!q.isTheorem,
           ignoreValidation: !!q.ignoreValidation
         };
       });
@@ -1831,6 +1862,11 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       const currResult = validateQuestionCurriculum(q);
       if (!currResult.valid) {
         qErrors.push(...currResult.errors);
+      }
+
+      // SSOT Solution/Explanation Parity Check (matches getQuestionSsotDefects in syllabusStats.ts)
+      if (!q.solution && !q.explanation && (!Array.isArray(q.answerLines) || q.answerLines.length === 0)) {
+        qErrors.push('Missing step-by-step solution/explanation.');
       }
 
       if (qErrors.length > 0) {
@@ -2391,7 +2427,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
 
                 {/* Batch Scope Selector (Fast 2-Batch Partitioning) */}
                 {questionType === 'objective' && (() => {
-                  const breakdown = getVaultBreakdown(getTotalTargetQuestions() || 80);
+                  const breakdown = getVaultBreakdown(getTotalTargetQuestions() || 65);
                   return (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Batch:</span>
@@ -2506,7 +2542,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
 
         {/* Fast Batch Progress Banner */}
         {selectedTopics.length > 0 && questionType === 'objective' && promptScope !== 'all' && (() => {
-          const breakdown = getVaultBreakdown(getTotalTargetQuestions() || 80);
+          const breakdown = getVaultBreakdown(getTotalTargetQuestions() || 65);
           const pLoaded = generatedQuestions.filter(q => q.vault === 'practice').length;
           const eLoaded = generatedQuestions.filter(q => q.vault === 'exam').length;
           return (
