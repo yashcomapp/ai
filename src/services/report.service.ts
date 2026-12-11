@@ -301,7 +301,7 @@ export class ReportService {
       ? `daily_practice_wa_${startDateStr}_${slot}`
       : `daily_practice_wa_${startDateStr}_${endDateStr}_${slot}`;
 
-    if (!forceRefresh && slot !== 'live') {
+    if (!forceRefresh) {
       const cached = await ReportCacheManager.getReport<any>(cacheKey);
       if (cached) return cached;
     }
@@ -619,9 +619,8 @@ export class ReportService {
       students: studentSummaries
     };
 
-    if (slot !== 'live') {
-      await ReportCacheManager.setReport(cacheKey, result, 43200);
-    }
+    const cacheTtlSeconds = slot === 'live' ? 180 : 43200;
+    await ReportCacheManager.setReport(cacheKey, result, cacheTtlSeconds);
     return result;
   }
 

@@ -119,14 +119,25 @@ export async function GET(req: NextRequest) {
         if (match) filterClass = match[0];
       }
       const filterSubject = searchParams.get('subject') || '';
+      const filterChapter = searchParams.get('chapterNumber') || searchParams.get('chapter') || '';
+      const filterTopicCode = searchParams.get('topicCode') || '';
 
-      const filters = (filterBoard || filterClass || filterSubject) ? {
+      if (!filterTopicCode && !filterChapter) {
+        return NextResponse.json(
+          { message: 'Please select a chapter or topic before running duplicate detection to avoid full-subject scans.', duplicateGroups: [] },
+          { status: 400 }
+        );
+      }
+
+      const filters = {
         boardCode: filterBoard || undefined,
         classNum: filterClass || undefined,
-        subject: filterSubject || undefined
-      } : undefined;
+        subject: filterSubject || undefined,
+        chapterNumber: filterChapter ? filterChapter.replace(/\D/g, '') || filterChapter : undefined,
+        topicCode: filterTopicCode || undefined,
+      };
 
-      const duplicateGroups = await QuestionRepository.getDuplicateGroups(10000, filters);
+      const duplicateGroups = await QuestionRepository.getDuplicateGroups(2000, filters);
       return NextResponse.json({ duplicateGroups });
     }
 
@@ -194,9 +205,13 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ questions: [], totalCount: 0 });
     }
 
-    // Safety limit: allow up to 10,000 for a specific subject (covers subjects up to ~8,000 Qs without truncation)
-    // For single chapter queries, 2,000 is plenty. For broad queries without a subject, cap at 1,000.
-    const queryLimit = cleanChapNum ? 2000 : ((canonicalSubjectCode || subject) ? 10000 : 1000);
+    // Safety limit:
+    // - Single chapter queries: up to 2,000 docs
+    // - Broad subject/board queries without a chapter or topic: cap at 200 docs (instead of scanning 10,000)
+    const hasTopicOrChapter = Boolean(cleanChapNum || topicNumber.trim());
+    const queryLimit = cleanChapNum
+      ? 2000
+      : (hasTopicOrChapter ? 1000 : Math.min(Math.max(limitVal * 3, 60), 200));
     baseQuery = baseQuery.limit(queryLimit);
 
     // Fast-path: when a canonical topicNumber (e.g. "3.1") is specified with board/class/subject/chapter,

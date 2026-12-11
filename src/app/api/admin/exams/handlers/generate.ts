@@ -127,7 +127,7 @@ export async function GET(req: NextRequest) {
           if (canonicalBoard) fallbackQuery = fallbackQuery.where('boardCode', '==', canonicalBoard);
           if (canonicalSubjectCodes.length === 1) fallbackQuery = fallbackQuery.where('subjectCode', '==', canonicalSubjectCodes[0]);
           else if (canonicalSubjectCodes.length > 1 && canonicalSubjectCodes.length <= 10) fallbackQuery = fallbackQuery.where('subjectCode', 'in', canonicalSubjectCodes);
-          const fallbackSnap = await fallbackQuery.get().catch(() => null);
+          const fallbackSnap = await fallbackQuery.limit(500).get().catch(() => null);
           if (fallbackSnap && !fallbackSnap.empty) {
             questionsDocs = fallbackSnap.docs;
           }
@@ -1092,26 +1092,47 @@ export async function POST(req: NextRequest) {
         const practiceCountsByTopic = new Map<string, number>();
         finalTopicCodes.forEach(tc => practiceCountsByTopic.set(tc, 0));
 
-        const topicChunks: string[][] = [];
-        for (let i = 0; i < finalTopicCodes.length; i += 30) {
-          topicChunks.push(finalTopicCodes.slice(i, i + 30));
+        // 1. Fast-path: Read syllabusStats/{board}_{class}_{subject} (1 read) instead of scanning all practice questions
+        const statsTopicsMap: Record<string, any> = {};
+        if (boardCode && cleanClass && subjectCode) {
+          const candidateStatsId = `${boardCode}_${cleanClass}_${subjectCode}`.toLowerCase();
+          const statsSnap = await adminDb.collection(SYLLABUS_STATS_COLLECTION).doc(candidateStatsId).get().catch(() => null);
+          if (statsSnap && statsSnap.exists) {
+            const sData = statsSnap.data() as SyllabusStatsDoc;
+            if (sData && !sData.questionsStale && sData.topics) {
+              Object.assign(statsTopicsMap, sData.topics);
+            }
+          }
         }
 
-        await Promise.all(
-          topicChunks.map(async (chunk) => {
-            const pSnap = await adminDb.collection('questions')
-              .where('topicCode', 'in', chunk)
-              .where('vault', '==', 'practice')
-              .select('topicCode')
-              .get();
-            pSnap.docs.forEach((doc) => {
-              const tc = doc.data().topicCode;
-              if (tc && practiceCountsByTopic.has(tc)) {
-                practiceCountsByTopic.set(tc, (practiceCountsByTopic.get(tc) || 0) + 1);
+        const unresolvedTopics: string[] = [];
+        for (const tc of finalTopicCodes) {
+          const entry = statsTopicsMap[tc];
+          if (entry && entry.vaultCounts && entry.vaultCounts.practice) {
+            const pTotal = (entry.vaultCounts.practice.objective || 0) + (entry.vaultCounts.practice.subjective || 0);
+            practiceCountsByTopic.set(tc, pTotal);
+          } else {
+            unresolvedTopics.push(tc);
+          }
+        }
+
+        // 2. Fallback only for topics not resolved by syllabusStats: check existence with .limit(1) per topic
+        if (unresolvedTopics.length > 0) {
+          await Promise.all(
+            unresolvedTopics.map(async (tc) => {
+              const pSnap = await adminDb.collection('questions')
+                .where('topicCode', '==', tc)
+                .where('vault', '==', 'practice')
+                .select('topicCode')
+                .limit(1)
+                .get()
+                .catch(() => null);
+              if (pSnap && !pSnap.empty) {
+                practiceCountsByTopic.set(tc, 1);
               }
-            });
-          })
-        );
+            })
+          );
+        }
 
         const zeroPracticeTopics = finalTopicCodes.filter(tc => (practiceCountsByTopic.get(tc) || 0) === 0);
         if (zeroPracticeTopics.length > 0) {

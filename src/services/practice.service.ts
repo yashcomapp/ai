@@ -12,6 +12,7 @@ import { invalidateCache } from '@/lib/firebase/cache';
 import { evaluateSessionSincerity } from '@/lib/practiceTimeUtils';
 import { calculateSrsSchedule } from '@/lib/srsRotation';
 import { getRequiredConfidence, refreshStudentCorePartial } from '@/lib/studentDb';
+import { incrementStudentSummaryPractice } from '@/lib/studentSummary';
 import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { assertCanonicalStudentCode, assertCanonicalTopicCode } from '@/lib/canonicalValidation';
@@ -949,6 +950,10 @@ export class PracticeService {
         });
       } catch (logErr) {
         console.warn('Failed to write masteryExamLog:', logErr);
+      }
+
+      if (!isDisqualified) {
+        await incrementStudentSummaryPractice(studentCode, scorePercent, validQuestionsCount);
       }
 
       // Practice submissions are auto-approved; parent approval notifications are not used.

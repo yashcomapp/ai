@@ -19,6 +19,7 @@ import { calculateSrsSchedule, SrsSchedule } from '@/lib/srsRotation';
 import { deduplicateAssignments, resolveIntegrityScore } from '@/lib/dashboardDbUtils';
 import { getAssignmentsForBatches, isAssignmentApplicableToStudent } from '@/services/exam.service';
 import { ReportCacheManager } from '@/lib/reportCache';
+import { getOrBackfillStudentSummary, StudentSummaryDoc } from '@/lib/studentSummary';
 
 export { getAssignmentsForBatches, isAssignmentApplicableToStudent };
 
@@ -215,6 +216,7 @@ export interface StudentCoreData {
   homePracticeSnap: any;
   parentReviewsSnapshot: any;
   integritySnapshot: any;
+  studentSummary?: StudentSummaryDoc | null;
 }
 
 const inFlightCoreRequests = new Map<string, Promise<StudentCoreData>>();
@@ -270,7 +272,8 @@ export async function loadStudentCoreData(
     classroomExamsSnap,
     homePracticeSnap,
     parentReviewsSnapshot,
-    integritySnapshot
+    integritySnapshot,
+    studentSummary
   ] = isLimited
     ? await Promise.all([
         Promise.resolve({ docs: [] } as any),
@@ -287,7 +290,8 @@ export async function loadStudentCoreData(
         Promise.resolve({ docs: [] } as any),
         Promise.resolve({ docs: [] } as any),
         Promise.resolve({ docs: [] } as any),
-        Promise.resolve({ docs: [] } as any)
+        Promise.resolve({ docs: [] } as any),
+        Promise.resolve(null)
       ])
     : await Promise.all([
         adminDb.collection('reviews')
@@ -318,11 +322,21 @@ export async function loadStudentCoreData(
         adminDb.collection('parentReviews')
           .where('studentCode', '==', studentCode)
           .where('type', '==', 'practice')
+          .orderBy('createdAt', 'desc')
+          .limit(20)
           .select(...PRACTICE_REVIEW_SSOT_FIELDS)
-          .get(),
+          .get()
+          .catch(() =>
+            adminDb.collection('parentReviews')
+              .where('studentCode', '==', studentCode)
+              .where('type', '==', 'practice')
+              .select(...PRACTICE_REVIEW_SSOT_FIELDS)
+              .get()
+          ),
         adminDb.collection('integrityScores')
           .where('studentCode', '==', studentCode)
-          .get()
+          .get(),
+        getOrBackfillStudentSummary(studentCode)
       ]);
 
   const coreData: StudentCoreData = {
@@ -337,7 +351,8 @@ export async function loadStudentCoreData(
     classroomExamsSnap,
     homePracticeSnap,
     parentReviewsSnapshot,
-    integritySnapshot
+    integritySnapshot,
+    studentSummary
   };
 
     setInCache(cacheKey, coreData, 900 * 1000); // 15 min TTL (patched/invalidated on submit)
@@ -492,7 +507,8 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
       classroomExamsSnap,
       homePracticeSnap,
       parentReviewsSnapshot,
-      integritySnapshot
+      integritySnapshot,
+      studentSummary
     } = coreData;
 
     const {
@@ -729,7 +745,8 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
       assignedTopicCodes: conductedTopicCodes,
       srsEnabled: Boolean(userData.srsEnabled),
       syllabusTopicsMap,
-      absentTopicCodes
+      absentTopicCodes,
+      studentSummary
     });
 
     const profile = {

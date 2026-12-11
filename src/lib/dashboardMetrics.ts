@@ -662,6 +662,11 @@ export interface UnifiedMetricsInput {
   assignedTopicCodes?: Set<string> | string[];
   syllabusTopicsMap?: Map<string, any>;
   absentTopicCodes?: Set<string> | string[];
+  studentSummary?: {
+    practicesCompletedCount: number;
+    practiceAvg: number;
+    totalQuestionsPracticed: number;
+  } | null;
 }
 
 export interface UnifiedMetricsResult {
@@ -784,18 +789,26 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
     ? Math.round(subPercentages.reduce((sum, p) => sum + p, 0) / subPercentages.length)
     : 0;
 
-  // Practice score average
-  const practicePercentages: number[] = [];
+  // Practice score average (prefer all-time studentSummary rollup when not time-windowed)
+  let practiceAvg = 0;
   let totalQuestionsPracticed = 0;
-  practiceReviews.forEach(p => {
-    const { totalQuestions: qCount, scorePercent: pAcc } = deriveScoreMetrics(p);
-    practicePercentages.push(pAcc);
-    totalQuestionsPracticed += qCount;
-  });
+  let summaryPracticesCount: number | null = null;
+  if (input.studentSummary && !input.isTimeWindowed) {
+    practiceAvg = Number(input.studentSummary.practiceAvg) || 0;
+    totalQuestionsPracticed = Number(input.studentSummary.totalQuestionsPracticed) || 0;
+    summaryPracticesCount = Number(input.studentSummary.practicesCompletedCount) || 0;
+  } else {
+    const practicePercentages: number[] = [];
+    practiceReviews.forEach(p => {
+      const { totalQuestions: qCount, scorePercent: pAcc } = deriveScoreMetrics(p);
+      practicePercentages.push(pAcc);
+      totalQuestionsPracticed += qCount;
+    });
 
-  const practiceAvg = practicePercentages.length > 0
-    ? Math.round(practicePercentages.reduce((sum, p) => sum + p, 0) / practicePercentages.length)
-    : 0;
+    practiceAvg = practicePercentages.length > 0
+      ? Math.round(practicePercentages.reduce((sum, p) => sum + p, 0) / practicePercentages.length)
+      : 0;
+  }
 
   // --- 2. Topic Mastery / LQ Score via Single Source of Truth (classifyAssignedTopics) ---
   const assignedCodes = input.assignedTopicCodes 
@@ -832,7 +845,7 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
   // Use SSOT uniqueTopicsPracticed and assigned-only practice session count from classifyAssignedTopics
   const uniqueTopicsPracticed = classified.uniqueTopicsPracticed;
   const assignedPracticesCount = classified.topics.reduce((sum, t) => sum + (t.practiceCount || 0), 0);
-  const practicesCompletedCount = practiceReviews.length;
+  const practicesCompletedCount = summaryPracticesCount !== null ? summaryPracticesCount : practiceReviews.length;
 
   const coveragePercent = totalAssignedTopics > 0
     ? Math.min(100, Math.round((uniqueTopicsPracticed / totalAssignedTopics) * 100))

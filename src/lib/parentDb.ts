@@ -12,6 +12,7 @@ import { deduplicateAssignments, resolveIntegrityScore, calculateTimeLogSummary,
 import { getAssignmentsForBatches } from '@/services/exam.service';
 import { deriveScoreMetrics, deriveScorePercent } from '@/lib/scoreUtils';
 import { getStudentMode } from '@/types/user.types';
+import { getOrBackfillStudentSummary } from '@/lib/studentSummary';
 
 export async function getParentDashboardData(
   parentEmail: string,
@@ -144,7 +145,8 @@ export async function getParentDashboardData(
     homePracticeSnap,
     integritySnapshot,
     masterySnapshot,
-    evaluationsSnapshot
+    evaluationsSnapshot,
+    studentSummary
   ] = await Promise.all([
     adminDb.collection('reviews')
       .where('studentCode', '==', targetStudentCode)
@@ -152,8 +154,17 @@ export async function getParentDashboardData(
     adminDb.collection('parentReviews')
       .where('studentCode', '==', targetStudentCode)
       .where('type', '==', 'practice')
+      .orderBy('createdAt', 'desc')
+      .limit(20)
       .select('topicCode', 'topicName', 'score', 'totalMarks', 'percentage', 'scorePercent', 'totalQuestions', 'questionsCount', 'correctCount', 'status', 'createdAt', 'submittedAt', 'startedAt', 'durationSpent', 'pacingScore', 'pacing', 'type', 'practiceSetNumber', 'studentCode', 'studentReflections')
-      .get(),
+      .get()
+      .catch(() =>
+        adminDb.collection('parentReviews')
+          .where('studentCode', '==', targetStudentCode)
+          .where('type', '==', 'practice')
+          .select('topicCode', 'topicName', 'score', 'totalMarks', 'percentage', 'scorePercent', 'totalQuestions', 'questionsCount', 'correctCount', 'status', 'createdAt', 'submittedAt', 'startedAt', 'durationSpent', 'pacingScore', 'pacing', 'type', 'practiceSetNumber', 'studentCode', 'studentReflections')
+          .get()
+      ),
     adminDb.collection('subjectiveAttempts')
       .where('studentCode', '==', targetStudentCode)
       .get(),
@@ -207,7 +218,10 @@ export async function getParentDashboardData(
     // Evaluations (all evaluations regardless of evaluatorType)
     adminDb.collection('evaluations')
       .where('studentCode', '==', targetStudentCode)
-      .get()
+      .get(),
+
+    // All-time practice summary (1 read)
+    getOrBackfillStudentSummary(targetStudentCode)
   ]);
 
   const getSortMs = (item: any): number => {
@@ -512,7 +526,8 @@ export async function getParentDashboardData(
     assignedTopicCodes: conductedTopicCodes,
     srsEnabled: Boolean(childUser?.srsEnabled),
     syllabusTopicsMap,
-    absentTopicCodes
+    absentTopicCodes,
+    studentSummary
   });
   
   const evalsMap = new Map();

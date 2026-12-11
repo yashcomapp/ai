@@ -1,6 +1,7 @@
 import { deriveScorePercent, deriveQuestionCount } from '@/lib/scoreUtils';
 import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
+import { getFromCache, setInCache } from '@/lib/firebase/cache';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { deriveTopicCodeFromQuestionCode, normalizeTopicCode } from '@/lib/questionTypes';
 import { chunkArray } from '@/lib/firestoreUtils';
@@ -1287,6 +1288,8 @@ export class QuotientService {
     );
   }
 
+  private static inFlightBulkQuotients = new Map<string, Promise<Record<string, QuotientResult>>>();
+
   static async calculateBulkQuotients(studentCodes: string[], duration: string = 'monthly'): Promise<Record<string, QuotientResult>> {
 
     if (!studentCodes || studentCodes.length === 0) {
@@ -1297,6 +1300,16 @@ export class QuotientService {
     if (uniqueStudentCodes.length === 0) {
       return {};
     }
+
+    const sortedKey = [...uniqueStudentCodes].sort();
+    const cacheKey = `bulk_quotients_mem_${duration}_${sortedKey.length}_${sortedKey[0]}_${sortedKey[sortedKey.length - 1]}`;
+    const memCached = getFromCache<Record<string, QuotientResult>>(cacheKey);
+    if (memCached) return memCached;
+
+    const existingFlight = this.inFlightBulkQuotients.get(cacheKey);
+    if (existingFlight) return existingFlight;
+
+    const work = (async (): Promise<Record<string, QuotientResult>> => {
 
     // 1. Chunk student codes into batches of 30 for Firestore 'in' queries
     const studentChunks = chunkArray(uniqueStudentCodes, 30);
@@ -1549,7 +1562,18 @@ export class QuotientService {
       );
     });
 
+    setInCache(cacheKey, resultsMap, 5 * 60 * 1000);
     return resultsMap;
+    })();
+
+    this.inFlightBulkQuotients.set(cacheKey, work);
+    work.finally(() => {
+      if (this.inFlightBulkQuotients.get(cacheKey) === work) {
+        this.inFlightBulkQuotients.delete(cacheKey);
+      }
+    });
+
+    return work;
   }
 
 

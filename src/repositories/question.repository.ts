@@ -31,28 +31,38 @@ export class QuestionRepository {
    * Scan for duplicate questions by text mapping (select text only for low footprint)
    */
   static async getDuplicateGroups(
-    limitVal = 10000,
-    filters?: { board?: string; classNum?: string; subject?: string; boardCode?: string; subjectCode?: string }
+    limitVal = 2000,
+    filters?: { board?: string; classNum?: string; subject?: string; boardCode?: string; subjectCode?: string; chapterNumber?: string; topicCode?: string }
   ): Promise<{ text: string; questions: { questionCode: string; text: string; difficulty?: string; timesUsed?: number }[] }[]> {
     let query: FirebaseFirestore.Query = this.collection;
 
-    const bCode = filters?.boardCode || (filters?.board ? getCanonicalBoardCode(filters.board) : '');
-    const sCode = filters?.subjectCode || (filters?.subject ? getCanonicalSubjectCode(bCode, filters?.classNum, filters.subject) : '');
+    if (filters?.topicCode) {
+      query = query.where('topicCode', '==', filters.topicCode.trim());
+    } else {
+      const bCode = filters?.boardCode || (filters?.board ? getCanonicalBoardCode(filters.board) : '');
+      const sCode = filters?.subjectCode || (filters?.subject ? getCanonicalSubjectCode(bCode, filters?.classNum, filters.subject) : '');
 
-    if (bCode) {
-      query = query.where('boardCode', '==', bCode);
-    } else if (filters?.board) {
-      query = query.where('board', '==', filters.board);
-    }
+      if (bCode) {
+        query = query.where('boardCode', '==', bCode);
+      } else if (filters?.board) {
+        query = query.where('board', '==', filters.board);
+      }
 
-    if (filters?.classNum) {
-      query = query.where('class', '==', String(filters.classNum));
-    }
+      if (filters?.classNum) {
+        query = query.where('class', '==', String(filters.classNum));
+      }
 
-    if (sCode) {
-      query = query.where('subjectCode', '==', sCode);
-    } else if (filters?.subject) {
-      query = query.where('subject', '==', filters.subject);
+      if (sCode) {
+        query = query.where('subjectCode', '==', sCode);
+      } else if (filters?.subject) {
+        query = query.where('subject', '==', filters.subject);
+      }
+
+      if (filters?.chapterNumber) {
+        const chNum = parseInt(filters.chapterNumber, 10);
+        const chVals = isNaN(chNum) ? [filters.chapterNumber] : [chNum, filters.chapterNumber];
+        query = query.where('chapterNumber', 'in', chVals);
+      }
     }
 
     const snap = await query

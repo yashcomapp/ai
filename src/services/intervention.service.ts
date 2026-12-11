@@ -2,6 +2,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { getAssignmentsForBatches } from '@/services/exam.service';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { ReportCacheManager } from '@/lib/reportCache';
+import { getFromCache, setInCache } from '@/lib/firebase/cache';
 import { getStudentMode } from '@/types/user.types';
 import { isDemoUser } from '@/lib/studentDb';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
@@ -92,7 +93,8 @@ export interface InterventionSummary {
 
 export class InterventionService {
   private static CACHE_KEY = 'admin_report_interventions_v3';
-  private static CACHE_TTL_SECONDS = 60; // 1-minute TTL with on-demand refresh
+  private static CACHE_TTL_SECONDS = 900; // 15-minute TTL with on-demand refresh
+  private static inFlightQueue: Promise<InterventionSummary> | null = null;
 
   /**
    * Generates a deduplicated Classroom Remediation Digest:
@@ -102,9 +104,19 @@ export class InterventionService {
    */
   static async getInterventionQueue(forceRefresh = false): Promise<InterventionSummary> {
     if (!forceRefresh) {
+      const memCached = getFromCache<InterventionSummary>(this.CACHE_KEY);
+      if (memCached) return memCached;
+
       const cached = await ReportCacheManager.getReport<InterventionSummary>(this.CACHE_KEY);
-      if (cached) return cached;
+      if (cached) {
+        setInCache(this.CACHE_KEY, cached, this.CACHE_TTL_SECONDS * 1000);
+        return cached;
+      }
+
+      if (this.inFlightQueue) return this.inFlightQueue;
     }
+
+    const work = (async (): Promise<InterventionSummary> => {
 
     const now = new Date();
 
@@ -421,7 +433,18 @@ export class InterventionService {
       lastUpdated: new Date().toISOString()
     };
 
+    setInCache(this.CACHE_KEY, summary, this.CACHE_TTL_SECONDS * 1000);
     await ReportCacheManager.setReport(this.CACHE_KEY, summary, this.CACHE_TTL_SECONDS);
     return summary;
+    })();
+
+    if (!forceRefresh) {
+      this.inFlightQueue = work;
+      work.finally(() => {
+        if (this.inFlightQueue === work) this.inFlightQueue = null;
+      });
+    }
+
+    return work;
   }
 }
