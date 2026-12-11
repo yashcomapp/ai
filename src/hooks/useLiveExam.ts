@@ -4,7 +4,7 @@ import { getLiveSessionRef, createLiveSession, updateLiveSession, getSessionDocI
 import { ProctoringSnapshot } from './useProctoring';
 import { getMidnightIST } from '@/lib/dateUtils';
 import { ref, onValue, set, push, off, remove } from 'firebase/database';
-import { deleteField, doc, setDoc, serverTimestamp } from 'firebase/firestore';
+import { deleteField, doc, setDoc, updateDoc, deleteDoc, onSnapshot, arrayUnion, serverTimestamp } from 'firebase/firestore';
 import { db } from '@/lib/firebase/firestore';
 import { RTC_CONFIG } from '@/lib/rtcConfig';
 import { ViolationLogEntry } from '@/types/attempt.types';
@@ -317,6 +317,7 @@ export function useLiveExam({
   const isProctorActiveRef = useRef<boolean>(false);
   const rtcConnectionRef = useRef<RTCPeerConnection | null>(null);
   const candidatesUnsubscribeRef = useRef<(() => void) | null>(null);
+  const webrtcUnsubscribeRef = useRef<(() => void) | null>(null);
   const activeStreamRef = useRef<MediaStream | null>(null);
 
   const lastSyncTimeRef = useRef<number>(0);
@@ -342,14 +343,16 @@ export function useLiveExam({
     cellPhone: 0
   });
 
-  // Listen to RTDB proctor presence: ONLY stream live exam/practice metrics to Firestore when an admin is actively watching
+  // Listen to Firestore config/proctorPresence (reliable) + RTDB proctorPresence (optional):
+  // ONLY stream live exam/practice metrics to Firestore when an admin is actively watching
   useEffect(() => {
-    if (mock || !rtdb || !started) return;
+    if (mock || !started) return;
 
-    const proctorPresenceRef = ref(rtdb, 'proctorPresence');
-    const unsubscribe = onValue(proctorPresenceRef, (snapshot) => {
-      const data = snapshot.val();
-      const hasActiveProctors = Boolean(data && Object.keys(data).length > 0);
+    let fsActive = false;
+    let rtdbActive = false;
+
+    const updateProctorState = () => {
+      const hasActiveProctors = fsActive || rtdbActive;
       const wasActive = isProctorActiveRef.current;
       isProctorActiveRef.current = hasActiveProctors;
 
@@ -359,12 +362,38 @@ export function useLiveExam({
         pendingUpdatesRef.current = null;
         flushLiveProctoringSession(dataToFlush);
       }
+    };
+
+    const fsPresenceRef = doc(db, 'config', 'proctorPresence');
+    const unsubFs = onSnapshot(fsPresenceRef, (snap) => {
+      const data = snap.exists() ? snap.data() : null;
+      const admins = (data?.activeAdmins || {}) as Record<string, { active?: boolean; updatedAt?: number }>;
+      const now = Date.now();
+      fsActive = Object.values(admins).some(
+        (entry) => Boolean(entry?.active) && (now - Number(entry?.updatedAt || 0)) < 3 * 60 * 1000
+      );
+      updateProctorState();
     }, (err) => {
-      console.warn('[useLiveExam] proctorPresence listener error:', err);
+      console.warn('[useLiveExam] Firestore proctorPresence listener error:', err);
     });
 
+    let proctorPresenceRef: any = null;
+    if (rtdb) {
+      proctorPresenceRef = ref(rtdb, 'proctorPresence');
+      onValue(proctorPresenceRef, (snapshot) => {
+        const data = snapshot.val();
+        rtdbActive = Boolean(data && Object.keys(data).length > 0);
+        updateProctorState();
+      }, (err) => {
+        console.warn('[useLiveExam] RTDB proctorPresence listener error:', err);
+      });
+    }
+
     return () => {
-      off(proctorPresenceRef);
+      unsubFs();
+      if (proctorPresenceRef) {
+        off(proctorPresenceRef);
+      }
     };
   }, [mock, started]);
 
@@ -564,14 +593,26 @@ export function useLiveExam({
 
   const setupWebRTCSignaling = async (stream: MediaStream) => {
     if (mock) return;
-    if (!rtdb) return;
     const sId = liveSessionIdRef.current || getSessionDocId(examId, studentCode);
-    const sigRef = ref(rtdb, `webrtcSignaling/${sId}`);
-    off(sigRef);
+    const fsSigRef = doc(db, 'webrtcSignaling', sId);
 
-    // Listen for WebRTC offers from proctor dashboard
-    onValue(sigRef, async (snapshot) => {
-      const data = snapshot.val();
+    if (webrtcUnsubscribeRef.current) {
+      try {
+        webrtcUnsubscribeRef.current();
+      } catch {}
+      webrtcUnsubscribeRef.current = null;
+    }
+
+    let appliedCallerCount = 0;
+
+    // Listen for WebRTC offers from proctor dashboard via Firestore onSnapshot
+    const unsubSig = onSnapshot(fsSigRef, async (snapshot) => {
+      if (!snapshot.exists()) {
+        appliedCallerCount = 0;
+        cleanupWebRTC();
+        return;
+      }
+      const data = snapshot.data();
       if (!data) {
         cleanupWebRTC();
         return;
@@ -602,8 +643,10 @@ export function useLiveExam({
           // Candidates logic
           peerConnection.onicecandidate = (event) => {
             if (event.candidate) {
-              const calleeRef = ref(rtdb, `webrtcSignaling/${sId}/calleeCandidates`);
-              push(calleeRef, event.candidate.toJSON()).catch(() => {});
+              updateDoc(fsSigRef, {
+                studentCode,
+                calleeCandidates: arrayUnion(event.candidate.toJSON())
+              }).catch(() => {});
             }
           };
 
@@ -612,28 +655,32 @@ export function useLiveExam({
           const answer = await peerConnection.createAnswer();
           await peerConnection.setLocalDescription(answer);
 
-          await set(ref(rtdb, `webrtcSignaling/${sId}/answer`), {
-            type: answer.type,
-            sdp: answer.sdp
+          await updateDoc(fsSigRef, {
+            studentCode,
+            answer: {
+              type: answer.type,
+              sdp: answer.sdp
+            }
           });
 
-          // Add caller ICE candidates
-          const callerCandidatesRef = ref(rtdb, `webrtcSignaling/${sId}/callerCandidates`);
-          const unsub = onValue(callerCandidatesRef, (cSnap) => {
-            cSnap.forEach((candidateDoc) => {
-              const candidate = candidateDoc.val();
-              if (candidate) {
-                peerConnection.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
-              }
-            });
-          });
-          candidatesUnsubscribeRef.current = unsub;
+          // Apply any callerCandidates already present in the offer doc
+          const initialCaller = Array.isArray(data.callerCandidates) ? data.callerCandidates : [];
+          for (let i = appliedCallerCount; i < initialCaller.length; i++) {
+            peerConnection.addIceCandidate(new RTCIceCandidate(initialCaller[i])).catch(() => {});
+          }
+          appliedCallerCount = initialCaller.length;
 
           setCameraStatus('WebRTC Live Stream Connected');
         } catch (err) {
           console.warn('[student] WebRTC signaling error:', err);
           cleanupWebRTC();
         }
+      } else if (rtcConnectionRef.current && Array.isArray(data.callerCandidates)) {
+        const caller = data.callerCandidates;
+        for (let i = appliedCallerCount; i < caller.length; i++) {
+          rtcConnectionRef.current.addIceCandidate(new RTCIceCandidate(caller[i])).catch(() => {});
+        }
+        appliedCallerCount = caller.length;
       }
 
       // Handle call termination
@@ -641,8 +688,10 @@ export function useLiveExam({
         cleanupWebRTC();
       }
     }, (err) => {
-      console.warn('[student] WebRTC RTDB listener error:', err);
+      console.warn('[student] WebRTC Firestore listener error:', err);
     });
+
+    webrtcUnsubscribeRef.current = unsubSig;
   };
 
   const cleanupWebRTC = () => {
@@ -680,6 +729,12 @@ export function useLiveExam({
       syncTimeoutRef.current = null;
     }
     liveSessionActiveRef.current = false;
+    if (webrtcUnsubscribeRef.current) {
+      try {
+        webrtcUnsubscribeRef.current();
+      } catch {}
+      webrtcUnsubscribeRef.current = null;
+    }
     cleanupWebRTC();
     if (mock) return;
 
@@ -695,11 +750,14 @@ export function useLiveExam({
       });
     }
 
-    if (rtdb) {
-      const sId = liveSessionIdRef.current || getSessionDocId(examId, studentCode);
-      off(ref(rtdb, `webrtcSignaling/${sId}`));
-      off(ref(rtdb, `webrtcSignaling/${sId}/callerCandidates`));
-      remove(ref(rtdb, `webrtcSignaling/${sId}`)).catch(() => {});
+    const sId = liveSessionIdRef.current || getSessionDocId(examId, studentCode);
+    if (sId) {
+      deleteDoc(doc(db, 'webrtcSignaling', sId)).catch(() => {});
+      if (rtdb) {
+        off(ref(rtdb, `webrtcSignaling/${sId}`));
+        off(ref(rtdb, `webrtcSignaling/${sId}/callerCandidates`));
+        remove(ref(rtdb, `webrtcSignaling/${sId}`)).catch(() => {});
+      }
     }
   };
 

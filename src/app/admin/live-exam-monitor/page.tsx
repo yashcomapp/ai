@@ -5,7 +5,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 
-import { collection, query, where, onSnapshot, doc, updateDoc, arrayUnion, getDoc, setDoc } from 'firebase/firestore';
+import { collection, query, where, onSnapshot, doc, updateDoc, arrayUnion, getDoc, setDoc, deleteDoc, deleteField } from 'firebase/firestore';
 import { ref, push, set, onValue, off, remove, serverTimestamp, onDisconnect } from 'firebase/database';
 import { db } from '@/lib/firebase/firestore';
 import { rtdb } from '@/lib/firebase/rtdb';
@@ -136,54 +136,89 @@ export default function AdminLiveMonitorPage() {
     return () => clearInterval(timer);
   }, []);
 
-  // Register admin proctor presence in RTDB so student exam clients only stream live metrics when an admin is actively viewing
+  // Register admin proctor presence in Firestore (reliable) + RTDB (best-effort) so student clients stream live metrics only when an admin is actively viewing
   useEffect(() => {
-    if (!rtdb || !firebaseUser?.uid) return;
+    if (!firebaseUser?.uid) return;
 
-    const myPresenceRef = ref(rtdb, `proctorPresence/${firebaseUser.uid}`);
+    const fsPresenceRef = doc(db, 'config', 'proctorPresence');
+    const myRtdbPresenceRef = rtdb ? ref(rtdb, `proctorPresence/${firebaseUser.uid}`) : null;
     let disconnectHandler: any = null;
-    try {
-      disconnectHandler = onDisconnect(myPresenceRef);
-      disconnectHandler.remove();
-    } catch (e) {
-      console.warn('onDisconnect registration warning:', e);
+    if (myRtdbPresenceRef) {
+      try {
+        disconnectHandler = onDisconnect(myRtdbPresenceRef);
+        disconnectHandler.remove();
+      } catch (e) {
+        console.warn('onDisconnect registration warning:', e);
+      }
     }
 
     const setOnline = async () => {
-      try {
-        await set(myPresenceRef, {
+      const now = Date.now();
+      // Best-effort RTDB mirror (non-blocking)
+      if (myRtdbPresenceRef) {
+        set(myRtdbPresenceRef, {
           active: true,
           email: firebaseUser.email || 'admin',
-          updatedAt: Date.now()
-        });
+          updatedAt: now
+        }).catch(() => {});
+      }
+
+      try {
+        await setDoc(fsPresenceRef, {
+          activeAdmins: {
+            [firebaseUser.uid]: {
+              active: true,
+              email: firebaseUser.email || 'admin',
+              updatedAt: now
+            }
+          },
+          updatedAt: now
+        }, { merge: true });
         setProctorPresenceStatus('online');
         setProctorPresenceError('');
       } catch (err: any) {
-        console.warn('Failed to set proctor presence, refreshing token and retrying:', err);
+        console.warn('Failed to set proctor presence in Firestore, refreshing token and retrying:', err);
         try {
           await firebaseUser.getIdToken(true);
-          await set(myPresenceRef, {
-            active: true,
-            email: firebaseUser.email || 'admin',
+          await setDoc(fsPresenceRef, {
+            activeAdmins: {
+              [firebaseUser.uid]: {
+                active: true,
+                email: firebaseUser.email || 'admin',
+                updatedAt: Date.now()
+              }
+            },
             updatedAt: Date.now()
-          });
+          }, { merge: true });
           setProctorPresenceStatus('online');
           setProctorPresenceError('');
         } catch (retryErr: any) {
           console.error('Proctor presence retry failed:', retryErr);
           setProctorPresenceStatus('error');
-          setProctorPresenceError(retryErr?.message || 'RTDB write failed');
+          setProctorPresenceError(retryErr?.message || 'Firestore write failed');
         }
       }
     };
 
     const setOffline = () => {
-      remove(myPresenceRef).catch(() => {});
+      if (myRtdbPresenceRef) {
+        remove(myRtdbPresenceRef).catch(() => {});
+      }
+      updateDoc(fsPresenceRef, {
+        [`activeAdmins.${firebaseUser.uid}`]: deleteField(),
+        updatedAt: Date.now()
+      }).catch(() => {});
     };
 
     if (typeof document !== 'undefined' && !document.hidden) {
       setOnline();
     }
+
+    const keepAliveTimer = setInterval(() => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        setOnline();
+      }
+    }, 60000);
 
     const handleVisibilityChange = () => {
       if (typeof document !== 'undefined' && document.hidden) {
@@ -195,11 +230,14 @@ export default function AdminLiveMonitorPage() {
 
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', handleVisibilityChange);
+      window.addEventListener('pagehide', setOffline);
     }
 
     return () => {
+      clearInterval(keepAliveTimer);
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', handleVisibilityChange);
+        window.removeEventListener('pagehide', setOffline);
       }
       if (disconnectHandler) {
         disconnectHandler.cancel().catch(() => {});
@@ -667,12 +705,8 @@ export default function AdminLiveMonitorPage() {
     }
 
     try {
-      if (!rtdb) {
-        throw new Error('Realtime Database is not configured.');
-      }
-
       const sId = getSessionDocId(examId, studentCode);
-      const sigRef = ref(rtdb, `webrtcSignaling/${sId}`);
+      const fsSigRef = doc(db, 'webrtcSignaling', sId);
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
       const remoteStream = new MediaStream();
@@ -722,11 +756,19 @@ export default function AdminLiveMonitorPage() {
         }
       };
 
+      const pendingCallerCandidates: any[] = [];
+      let signalingDocCreated = false;
+
       pc.onicecandidate = (event) => {
         if (event.candidate) {
-          const candidatesRef = ref(rtdb, `webrtcSignaling/${sId}/callerCandidates`);
-          const newCandidateRef = push(candidatesRef);
-          set(newCandidateRef, event.candidate.toJSON());
+          const candJson = event.candidate.toJSON();
+          if (signalingDocCreated) {
+            updateDoc(fsSigRef, {
+              callerCandidates: arrayUnion(candJson)
+            }).catch(() => {});
+          } else {
+            pendingCallerCandidates.push(candJson);
+          }
         }
       };
 
@@ -744,18 +786,23 @@ export default function AdminLiveMonitorPage() {
       const offer = await pc.createOffer({ offerToReceiveVideo: true, offerToReceiveAudio: true });
       await pc.setLocalDescription(offer);
 
-      // Create signaling node
-      await set(sigRef, {
-        requestedAt: serverTimestamp(),
-        offer: { type: offer.type, sdp: offer.sdp }
+      // Create Firestore signaling doc (studentCode included for Firestore rules verification)
+      await setDoc(fsSigRef, {
+        studentCode,
+        requestedAt: Date.now(),
+        offer: { type: offer.type, sdp: offer.sdp },
+        callerCandidates: pendingCallerCandidates,
+        calleeCandidates: []
       });
+      signalingDocCreated = true;
 
-      const appliedKeys = new Set<string>();
+      let appliedCalleeCount = 0;
       let answerApplied = false;
 
-      // Listen to RTDB response channel
-      const unsubscribeSig = onValue(sigRef, async (snap) => {
-        const data = snap.val();
+      // Listen to Firestore signaling doc for answer & callee ICE candidates
+      const unsubscribeSig = onSnapshot(fsSigRef, async (snap) => {
+        if (!snap.exists()) return;
+        const data = snap.data();
         if (!data) return;
 
         try {
@@ -763,30 +810,29 @@ export default function AdminLiveMonitorPage() {
             answerApplied = true;
             setVideoModal(prev => prev.status === '🟢 Live' ? prev : { ...prev, status: '🔄 Student answered — establishing video stream...' });
             await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
-            
-            // Check audio track existence
+
             if (videoRef.current) {
               const hasAudio = remoteStream.getAudioTracks().length > 0;
               setHasAudioTrack(hasAudio);
             }
           }
 
-          const callee = data.calleeCandidates || {};
-          for (const key in callee) {
-            if (appliedKeys.has(key)) continue;
-            // Only add if answer has already been applied!
-            if (!answerApplied) continue;
-            
-            appliedKeys.add(key);
-            try {
-              await pc.addIceCandidate(new RTCIceCandidate(callee[key]));
-            } catch (e) {
-              console.debug('Failed to add candidate:', e);
+          const callee = Array.isArray(data.calleeCandidates) ? data.calleeCandidates : [];
+          if (answerApplied && callee.length > appliedCalleeCount) {
+            for (let i = appliedCalleeCount; i < callee.length; i++) {
+              try {
+                await pc.addIceCandidate(new RTCIceCandidate(callee[i]));
+              } catch (e) {
+                console.debug('Failed to add candidate:', e);
+              }
             }
+            appliedCalleeCount = callee.length;
           }
         } catch (err) {
-          console.error('Error parsing RTDB signaling snapshot:', err);
+          console.error('Error parsing Firestore signaling snapshot:', err);
         }
+      }, (err) => {
+        console.error('Firestore signaling listener error:', err);
       });
 
       // Keep call reference to close it later
@@ -797,7 +843,7 @@ export default function AdminLiveMonitorPage() {
           if (localAudioStream) {
             localAudioStream.getTracks().forEach(t => t.stop());
           }
-          remove(sigRef).catch(() => {});
+          deleteDoc(fsSigRef).catch(() => {});
         }
       };
 

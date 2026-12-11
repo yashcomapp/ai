@@ -358,13 +358,22 @@ service cloud.firestore { match /databases/{database}/documents {
     // ── config ────────────────────────────────────────────────
     // Only public systemAccess is readable by authenticated users; all internal config is admin-only.
     match /config/{docId} {
-      allow read:  if isAuth() && (docId == 'systemAccess' || isAdmin());
+      allow read:  if isAuth() && (docId == 'systemAccess' || docId == 'proctorPresence' || isAdmin());
       allow write: if isAdmin();
     }
 
 
 
     // ── examCounters ──────────────────────────────────────────
+    match /webrtcSignaling/{sessionId} {
+      allow read:           if isAuth() && (isAdmin()
+                               || (isStudent() && (resource == null || resource.data.studentCode == myStudentCode())));
+      allow create, update: if isAuth() && (isAdmin()
+                               || (isStudent() && request.resource.data.studentCode == myStudentCode()));
+      allow delete:         if isAuth() && (isAdmin()
+                               || (isStudent() && resource.data.studentCode == myStudentCode()));
+    }
+
     match /examCounters/{docId} {
       allow read, write: if isAdmin();
     }
