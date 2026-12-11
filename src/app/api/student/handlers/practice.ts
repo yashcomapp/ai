@@ -14,6 +14,7 @@ import { MASTERY_THRESHOLDS, isTopicSprintEligible } from '@/lib/dashboardMetric
 import { filterDistinctCandidates, areQuestionsTooSimilar } from '@/lib/questionSimilarity';
 import { getSrsMicroSetSize, selectSrsQuestions } from '@/lib/srsRotation';
 import { invalidateCache } from '@/lib/firebase/cache';
+import { ReportCacheManager } from '@/lib/reportCache';
 import { isTopicPurelyQualitative } from '@/lib/curriculumGuard';
 
 
@@ -709,6 +710,13 @@ export async function POST(req: NextRequest) {
 
     // Invalidate topic coverage cache so admin dashboard immediately reflects updated mastery
     invalidateCache('topic-coverage');
+
+    // Invalidate today's cached daily practice snapshots so newly submitted sessions appear immediately
+    const todayIST = getDateKeyIST(new Date());
+    void Promise.all([
+      ReportCacheManager.invalidateReport(`daily_practice_wa_${todayIST}_8am`),
+      ReportCacheManager.invalidateReport(`daily_practice_wa_${todayIST}_11pm`)
+    ]).catch(() => {});
 
     return NextResponse.json({
       success: true,

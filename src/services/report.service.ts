@@ -325,7 +325,7 @@ export class ReportService {
     const fetchBoundedPracticeReviews = async () => {
       try {
         return await adminDb.collection('parentReviews')
-          .where('type', '==', 'practice')
+          .where('type', 'in', ['practice', 'practice_voided'])
           .where('createdAt', '>=', startOfRange)
           .where('createdAt', '<=', endOfRange)
           .select(...PRACTICE_REVIEW_SELECT_FIELDS)
@@ -376,7 +376,10 @@ export class ReportService {
       name: doc.data().name || doc.id
     }));
 
-    const reviewsDocs = rawReviewsSnap.docs.filter(doc => doc.data().type === 'practice');
+    const reviewsDocs = rawReviewsSnap.docs.filter(doc => {
+      const t = doc.data().type;
+      return t === 'practice' || t === 'practice_voided';
+    });
 
     const practiceSessionsByStudent: Record<string, any[]> = {};
     reviewsDocs.forEach(doc => {
