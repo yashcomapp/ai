@@ -561,8 +561,9 @@ export function useLiveExam({
   const setupWebRTCSignaling = async (stream: MediaStream) => {
     if (mock) return;
     if (!rtdb) return;
-    const sId = getSessionDocId(examId, studentCode);
+    const sId = liveSessionIdRef.current || getSessionDocId(examId, studentCode);
     const sigRef = ref(rtdb, `webrtcSignaling/${sId}`);
+    off(sigRef);
 
     // Listen for WebRTC offers from proctor dashboard
     onValue(sigRef, async (snapshot) => {
@@ -574,62 +575,69 @@ export function useLiveExam({
 
       // Handle offer
       if (data.offer && !rtcConnectionRef.current) {
-        setCameraStatus('Incoming WebRTC stream request...');
-        const peerConnection = new RTCPeerConnection(RTC_CONFIG);
-        rtcConnectionRef.current = peerConnection;
+        try {
+          setCameraStatus('Incoming WebRTC stream request...');
+          const peerConnection = new RTCPeerConnection(RTC_CONFIG);
+          rtcConnectionRef.current = peerConnection;
 
-        // Listen for incoming track from admin (two-way audio support)
-        const remoteStream = new MediaStream();
-        peerConnection.ontrack = (event) => {
-          console.log('[student] WebRTC track received from admin:', event.track.kind);
-          if (event.track.kind === 'audio') {
-            remoteStream.addTrack(event.track);
-            const audio = new Audio();
-            audio.srcObject = remoteStream;
-            audio.play().catch(e => console.warn('[student] Error playing remote admin audio:', e));
-          }
-        };
-
-        // Add tracks
-        stream.getTracks().forEach(track => peerConnection.addTrack(track, stream));
-
-        // Candidates logic
-        peerConnection.onicecandidate = (event) => {
-          if (event.candidate) {
-            const calleeRef = ref(rtdb, `webrtcSignaling/${sId}/calleeCandidates`);
-            push(calleeRef, event.candidate.toJSON());
-          }
-        };
-
-        // Set remote description
-        await peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
-        const answer = await peerConnection.createAnswer();
-        await peerConnection.setLocalDescription(answer);
-
-        await set(ref(rtdb, `webrtcSignaling/${sId}/answer`), {
-          type: answer.type,
-          sdp: answer.sdp
-        });
-
-        // Add caller ICE candidates
-        const callerCandidatesRef = ref(rtdb, `webrtcSignaling/${sId}/callerCandidates`);
-        const unsub = onValue(callerCandidatesRef, (cSnap) => {
-          cSnap.forEach((candidateDoc) => {
-            const candidate = candidateDoc.val();
-            if (candidate) {
-              peerConnection.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+          // Listen for incoming track from admin (two-way audio support)
+          const remoteStream = new MediaStream();
+          peerConnection.ontrack = (event) => {
+            console.log('[student] WebRTC track received from admin:', event.track.kind);
+            if (event.track.kind === 'audio') {
+              remoteStream.addTrack(event.track);
+              const audio = new Audio();
+              audio.srcObject = remoteStream;
+              audio.play().catch(e => console.warn('[student] Error playing remote admin audio:', e));
             }
-          });
-        });
-        candidatesUnsubscribeRef.current = unsub;
+          };
 
-        setCameraStatus('WebRTC Live Stream Connected');
+          // Add tracks
+          stream.getTracks().forEach(track => peerConnection.addTrack(track, stream));
+
+          // Candidates logic
+          peerConnection.onicecandidate = (event) => {
+            if (event.candidate) {
+              const calleeRef = ref(rtdb, `webrtcSignaling/${sId}/calleeCandidates`);
+              push(calleeRef, event.candidate.toJSON()).catch(() => {});
+            }
+          };
+
+          // Set remote description
+          await peerConnection.setRemoteDescription(new RTCSessionDescription(data.offer));
+          const answer = await peerConnection.createAnswer();
+          await peerConnection.setLocalDescription(answer);
+
+          await set(ref(rtdb, `webrtcSignaling/${sId}/answer`), {
+            type: answer.type,
+            sdp: answer.sdp
+          });
+
+          // Add caller ICE candidates
+          const callerCandidatesRef = ref(rtdb, `webrtcSignaling/${sId}/callerCandidates`);
+          const unsub = onValue(callerCandidatesRef, (cSnap) => {
+            cSnap.forEach((candidateDoc) => {
+              const candidate = candidateDoc.val();
+              if (candidate) {
+                peerConnection.addIceCandidate(new RTCIceCandidate(candidate)).catch(() => {});
+              }
+            });
+          });
+          candidatesUnsubscribeRef.current = unsub;
+
+          setCameraStatus('WebRTC Live Stream Connected');
+        } catch (err) {
+          console.warn('[student] WebRTC signaling error:', err);
+          cleanupWebRTC();
+        }
       }
 
       // Handle call termination
       if (data.terminate) {
         cleanupWebRTC();
       }
+    }, (err) => {
+      console.warn('[student] WebRTC RTDB listener error:', err);
     });
   };
 

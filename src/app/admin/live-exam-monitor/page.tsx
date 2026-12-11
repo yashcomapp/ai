@@ -712,6 +712,10 @@ export default function AdminLiveMonitorPage() {
         console.log('[viewer] iceConnectionState:', pc.iceConnectionState);
         if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
           setVideoModal(prev => ({ ...prev, status: '🟢 Live' }));
+        } else if (pc.iceConnectionState === 'failed') {
+          setVideoModal(prev => ({ ...prev, status: '❌ Peer connection failed (NAT/firewall blocked — TURN server may be required)' }));
+        } else if (pc.iceConnectionState === 'disconnected') {
+          setVideoModal(prev => ({ ...prev, status: '⚠️ Stream disconnected — waiting for reconnect...' }));
         }
       };
 
@@ -735,6 +739,7 @@ export default function AdminLiveMonitorPage() {
         try {
           if (data.answer && !answerApplied) {
             answerApplied = true;
+            setVideoModal(prev => prev.status === '🟢 Live' ? prev : { ...prev, status: '🔄 Student answered — establishing video stream...' });
             await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
             
             // Check audio track existence
