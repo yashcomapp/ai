@@ -11,6 +11,27 @@ import TopBarChatButton from '@/components/chat/TopBarChatButton';
 import { useUnreadChatCount } from '@/hooks/useUnreadChatCount';
 import { triggerNavStart } from '@/components/NavigationProgressBar';
 
+const formatDeployTimestampIST = (iso?: string): string => {
+  if (!iso) return '';
+  try {
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return d.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: '2-digit',
+      month: 'short',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    });
+  } catch {
+    return '';
+  }
+};
+
+const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION || 'dev';
+const DEPLOY_TIMESTAMP = formatDeployTimestampIST(process.env.NEXT_PUBLIC_DEPLOY_TIME);
+
 const getAdminPageTitle = (pathname: string): string => {
   if (pathname === '/admin') return 'Dashboard';
   if (pathname.startsWith('/admin/exam-generator')) return 'Exam Generator';
@@ -392,6 +413,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               </span>
             </div>
           )}
+
+          <span
+            className="hide-mobile"
+            title={`Build ${APP_VERSION}${DEPLOY_TIMESTAMP ? ` • Deployed ${DEPLOY_TIMESTAMP} IST` : ''}`}
+            style={{
+              fontSize: '10.5px',
+              fontWeight: 600,
+              color: 'var(--text-muted)',
+              background: 'rgba(255,255,255,0.04)',
+              border: '1px solid var(--border)',
+              borderRadius: '6px',
+              padding: '2px 7px',
+              whiteSpace: 'nowrap',
+              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+              letterSpacing: '0.2px',
+              flexShrink: 0
+            }}
+          >
+            {APP_VERSION}{DEPLOY_TIMESTAMP ? ` · ${DEPLOY_TIMESTAMP}` : ''}
+          </span>
         </div>
 
         <div className="page-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>

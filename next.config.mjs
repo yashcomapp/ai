@@ -1,7 +1,20 @@
 // Conditionally load bundle analyzer only when ANALYZE === 'true' to allow clean --production installs
+import { execSync } from 'node:child_process';
 
+function resolveAppVersion() {
+  if (process.env.NEXT_PUBLIC_APP_VERSION) return process.env.NEXT_PUBLIC_APP_VERSION;
+  try {
+    return execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    return 'dev';
+  }
+}
 
 const nextConfig = {
+  env: {
+    NEXT_PUBLIC_APP_VERSION: resolveAppVersion(),
+    NEXT_PUBLIC_DEPLOY_TIME: process.env.NEXT_PUBLIC_DEPLOY_TIME || new Date().toISOString(),
+  },
   output: 'standalone',
   reactStrictMode: true,
   typescript: {
