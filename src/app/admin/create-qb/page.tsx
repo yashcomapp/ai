@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Script from 'next/script';
 import { useMathRender } from '@/hooks/useMathRender';
-import { preprocessMathText, toCanonicalQuestionType, isMultipleChoiceType, robustParseAIJson, validateQuestion, normalizeOptionText, cleanOptionPrefix, cleanStringForMatch, isOptionMatch, shuffleArray, normalizeBloomLevel, BLOOM_TAXONOMY_MAP, stripCitations, DEFAULT_ASSERTION_REASON_OPTIONS, extractAssertionAndReason } from '@/lib/questionTypes';
+import { preprocessMathText, toCanonicalQuestionType, isMultipleChoiceType, robustParseAIJson, validateQuestion, normalizeOptionText, cleanOptionPrefix, cleanStringForMatch, isOptionMatch, shuffleArray, normalizeBloomLevel, BLOOM_TAXONOMY_MAP, stripCitations, DEFAULT_ASSERTION_REASON_OPTIONS, extractAssertionAndReason, getCanonicalQuestionVault } from '@/lib/questionTypes';
 import QuestionDisplay, { QuestionStemDisplay, QuestionExplanationDisplay, RichMathText } from '@/components/QuestionDisplay';
 import { highlightModelAnswerKeywords } from '@/lib/questionTypes';
 import { SyllabusSelector } from '@/components/SyllabusSelector';
@@ -469,7 +469,7 @@ function CreateQBContent() {
         subjects.map(async (subject) => {
           const entry = syllabusIndex?.subjects?.[selectedBoard]?.[selectedClass]?.[subject];
           if (entry && entry.docId) {
-            const res = await fetch(`/api/admin/exams/generate?docId=${entry.docId}`, {
+            const res = await fetch(`/api/admin/exams/generate?docId=${entry.docId}&vault=combined`, {
               headers: { 'Authorization': `Bearer ${idToken}` }
             });
             if (res.ok) {
@@ -520,7 +520,7 @@ function CreateQBContent() {
           if (n.trim()) {
             if (!allTopics.some(at => at.topic === fullName && at.subject === item.subject)) {
               const subsTargetSum = hasSubs
-                ? t.subtopics.reduce((acc: number, s: any) => acc + (Number(typeof s === 'object' ? s.targetQuestions : 0) || 80), 0)
+                ? t.subtopics.reduce((acc: number, s: any) => acc + (Number(typeof s === 'object' ? s.targetQuestions : 0) || 65), 0)
                 : 0;
 
               const tNum = (fullName.match(/^\s*([0-9]+(?:\.[0-9]+)+)/) || [, ''])[1] || String(t.number || '');
@@ -542,7 +542,7 @@ function CreateQBContent() {
                 topicCode: topCode,
                 objectiveCount: t.objectiveCount || 0,
                 subjectiveCount: t.subjectiveCount || 0,
-                targetQuestions: hasSubs ? subsTargetSum : (t.targetQuestions || 80),
+                targetQuestions: hasSubs ? subsTargetSum : (t.targetQuestions || 65),
                 hasSubtopics: hasSubs
               });
             }
@@ -1575,7 +1575,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       requiresFigure: !!q.requiresFigure || (q.text || '').toLowerCase().includes('figure') || (q.text || '').toLowerCase().includes('diagram') || (q.text || '').toLowerCase().includes('fig.'),
       imageUrl: q.imageUrl || '',
       examCategory: q.examCategory || examCategory,
-      vault: q.vault || (promptScope === 'practice_only' ? 'practice' : (promptScope === 'exam_only' ? 'exam' : vault)),
+      vault: getCanonicalQuestionVault({ vault: q.vault || (promptScope === 'practice_only' ? 'practice' : (promptScope === 'exam_only' ? 'exam' : vault)), examCategory: q.examCategory }),
       conceptTag: q.conceptTag || finalTopicName,
       source: 'ai_generated',
       createdAt: new Date().toISOString(),
@@ -1645,7 +1645,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       requiresFigure: !!q.requiresFigure || (q.text || '').toLowerCase().includes('figure') || (q.text || '').toLowerCase().includes('diagram') || (q.text || '').toLowerCase().includes('fig.'),
       imageUrl: q.imageUrl || '',
       examCategory: q.examCategory || examCategory,
-      vault: q.vault || vault,
+      vault: getCanonicalQuestionVault({ vault: q.vault || vault, examCategory: q.examCategory }),
       conceptTag: q.conceptTag || finalTopicName,
       source: 'ai_generated',
       createdAt: new Date().toISOString(),
@@ -1701,7 +1701,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
           keywords: q.keywords || [],
           textbookPracticeSet: q.textbookPracticeSet || '',
           marks: Number(q.marks) || 0,
-          vault: q.vault || vault,
+          vault: getCanonicalQuestionVault({ vault: q.vault || vault, examCategory: q.examCategory }),
           conceptTag: q.conceptTag || q.topicName || q.topic || '',
           requiresFigure: !!q.requiresFigure,
           imageUrl: q.imageUrl || '',
