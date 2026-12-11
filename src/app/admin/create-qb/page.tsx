@@ -144,6 +144,7 @@ function CreateQBContent() {
   const [previewFilter, setPreviewFilter] = useState<'all' | 'issues'>('all');
   const [pinnedIssueIndices, setPinnedIssueIndices] = useState<number[] | null>(null);
   const [promptScope, setPromptScope] = useState<'all' | 'practice_only' | 'exam_only'>('all');
+  const [outputFormat, setOutputFormat] = useState<'json_box' | 'json_file'>('json_box');
   useMathRender([generatedQuestions]);
 
 
@@ -828,6 +829,21 @@ Please check if the user has attached or pasted any textbook screenshots, diagra
       const scopeTag = scope === 'practice_only' 
         ? ' (ALL tagged "vault": "practice")' 
         : (scope === 'exam_only' ? ' (ALL tagged "vault": "exam")' : '');
+      if (outputFormat === 'json_file') {
+        return `========================================
+OUTPUT FORMAT (DOWNLOADABLE .JSON FILE REQUIRED):
+========================================
+TOTAL QUESTIONS TO GENERATE: EXACTLY ${total} questions across ${promptTopics.length} topic(s)${scopeTag}.
+⚠️ CRITICAL ENFORCEMENT RULES:
+1. DO NOT PRINT RAW JSON IN CHAT: Do NOT output the JSON array in your chat text response.
+2. PYTHON MULTI-STEP FILE GENERATION: Use Python to build the questions one topic (contextId) per step so nothing is truncated, merge all ${total} questions into a single master JSON array, and export the final result as a single downloadable \`.json\` file (using \`json.dump(..., ensure_ascii=False, indent=2)\`).
+3. BUILT-IN PYTHON QUALITY GATE BEFORE EXPORT: Run automated assertions in Python before saving the file:
+   - Exact total count == ${total} and exact per-topic & per-vault quotas (Practice vs Exam).
+   - Zero duplicate or near-duplicate options in every OSC/OMC/ONE question.
+   - Exact verbatim match of \`correctAnswer\` / \`correctAnswers\` against \`options\` (and valid \`A\`/\`B\`/\`C\`/\`D\` for OAR).
+   - Non-empty 3-part \`solution\` on every question.
+4. SINGLE COMPLETE FILE: Export all ${total} questions together in ONE downloadable \`.json\` file.`;
+      }
       return `========================================
 OUTPUT FORMAT (STRICT MARKDOWN JSON CODE BOX REQUIRED):
 ========================================
@@ -1804,11 +1820,11 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     }
   };
 
-  // Parse pasted JSON response from text input
-  const handleParseJSON = (isAppend = false) => {
-    const text = aiPasteText.trim();
+  // Parse pasted JSON response or uploaded .json file
+  const handleParseJSON = (isAppend = false, overrideText?: string) => {
+    const text = (overrideText !== undefined ? overrideText : aiPasteText).trim();
     if (!text) {
-      triggerAlert('Input Required', 'Please paste the AI JSON response array first.');
+      triggerAlert('Input Required', 'Please paste the AI JSON response array or upload a .json file first.');
       return;
     }
 
@@ -1861,6 +1877,32 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     } catch (err: any) {
       triggerAlert('Parsing Failed', `❌ Parsing failed: ${err.message}`);
     }
+  };
+
+  // Upload and parse a .json file directly via FileReader
+  const handleJsonFileUpload = (e: React.ChangeEvent<HTMLInputElement>, isAppend = false) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const content = String(event.target?.result || '');
+      if (!content.trim()) {
+        triggerAlert('Empty File', 'The selected .json file is empty.');
+        return;
+      }
+      if (content.length <= 350_000) {
+        setAiPasteText(content);
+      } else {
+        setAiPasteText(`// Loaded from file: ${file.name} (${(content.length / 1024).toFixed(1)} KB)`);
+      }
+      handleParseJSON(isAppend, content);
+    };
+    reader.onerror = () => {
+      triggerAlert('File Read Error', 'Failed to read the selected .json file.');
+    };
+    reader.readAsText(file);
   };
 
   // Validate questions schema before write using SSOT validation function
@@ -2439,6 +2481,31 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                   );
                 })()}
 
+                {/* Output Format Selector (Chat JSON vs Downloadable .json File) */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Output:</span>
+                  <div className="segmented-track" style={{ padding: '2px' }}>
+                    <button
+                      type="button"
+                      className={`pill-btn ${outputFormat === 'json_box' ? 'active' : ''}`}
+                      style={{ padding: '3px 8px', fontSize: '10.5px' }}
+                      onClick={() => setOutputFormat('json_box')}
+                      title="Single topic / small batch: output JSON directly in chat"
+                    >
+                      💬 Chat JSON
+                    </button>
+                    <button
+                      type="button"
+                      className={`pill-btn ${outputFormat === 'json_file' ? 'active' : ''}`}
+                      style={{ padding: '3px 8px', fontSize: '10.5px' }}
+                      onClick={() => setOutputFormat('json_file')}
+                      title="Whole chapters / multi-topic: export downloadable .json file via Python without chat truncation"
+                    >
+                      📁 .json File
+                    </button>
+                  </div>
+                </div>
+
                 {/* Batch Scope Selector (Fast 2-Batch Partitioning) */}
                 {questionType === 'objective' && (() => {
                   const breakdown = getVaultBreakdown(getTotalTargetQuestions() || 65);
@@ -2633,9 +2700,44 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
 
             {/* Paste Response block */}
             <div id="paste-response-card" className="card" style={{ background: 'var(--surface)', padding: '10px 14px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h3 style={{ fontSize: '11.5px', fontWeight: 800, margin: 0, textTransform: 'uppercase', color: 'var(--accent)', letterSpacing: '0.03em' }}>📥 Paste AI Response</h3>
-                <button 
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <h3 style={{ fontSize: '11.5px', fontWeight: 800, margin: 0, textTransform: 'uppercase', color: 'var(--accent)', letterSpacing: '0.03em' }}>📥 Paste / Upload AI Response</h3>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <input
+                    id="qbJsonFileInput"
+                    type="file"
+                    accept=".json,application/json"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleJsonFileUpload(e, false)}
+                  />
+                  <input
+                    id="qbJsonAppendFileInput"
+                    type="file"
+                    accept=".json,application/json"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleJsonFileUpload(e, true)}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm"
+                    onClick={() => document.getElementById('qbJsonFileInput')?.click()}
+                    style={{ padding: '2px 8px', fontSize: '10px', fontWeight: 700 }}
+                    title="Upload a .json file exported by AI to parse & preview"
+                  >
+                    📁 Upload .json
+                  </button>
+                  {generatedQuestions.length > 0 && (
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => document.getElementById('qbJsonAppendFileInput')?.click()}
+                      style={{ padding: '2px 8px', fontSize: '10px', fontWeight: 700 }}
+                      title="Upload & append another .json file to current preview"
+                    >
+                      ➕ Append .json
+                    </button>
+                  )}
+                  <button 
                   className="btn btn-secondary btn-sm" 
                   onClick={async () => {
                     try {
@@ -2649,9 +2751,10 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                 >
                   Paste
                 </button>
+                </div>
               </div>
               <textarea 
-                placeholder="Paste JSON output array from Gemini here..."
+                placeholder="Paste JSON output array from Gemini here, or click '📁 Upload .json' above..."
                 value={aiPasteText}
                 onChange={(e) => setAiPasteText(e.target.value)}
                 style={{ width: '100%', height: '110px', background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 'var(--radius-sm)', padding: '6px 8px', fontSize: '11px', fontFamily: 'monospace', color: 'var(--text)' }}
