@@ -1712,78 +1712,83 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       });
 
 
-      // Try instant atomic bulkSave API first
-      let bulkSuccess = false;
+      // Chunked atomic bulkSave (100 questions per request) for fast, resilient saving on large chapter files
+      const BULK_CHUNK_SIZE = 100;
+      let completedCount = 0;
+      let failedCount = 0;
       let lastErrorMessage = '';
 
-      try {
-        setSavePercentage(50);
-        setSaveStats({ current: Math.floor(questionsList.length / 2), total: questionsList.length });
-        
-        const bulkRes = await fetch('/api/admin/questions', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': `Bearer ${idToken}`
-          },
-          body: JSON.stringify({
-            action: 'bulkSave',
-            questions: formattedQuestions
-          })
-        });
+      for (let i = 0; i < formattedQuestions.length; i += BULK_CHUNK_SIZE) {
+        const bulkChunk = formattedQuestions.slice(i, i + BULK_CHUNK_SIZE);
+        let chunkSaved = false;
 
-        if (bulkRes.ok) {
-          const bulkData = await bulkRes.json();
-          successfulCount = bulkData.count || questionsList.length;
-          bulkSuccess = true;
-          setSavePercentage(100);
-          setSaveStats({ current: questionsList.length, total: questionsList.length });
-        } else {
-          const errData = await bulkRes.json().catch(() => ({}));
-          lastErrorMessage = errData.message || 'Server rejected questions payload.';
-          console.warn('bulkSave API returned error:', lastErrorMessage);
-        }
-      } catch (err: any) {
-        lastErrorMessage = err.message || 'Network error on bulkSave';
-        console.warn('bulkSave API fallback to chunked parallel save:', err);
-      }
-
-      // Fallback: Parallel chunked saving if bulkSave fails
-      if (!bulkSuccess) {
-        const BATCH_SIZE = 6;
-        let completedCount = 0;
-
-        for (let i = 0; i < questionsList.length; i += BATCH_SIZE) {
-          const chunk = formattedQuestions.slice(i, i + BATCH_SIZE);
-          const results = await Promise.all(
-            chunk.map(async (payload) => {
-              try {
-                const res = await fetch('/api/admin/questions', {
-                  method: 'POST',
-                  headers: {
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${idToken}`
-                  },
-                  body: JSON.stringify(payload)
-                });
-                if (!res.ok) {
-                  const errJson = await res.json().catch(() => ({}));
-                  if (errJson.message) lastErrorMessage = errJson.message;
-                }
-                return res.ok;
-              } catch (e) {
-                return false;
-              }
+        try {
+          const bulkRes = await fetch('/api/admin/questions', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Authorization': `Bearer ${idToken}`
+            },
+            body: JSON.stringify({
+              action: 'bulkSave',
+              questions: bulkChunk
             })
-          );
-
-          results.forEach(ok => {
-            if (ok) successfulCount++;
-            completedCount++;
           });
 
-          const progress = Math.round((completedCount / questionsList.length) * 100);
-          setSavePercentage(progress);
+          if (bulkRes.ok) {
+            const bulkData = await bulkRes.json();
+            const savedNow = bulkData.count || bulkChunk.length;
+            successfulCount += savedNow;
+            completedCount += bulkChunk.length;
+            chunkSaved = true;
+          } else {
+            const errData = await bulkRes.json().catch(() => ({}));
+            lastErrorMessage = errData.message || 'Server rejected questions payload.';
+            console.warn(`bulkSave chunk [${i}-${i + bulkChunk.length}] returned error:`, lastErrorMessage);
+          }
+        } catch (err: any) {
+          lastErrorMessage = err.message || 'Network error on bulkSave';
+          console.warn(`bulkSave chunk [${i}-${i + bulkChunk.length}] network error:`, err);
+        }
+
+        // Fallback ONLY for this failed 100-item chunk so valid items in it still save without slowing down other chunks
+        if (!chunkSaved) {
+          const FALLBACK_BATCH_SIZE = 10;
+          for (let j = 0; j < bulkChunk.length; j += FALLBACK_BATCH_SIZE) {
+            const subChunk = bulkChunk.slice(j, j + FALLBACK_BATCH_SIZE);
+            const results = await Promise.all(
+              subChunk.map(async (payload) => {
+                try {
+                  const res = await fetch('/api/admin/questions', {
+                    method: 'POST',
+                    headers: {
+                      'Content-Type': 'application/json',
+                      'Authorization': `Bearer ${idToken}`
+                    },
+                    body: JSON.stringify(payload)
+                  });
+                  if (!res.ok) {
+                    const errJson = await res.json().catch(() => ({}));
+                    if (errJson.message) lastErrorMessage = errJson.message;
+                  }
+                  return res.ok;
+                } catch {
+                  return false;
+                }
+              })
+            );
+
+            results.forEach(ok => {
+              if (ok) successfulCount++;
+              else failedCount++;
+              completedCount++;
+            });
+
+            setSavePercentage(Math.round((completedCount / questionsList.length) * 100));
+            setSaveStats({ current: completedCount, total: questionsList.length });
+          }
+        } else {
+          setSavePercentage(Math.round((completedCount / questionsList.length) * 100));
           setSaveStats({ current: completedCount, total: questionsList.length });
         }
       }
@@ -1802,9 +1807,13 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
         clearImage();
       }
       
+      const skippedSummary = failedCount > 0
+        ? `\n\n⚠️ ${failedCount} question(s) were skipped by server guards (${lastErrorMessage || 'duplicate or validation error'}).`
+        : '';
+
       triggerConfirm(
         'Questions Saved',
-        `✅ ${successfulCount} questions successfully saved! Do you want to generate more questions?`,
+        `✅ ${successfulCount} questions successfully saved!${skippedSummary}\n\nDo you want to generate more questions?`,
         () => {
           // Yes: stay on the page with selections intact
         },
