@@ -851,7 +851,7 @@ TOTAL QUESTIONS TO GENERATE: EXACTLY ${total} questions across ${promptTopics.le
    - Exact total count == ${total} and exact per-topic & per-vault quotas (Practice vs Exam).
    - Zero duplicate or near-duplicate options in every OSC/OMC/ONE question.
    - Exact verbatim match of \`correctAnswer\` / \`correctAnswers\` against \`options\` (and valid \`A\`/\`B\`/\`C\`/\`D\` for OAR).
-   - Non-empty 3-part \`solution\` on every question.
+   - Non-empty, crisp, to-the-point \`solution\` on every question (no boilerplate headings).
 4. SINGLE COMPLETE FILE: Export all ${total} questions together in ONE downloadable \`.json\` file.`;
       }
       return `========================================
@@ -983,7 +983,7 @@ CRITICAL NEGATIVE CONSTRAINTS (ZERO-TOLERANCE RULES):
 ========================================
 1. Single Choice MCQ (type: "OSC"): 4 mutually distinct, non-overlapping options (ZERO duplicate or near-identical options), exactly 1 correct answer. Use "OSC" for BOTH conceptual and numerical problems (with 4 distinctly different numerical options).
    Example (Conceptual): { "contextId":"CTX-001", "type":"OSC", "vault":"practice", "text":"Question text...", "options":["Option A","Option B","Option C","Option D"], "correctAnswer":"Option B", "solution":"Step-by-step reasoning...", "difficulty":"easy", "bloomLevel":"Remember", "conceptTag":"..." }
-   Example (Numerical): { "contextId":"CTX-001", "type":"OSC", "vault":"practice", "text":"Calculate the value of... in standard units:", "options":["12.5","24.5","36.5","48.5"], "correctAnswer":"24.5", "solution":"(1) Core Principle: ... (2) Step-by-Step Reasoning: ... (3) Final Conclusion: 24.5", "difficulty":"medium", "bloomLevel":"Apply", "conceptTag":"..." }
+   Example (Numerical): { "contextId":"CTX-001", "type":"OSC", "vault":"practice", "text":"Calculate the value of... in standard units:", "options":["12.5","24.5","36.5","48.5"], "correctAnswer":"24.5", "solution":"Using the formula ..., substituting the given values yields 24.5.", "difficulty":"medium", "bloomLevel":"Apply", "conceptTag":"..." }
 
 2. Multiple Choice MCQ (type: "OMC"): 4 mutually distinct options (ZERO duplicate or near-identical options), 2 or more correct answers.
    Example: { "contextId":"CTX-001", "type":"OMC", "vault":"exam", "text":"Which of the following are properties of...?", "options":["Option A","Option B","Option C","Option D"], "correctAnswers":["Option A","Option C"], "solution":"Detailed explanation...", "difficulty":"hard", "bloomLevel":"Analyze", "conceptTag":"..." }
@@ -1199,9 +1199,9 @@ CRITICAL RULES & LEVEL/SOURCE FIDELITY:
    - "conceptTag": "concise subtopic or concept name"
 10. ZERO WEB CITATIONS & CLEAN TEXT: Strictly NEVER include web research citations, search footnotes, or citation tags (such as [cite: 1], [cite: 1, 2], [cite: ...]) in "text", "options", "solution", or any other field. All content must be clean, direct textbook prose.
 11. Strict KaTeX Math Formatting: Use \\( ... \\) for inline math and \\[ ... \\] for display math. Double-escape all backslashes (\\\\frac, \\\\pi, \\\\theta). Wrap chemical formulas in \\ce{...}.
-12. COMPETITIVE QUALITY & 3-PART STRUCTURED SOLUTION STANDARD:
+12. COMPETITIVE QUALITY & CRISP SOLUTION STANDARD:
    - Every question across both vaults must meet competitive examination rigor (analytical depth, 4 plausible mutually exclusive options, zero trivial filler).
-   - Every "solution" MUST follow a clear 3-part step-by-step structure: (1) Core Principle / Formula, (2) Step-by-Step Reasoning / Calculation, (3) Final Conclusion.
+   - Every "solution" MUST be detailed yet short, crisp, and to the point—explaining the key reasoning or calculation directly in plain prose. Do NOT use 3-part labels or boilerplate headings like "(1) Core Principle", "(2) Step-by-Step Reasoning", or "(3) Final Conclusion".
 
 ========================================
 CRITICAL JSON & MARKDOWN ESCAPING RULES:

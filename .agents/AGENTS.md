@@ -166,7 +166,7 @@
 ### T. Unified Topic Standard & Practice Quotas (65 Qs Standard Pack / 20 Qs Practice Vault)
 - **Rule**: All topics and subtopics adhere to ONE unified competitive standard across all 3 vaults:
   - **Standard Topic Pack**: **65 Questions Total** (strictly **35 Exam Vault**, **20 Practice Vault**, **10 Foundation Vault** — high difficulty & reasoning questions).
-  - **Single Competitive Quality Standard**: Every question across all 3 vaults must be of competitive examination standard (rigorous conceptual depth, analytical reasoning, and 4 plausible options with structured 3-part step-by-step solutions).
+  - **Single Competitive Quality Standard**: Every question across all 3 vaults must be of competitive examination standard (rigorous conceptual depth, analytical reasoning, and 4 plausible options with crisp, to-the-point solutions without boilerplate headings).
   - **No Loop-Based / Programmatic Template Questions**: Loop-generated or parameter-swapped clones (e.g. `for`-loop number permutations, boilerplate stem cloning, or `(Variant N)` duplicates) are strictly forbidden across all vaults; each of the 65 questions in a topic pack must test a genuinely distinct concept, application, or problem scenario.
   - **Universal Practice Quota & Vault Architecture**:
     - Standard **2 Practice Sets** ($2 \times 6 = 12$ questions target, max 2 sets to achieve mastery).
