@@ -22,22 +22,30 @@ function getQuestionTimeProfile(q: any): QuestionTimeProfile {
     .trim();
   const isHeavyMath = text.includes('\\frac') || text.includes('\\sqrt') || text.includes('\\int') || /[0-9]+\s*[\+\-\*\/]\s*[0-9]+/.test(text);
 
-  // 1. Heavy Numerical / Calculative / HOTS (Minimum 32s, Ideal 75s)
+  // 1a. Type-in Numerical / Multi-step Subjective Numerical (Minimum 20s, Ideal 60s)
   if (
     type.includes('numerical') ||
     type === 'one' ||
     type === 'ssn' ||
-    type === 'sln' ||
-    (isHeavyMath && (type.includes('mcq') || type === 'osc' || type === 'omc'))
+    type === 'sln'
   ) {
     return {
-      minSeconds: 32,
-      idealSeconds: 75,
+      minSeconds: 20,
+      idealSeconds: 60,
       category: 'numerical'
     };
   }
 
-  // 2. Conceptual / Multi-Statement / Assertion & Reason / Long Theory (Minimum 24s, Ideal 50s)
+  // 1b. Math / Calculation MCQ (Minimum 16s, Ideal 50s)
+  if (isHeavyMath && (type.includes('mcq') || type === 'osc' || type === 'omc')) {
+    return {
+      minSeconds: 16,
+      idealSeconds: 50,
+      category: 'numerical'
+    };
+  }
+
+  // 2. Conceptual / Multi-Statement / Assertion & Reason / Long Theory (Minimum 14s, Ideal 45s)
   if (
     type === 'assertion_reason' ||
     type === 'oar' ||
@@ -47,19 +55,19 @@ function getQuestionTimeProfile(q: any): QuestionTimeProfile {
     type === 'ssr' ||
     type === 'sla' ||
     text.includes('=') ||
-    text.length > 120
+    text.length > 140
   ) {
     return {
-      minSeconds: 24,
-      idealSeconds: 50,
+      minSeconds: 14,
+      idealSeconds: 45,
       category: 'conceptual'
     };
   }
 
-  // 3. Direct Theoretical / Factual Recall / True-False / Short Blank / Definition (Minimum 16s, Ideal 35s)
+  // 3. Direct Theoretical / Factual Recall / True-False / Short Blank / Definition (Minimum 10s, Ideal 30s)
   return {
-    minSeconds: 16,
-    idealSeconds: 35,
+    minSeconds: 10,
+    idealSeconds: 30,
     category: 'factual'
   };
 }
@@ -94,9 +102,10 @@ export function evaluateSessionSincerity(params: {
     if (profile.category === 'numerical') hasNumerical = true;
   });
 
-  // Ensure realistic minimum baseline (for a 6-question science set, minimum is at least 100s)
-  const minRealisticTimeSeconds = Math.max(90, totalMin);
-  const idealTimeSeconds = Math.max(180, totalIdeal);
+  // Scale minimum baseline proportionally to question count (10s/question floor, minimum 30s)
+  const minFloor = Math.max(30, questions.length * 10);
+  const minRealisticTimeSeconds = Math.max(minFloor, totalMin);
+  const idealTimeSeconds = Math.max(questions.length * 30, totalIdeal);
 
   // A. Rushed / Solved Too Fast: Duration strictly less than minimal realistic reading time
   const isSolvedTooFast = durationSpent < minRealisticTimeSeconds;

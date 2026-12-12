@@ -155,12 +155,16 @@ async function run() {
     if (prev.isSprint) newMastery = Math.max(newMastery, 90);
 
     batch.update(adminDb.collection('parentReviews').doc(prId), {
+      type: 'practice',
       minRealisticTimeSeconds: sincerity.minRealisticTimeSeconds,
       idealTimeSeconds: sincerity.idealTimeSeconds,
       sincerityPacingScore: sincerity.sincerityPacingScore,
       isSolvedTooFast: false,
+      feedbackBadge: sincerity.feedbackBadge || null,
+      parentAdvisory: sincerity.parentAdvisory || null,
+      parentAdvisoryMr: sincerity.parentAdvisoryMr || null,
       effectiveHonestyScore: proctoringHonesty,
-      suspiciousLevel: 'green',
+      suspiciousLevel: proctoringHonesty >= 90 ? 'green' : 'yellow',
       isRushedDisqualified: false,
       isIntegrityDisqualified: false,
       disqualificationReason: null,
