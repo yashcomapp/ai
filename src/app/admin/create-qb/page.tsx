@@ -969,10 +969,11 @@ CRITICAL NEGATIVE CONSTRAINTS (ZERO-TOLERANCE RULES):
       // Canonical Question Types across all levels:
       const canonicalTypeGuide = allowNumericals ? `
 ========================================
-5 CANONICAL OBJECTIVE QUESTION FORMATS (Used Across All Levels):
+4 CANONICAL OBJECTIVE QUESTION FORMATS (NO TYPE-IN / NO OPTIONLESS QUESTIONS):
 ========================================
-1. Single Choice MCQ (type: "OSC"): 4 mutually distinct, non-overlapping options (ZERO duplicate or near-identical options), exactly 1 correct answer.
-   Example: { "contextId":"CTX-001", "type":"OSC", "vault":"practice", "text":"Question text...", "options":["Option A","Option B","Option C","Option D"], "correctAnswer":"Option B", "solution":"Step-by-step reasoning...", "difficulty":"easy", "bloomLevel":"Remember", "conceptTag":"..." }
+1. Single Choice MCQ (type: "OSC"): 4 mutually distinct, non-overlapping options (ZERO duplicate or near-identical options), exactly 1 correct answer. Use "OSC" for BOTH conceptual and numerical problems (with 4 distinctly different numerical options).
+   Example (Conceptual): { "contextId":"CTX-001", "type":"OSC", "vault":"practice", "text":"Question text...", "options":["Option A","Option B","Option C","Option D"], "correctAnswer":"Option B", "solution":"Step-by-step reasoning...", "difficulty":"easy", "bloomLevel":"Remember", "conceptTag":"..." }
+   Example (Numerical): { "contextId":"CTX-001", "type":"OSC", "vault":"practice", "text":"Calculate the value of... in standard units:", "options":["12.5","24.5","36.5","48.5"], "correctAnswer":"24.5", "solution":"(1) Core Principle: ... (2) Step-by-Step Reasoning: ... (3) Final Conclusion: 24.5", "difficulty":"medium", "bloomLevel":"Apply", "conceptTag":"..." }
 
 2. Multiple Choice MCQ (type: "OMC"): 4 mutually distinct options (ZERO duplicate or near-identical options), 2 or more correct answers.
    Example: { "contextId":"CTX-001", "type":"OMC", "vault":"exam", "text":"Which of the following are properties of...?", "options":["Option A","Option B","Option C","Option D"], "correctAnswers":["Option A","Option C"], "solution":"Detailed explanation...", "difficulty":"hard", "bloomLevel":"Analyze", "conceptTag":"..." }
@@ -984,9 +985,7 @@ CRITICAL NEGATIVE CONSTRAINTS (ZERO-TOLERANCE RULES):
    Example: { "contextId":"CTX-001", "type":"OAR", "vault":"practice", "text":"Assertion (A): ...\\nReason (R): ...", "correctAnswer":"A", "solution":"Explain why both are true and R explains A...", "difficulty":"medium", "bloomLevel":"Analyze", "conceptTag":"..." }
    * Canonical Answer Rules for OAR: "A" = Both true & R explains A | "B" = Both true & R does NOT explain A | "C" = A true & R false | "D" = A false & R true. Do NOT include options array for assertion_reason.
 
-5. Numerical Objective (type: "ONE"): Single Choice Numerical MCQ with 4 distinctly different numerical options (ZERO duplicate values) and exactly 1 correct answer.
-   Example: { "contextId":"CTX-001", "type":"ONE", "vault":"practice", "text":"Calculate the value of... in standard units:", "options":["12.5","24.5","36.5","48.5"], "correctAnswer":"24.5", "solution":"Step 1: Formula ... Step 2: Calculation = 24.5", "difficulty":"medium", "bloomLevel":"Apply", "conceptTag":"..." }
-   * Note: Numerical Objective (ONE) questions must ALWAYS have exactly 4 numerical options and 1 correct answer so students select a single choice option without typing.
+⚠️ STRICTLY FORBIDDEN TYPES: NEVER generate type-in / integer-input / fill-in-the-blank questions ("ONE", "OFB", "numerical", "fill_blanks"). ALL numerical questions MUST use "type": "OSC" with 4 distinct numerical options.
 ` : `
 ========================================
 4 CANONICAL OBJECTIVE QUESTION FORMATS (THEORY & CONCEPTUAL ONLY):
@@ -1464,7 +1463,11 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     let rawType = q.type || 'OSC';
     if (rawType === 'numerical5') rawType = 'numerical';
     const isMultiple = rawType === 'multiple_mcq' || rawType === 'OMC' || ((rawType === 'single_mcq' || rawType === 'OSC') && Array.isArray(q.correctAnswers) && q.correctAnswers.length > 1);
-    const finalType = toCanonicalQuestionType(isMultiple ? 'OMC' : rawType);
+    let finalType = toCanonicalQuestionType(isMultiple ? 'OMC' : rawType);
+    // Convert ONE/OFB with valid options into OSC so students never get type-in inputs
+    if ((finalType === 'ONE' || finalType === 'OFB') && Array.isArray(q.options) && q.options.length >= 2) {
+      finalType = 'OSC';
+    }
 
     // 1. Clean options array: strip "A. ", "Option A: ", "(A) ", etc.
     let cleanOptions: string[] = [];

@@ -654,6 +654,11 @@ export async function POST(req: NextRequest) {
         };
 
         const isObjective = normalizedQType === 'numerical' || (!normalizedQType.startsWith('subjective') && normalizedQType !== 'numerical_short' && normalizedQType !== 'numerical_long');
+        if (isObjective && p.typeCode !== 'OAR' && cleanOptions.length < 2) {
+          return NextResponse.json({
+            message: `Question #${idx + 1} (${p.typeCode}) has fewer than 2 options. Type-in objective questions are disabled; use OSC/OMC with 4 options.`
+          }, { status: 400 });
+        }
         if (!item.ignoreValidation) {
           const validationErrors = validateQuestion(questionDoc, isObjective ? 'objective' : 'subjective');
           if (validationErrors.length > 0) {
@@ -862,6 +867,11 @@ export async function POST(req: NextRequest) {
 
     // Run SSOT validation check on backend as final guard
     const isObjective = normalizedQType === 'numerical' || (!normalizedQType.startsWith('subjective') && normalizedQType !== 'numerical_short' && normalizedQType !== 'numerical_long');
+    if (isObjective && typeCode !== 'OAR' && cleanOptions.length < 2) {
+      return NextResponse.json({
+        message: `Objective question (${typeCode}) has fewer than 2 options. Type-in objective questions are disabled; use OSC/OMC with 4 options.`
+      }, { status: 400 });
+    }
     if (!body.ignoreValidation) {
       const validationErrors = validateQuestion(questionDoc, isObjective ? 'objective' : 'subjective');
       if (validationErrors.length > 0) {

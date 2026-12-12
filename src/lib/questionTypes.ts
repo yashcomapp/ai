@@ -1894,6 +1894,9 @@ export function validateQuestion(q: any, questionType: 'objective' | 'subjective
         errors.push('Assertion-Reason question is missing Reason (R) text.');
       }
     } else if (canonicalType === 'ONE' || canonicalType === 'OFB') {
+      if (!Array.isArray(q.options) || q.options.length < 2) {
+        errors.push('Type-in objective questions (ONE/OFB) are disabled. Must have 4 options (use OSC/OMC).');
+      }
       if (!q.correctAnswer || !String(q.correctAnswer).trim()) {
         errors.push('Numerical and Fill-in-the-Blanks questions must specify a valid correct answer.');
       } else if (Array.isArray(q.options) && q.options.length > 0) {
