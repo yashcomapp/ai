@@ -20,24 +20,24 @@ function getQuestionTimeProfile(q: any): QuestionTimeProfile {
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  const isMath = text.includes('\\frac') || text.includes('\\sqrt') || text.includes('\\int') || text.includes('=') || /[0-9]+\s*[\+\-\*\/]\s*[0-9]+/.test(text);
+  const isHeavyMath = text.includes('\\frac') || text.includes('\\sqrt') || text.includes('\\int') || /[0-9]+\s*[\+\-\*\/]\s*[0-9]+/.test(text);
 
-  // 1. Numerical / Calculative / HOTS (Minimum 45s, Ideal 90s)
+  // 1. Heavy Numerical / Calculative / HOTS (Minimum 32s, Ideal 75s)
   if (
     type.includes('numerical') ||
     type === 'one' ||
     type === 'ssn' ||
     type === 'sln' ||
-    (isMath && (type.includes('mcq') || type === 'osc' || type === 'omc'))
+    (isHeavyMath && (type.includes('mcq') || type === 'osc' || type === 'omc'))
   ) {
     return {
-      minSeconds: 45,
-      idealSeconds: 90,
+      minSeconds: 32,
+      idealSeconds: 75,
       category: 'numerical'
     };
   }
 
-  // 2. Conceptual / Multi-Statement / Assertion & Reason / Long Theory (Minimum 28s, Ideal 55s)
+  // 2. Conceptual / Multi-Statement / Assertion & Reason / Long Theory (Minimum 24s, Ideal 50s)
   if (
     type === 'assertion_reason' ||
     type === 'oar' ||
@@ -46,18 +46,19 @@ function getQuestionTimeProfile(q: any): QuestionTimeProfile {
     type === 'omc' ||
     type === 'ssr' ||
     type === 'sla' ||
+    text.includes('=') ||
     text.length > 120
   ) {
     return {
-      minSeconds: 28,
-      idealSeconds: 55,
+      minSeconds: 24,
+      idealSeconds: 50,
       category: 'conceptual'
     };
   }
 
-  // 3. Direct Theoretical / Factual Recall / True-False / Short Blank / Definition (Minimum 18s, Ideal 35s)
+  // 3. Direct Theoretical / Factual Recall / True-False / Short Blank / Definition (Minimum 16s, Ideal 35s)
   return {
-    minSeconds: 18,
+    minSeconds: 16,
     idealSeconds: 35,
     category: 'factual'
   };
