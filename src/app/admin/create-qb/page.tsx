@@ -141,11 +141,14 @@ function CreateQBContent() {
   const [aiPrompt, setAiPrompt] = useState('');
   const [aiPasteText, setAiPasteText] = useState('');
   const [generatedQuestions, setGeneratedQuestions] = useState<any[]>([]);
+  const PREVIEW_PAGE_SIZE = 20;
   const [previewFilter, setPreviewFilter] = useState<'all' | 'issues'>('all');
   const [pinnedIssueIndices, setPinnedIssueIndices] = useState<number[] | null>(null);
+  const [previewPage, setPreviewPage] = useState(1);
+  const [jumpToQInput, setJumpToQInput] = useState('');
   const [promptScope, setPromptScope] = useState<'all' | 'practice_only' | 'exam_only'>('all');
   const [outputFormat, setOutputFormat] = useState<'json_box' | 'json_file'>('json_box');
-  useMathRender([generatedQuestions]);
+  useMathRender([generatedQuestions, previewPage, previewFilter]);
 
 
 
@@ -1862,6 +1865,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
         const validation = validateQuestionsForSave(combined);
         setPinnedIssueIndices(null);
         setPreviewFilter('all');
+        setPreviewPage(1);
         const pCount = combined.filter(q => q.vault === 'practice').length;
         const eCount = combined.filter(q => q.vault === 'exam').length;
         if (!validation.valid) {
@@ -1874,6 +1878,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
         const validation = validateQuestionsForSave(transformed);
         setPinnedIssueIndices(null);
         setPreviewFilter('all');
+        setPreviewPage(1);
         const pCount = transformed.filter(q => q.vault === 'practice').length;
         const eCount = transformed.filter(q => q.vault === 'exam').length;
         if (!validation.valid) {
@@ -2837,6 +2842,18 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
             return true;
           });
 
+          const totalPreviewPages = Math.max(1, Math.ceil(visibleQuestions.length / PREVIEW_PAGE_SIZE));
+          const safePreviewPage = Math.min(previewPage, totalPreviewPages);
+          const previewStartIdx = (safePreviewPage - 1) * PREVIEW_PAGE_SIZE;
+          const paginatedQuestions = visibleQuestions.slice(previewStartIdx, previewStartIdx + PREVIEW_PAGE_SIZE);
+
+          const goToPreviewPage = (page: number) => {
+            const clamped = Math.max(1, Math.min(totalPreviewPages, page));
+            setPreviewPage(clamped);
+            const container = document.getElementById('questionsListPreviewContainer');
+            if (container) container.scrollTop = 0;
+          };
+
           return (
             <div id="previewQuestionsSection" className="card" style={{ background: 'var(--surface)', padding: '18px 24px', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-light)', paddingBottom: '10px', flexWrap: 'wrap', gap: '10px' }}>
@@ -2853,6 +2870,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                       onClick={() => {
                         setPreviewFilter('all');
                         setPinnedIssueIndices(null);
+                        setPreviewPage(1);
                       }}
                     >
                       All ({generatedQuestions.length})
@@ -2863,6 +2881,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                       onClick={() => {
                         setPreviewFilter('issues');
                         setPinnedIssueIndices(Array.from(validation.invalidIndices));
+                        setPreviewPage(1);
                       }}
                       style={previewFilter !== 'issues' && validation.invalidIndices.size > 0 ? { color: 'var(--danger)' } : {}}
                     >
@@ -2931,6 +2950,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                           onClick={() => {
                             setPreviewFilter('issues');
                             setPinnedIssueIndices(Array.from(validation.invalidIndices));
+                            setPreviewPage(1);
                           }}
                           style={{ background: 'var(--danger)', color: 'var(--text-white)', border: 'none', borderRadius: '4px', padding: '3px 8px', fontSize: '11px', fontWeight: 600, cursor: 'pointer' }}
                         >
@@ -2949,6 +2969,8 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                         onClick={() => {
                           setPreviewFilter('all');
                           setPinnedIssueIndices(null);
+                          const targetPage = Math.floor(item.index / PREVIEW_PAGE_SIZE) + 1;
+                          setPreviewPage(targetPage);
                           setTimeout(() => {
                             const el = document.getElementById(`preview-q-${item.index}`);
                             if (el) {
@@ -2956,7 +2978,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                               el.style.boxShadow = '0 0 15px rgba(239, 68, 68, 0.6)';
                               setTimeout(() => { el.style.boxShadow = ''; }, 2000);
                             }
-                          }, 50);
+                          }, 80);
                         }}
                         style={{
                           background: 'var(--surface)',
@@ -2990,7 +3012,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                   </div>
                   <button
                     type="button"
-                    onClick={() => { setPreviewFilter('all'); setPinnedIssueIndices(null); }}
+                    onClick={() => { setPreviewFilter('all'); setPinnedIssueIndices(null); setPreviewPage(1); }}
                     style={{ background: 'var(--success)', color: 'var(--text-white)', border: 'none', borderRadius: '4px', padding: '4px 10px', fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}
                   >
                     👀 View All Questions ({generatedQuestions.length})
@@ -2998,9 +3020,96 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                 </div>
               )}
 
+              {/* Pagination Controls (Top) */}
+              {visibleQuestions.length > PREVIEW_PAGE_SIZE && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '8px 12px', background: 'var(--bg-soft)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-light)', fontSize: '12px' }}>
+                  <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>
+                    Showing <strong style={{ color: 'var(--text)' }}>{previewStartIdx + 1}–{Math.min(previewStartIdx + PREVIEW_PAGE_SIZE, visibleQuestions.length)}</strong> of <strong style={{ color: 'var(--text)' }}>{visibleQuestions.length}</strong> questions
+                  </span>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => goToPreviewPage(1)}
+                      disabled={safePreviewPage <= 1}
+                      style={{ padding: '4px 8px', fontSize: '11px' }}
+                    >
+                      « First
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => goToPreviewPage(safePreviewPage - 1)}
+                      disabled={safePreviewPage <= 1}
+                      style={{ padding: '4px 8px', fontSize: '11px' }}
+                    >
+                      ‹ Prev
+                    </button>
+                    <span style={{ padding: '0 6px', fontWeight: 700, fontSize: '11.5px', color: 'var(--text)' }}>
+                      Page {safePreviewPage} / {totalPreviewPages}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => goToPreviewPage(safePreviewPage + 1)}
+                      disabled={safePreviewPage >= totalPreviewPages}
+                      style={{ padding: '4px 8px', fontSize: '11px' }}
+                    >
+                      Next ›
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => goToPreviewPage(totalPreviewPages)}
+                      disabled={safePreviewPage >= totalPreviewPages}
+                      style={{ padding: '4px 8px', fontSize: '11px' }}
+                    >
+                      Last »
+                    </button>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const qNum = parseInt(jumpToQInput, 10);
+                        if (isNaN(qNum) || qNum < 1 || qNum > generatedQuestions.length) return;
+                        const targetIdx = qNum - 1;
+                        setPreviewFilter('all');
+                        setPinnedIssueIndices(null);
+                        const targetPage = Math.floor(targetIdx / PREVIEW_PAGE_SIZE) + 1;
+                        setPreviewPage(targetPage);
+                        setTimeout(() => {
+                          const el = document.getElementById(`preview-q-${targetIdx}`);
+                          if (el) {
+                            el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            el.style.boxShadow = '0 0 15px rgba(59, 130, 246, 0.6)';
+                            setTimeout(() => { el.style.boxShadow = ''; }, 1800);
+                          }
+                        }, 80);
+                      }}
+                      style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: '6px' }}
+                    >
+                      <input
+                        type="number"
+                        min={1}
+                        max={generatedQuestions.length}
+                        value={jumpToQInput}
+                        onChange={(e) => setJumpToQInput(e.target.value)}
+                        placeholder="Q#"
+                        style={{ width: '58px', padding: '3px 6px', fontSize: '11px', borderRadius: '4px', border: '1px solid var(--border-light)', background: 'var(--surface)', color: 'var(--text)' }}
+                        title="Jump to Question Number"
+                      />
+                      <button type="submit" className="btn btn-secondary btn-sm" style={{ padding: '3px 8px', fontSize: '11px' }}>
+                        Go
+                      </button>
+                    </form>
+                  </div>
+                </div>
+              )}
+
               {/* Questions preview grid container */}
-              <div id="questionsListPreviewContainer" style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '480px', overflowY: 'auto', paddingRight: '8px' }}>
-                {visibleQuestions.map(({ q, idx }) => {
+              <div id="questionsListPreviewContainer" style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '580px', overflowY: 'auto', paddingRight: '8px' }}>
+                {paginatedQuestions.map(({ q, idx }) => {
                   const hasErrors = !!validation.questionErrorsMap[idx];
                   const qErrors = validation.questionErrorsMap[idx] || [];
                   const isFixedInIssueMode = !hasErrors && previewFilter === 'issues';
@@ -3476,6 +3585,57 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                   );
                 })}
               </div>
+
+              {/* Pagination Controls (Bottom) */}
+              {visibleQuestions.length > PREVIEW_PAGE_SIZE && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '8px 12px', background: 'var(--bg-soft)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-light)', fontSize: '12px' }}>
+                  <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>
+                    Showing <strong style={{ color: 'var(--text)' }}>{previewStartIdx + 1}–{Math.min(previewStartIdx + PREVIEW_PAGE_SIZE, visibleQuestions.length)}</strong> of <strong style={{ color: 'var(--text)' }}>{visibleQuestions.length}</strong> questions
+                  </span>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => goToPreviewPage(1)}
+                      disabled={safePreviewPage <= 1}
+                      style={{ padding: '4px 8px', fontSize: '11px' }}
+                    >
+                      « First
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => goToPreviewPage(safePreviewPage - 1)}
+                      disabled={safePreviewPage <= 1}
+                      style={{ padding: '4px 8px', fontSize: '11px' }}
+                    >
+                      ‹ Prev
+                    </button>
+                    <span style={{ padding: '0 6px', fontWeight: 700, fontSize: '11.5px', color: 'var(--text)' }}>
+                      Page {safePreviewPage} / {totalPreviewPages}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => goToPreviewPage(safePreviewPage + 1)}
+                      disabled={safePreviewPage >= totalPreviewPages}
+                      style={{ padding: '4px 8px', fontSize: '11px' }}
+                    >
+                      Next ›
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => goToPreviewPage(totalPreviewPages)}
+                      disabled={safePreviewPage >= totalPreviewPages}
+                      style={{ padding: '4px 8px', fontSize: '11px' }}
+                    >
+                      Last »
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           );
         })()}
