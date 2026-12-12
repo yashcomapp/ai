@@ -1900,10 +1900,12 @@ export function validateQuestion(q: any, questionType: 'objective' | 'subjective
       if (!q.correctAnswer || !String(q.correctAnswer).trim()) {
         errors.push('Numerical and Fill-in-the-Blanks questions must specify a valid correct answer.');
       } else if (Array.isArray(q.options) && q.options.length > 0) {
-        const isMatched = q.options.some((opt: any) => 
-          isOptionMatch(opt, q.correctAnswer) ||
-          (!isNaN(parseFloat(String(opt))) && !isNaN(parseFloat(String(q.correctAnswer))) && Math.abs(parseFloat(String(opt)) - parseFloat(String(q.correctAnswer))) <= 0.05)
-        );
+        const isMatched = q.options.some((opt: any, idx: number) => {
+          const letter = String.fromCharCode(65 + idx);
+          if (String(q.correctAnswer).trim().toUpperCase() === letter) return true;
+          return isOptionMatch(opt, q.correctAnswer) ||
+            (!isNaN(parseFloat(String(opt))) && !isNaN(parseFloat(String(q.correctAnswer))) && Math.abs(parseFloat(String(opt)) - parseFloat(String(q.correctAnswer))) <= 0.05);
+        });
         if (!isMatched) {
           errors.push('Correct answer does not match any items in options list.');
         }
@@ -2031,7 +2033,7 @@ export function canonicalizeQuestionAnswers(q: any): { correctAnswer: any; corre
   } else if (Array.isArray(raw)) {
     rawList = raw;
   } else if (raw !== undefined && raw !== null && raw !== '') {
-    rawList = parseAnswerList(raw);
+    rawList = canonicalType === 'OMC' ? parseAnswerList(raw) : [raw];
   }
 
   // Handle Objective Multiple Choice (OMC)

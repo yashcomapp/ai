@@ -156,6 +156,13 @@ function CreateQBContent() {
   const [savingProgress, setSavingProgress] = useState(false);
   const [savePercentage, setSavePercentage] = useState(0);
   const [saveStats, setSaveStats] = useState({ current: 0, total: 0 });
+  const [skippedQuestionsReport, setSkippedQuestionsReport] = useState<{
+    timestamp: string;
+    totalAttempted: number;
+    savedCount: number;
+    skippedCount: number;
+    items: { questionNumber: number; type: string; text: string; reason: string; question: any }[];
+  } | null>(null);
 
   // Themed Custom Dialogs
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -1664,6 +1671,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     setSavingProgress(true);
     setSavePercentage(0);
     setSaveStats({ current: 0, total: questionsList.length });
+    setSkippedQuestionsReport(null);
 
     try {
       const idToken = await firebaseUser!.getIdToken();
@@ -1723,6 +1731,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       let completedCount = 0;
       let failedCount = 0;
       let lastErrorMessage = '';
+      const skippedItems: { questionNumber: number; type: string; text: string; reason: string; question: any }[] = [];
 
       for (let i = 0; i < formattedQuestions.length; i += BULK_CHUNK_SIZE) {
         const bulkChunk = formattedQuestions.slice(i, i + BULK_CHUNK_SIZE);
@@ -1763,7 +1772,9 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
           for (let j = 0; j < bulkChunk.length; j += FALLBACK_BATCH_SIZE) {
             const subChunk = bulkChunk.slice(j, j + FALLBACK_BATCH_SIZE);
             const results = await Promise.all(
-              subChunk.map(async (payload) => {
+              subChunk.map(async (payload, subIdx) => {
+                const origIdx = i + j + subIdx;
+                const origQ = questionsList[origIdx];
                 try {
                   const res = await fetch('/api/admin/questions', {
                     method: 'POST',
@@ -1775,18 +1786,31 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                   });
                   if (!res.ok) {
                     const errJson = await res.json().catch(() => ({}));
-                    if (errJson.message) lastErrorMessage = errJson.message;
+                    const reason = errJson.message || `HTTP ${res.status} error`;
+                    lastErrorMessage = reason;
+                    return { ok: false, origIdx, origQ, payload, reason };
                   }
-                  return res.ok;
-                } catch {
-                  return false;
+                  return { ok: true, origIdx, origQ, payload, reason: '' };
+                } catch (e: any) {
+                  return { ok: false, origIdx, origQ, payload, reason: e?.message || 'Network error' };
                 }
               })
             );
 
-            results.forEach(ok => {
-              if (ok) successfulCount++;
-              else failedCount++;
+            results.forEach(r => {
+              if (r.ok) {
+                successfulCount++;
+              } else {
+                failedCount++;
+                const qObj = r.origQ || r.payload;
+                skippedItems.push({
+                  questionNumber: r.origIdx + 1,
+                  type: String(qObj?.type || r.payload?.qtype || 'UNKNOWN'),
+                  text: String(qObj?.text || r.payload?.text || '').slice(0, 140),
+                  reason: r.reason,
+                  question: qObj
+                });
+              }
               completedCount++;
             });
 
@@ -1797,6 +1821,16 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
           setSavePercentage(Math.round((completedCount / questionsList.length) * 100));
           setSaveStats({ current: completedCount, total: questionsList.length });
         }
+      }
+
+      if (skippedItems.length > 0) {
+        setSkippedQuestionsReport({
+          timestamp: new Date().toISOString(),
+          totalAttempted: questionsList.length,
+          savedCount: successfulCount,
+          skippedCount: failedCount,
+          items: skippedItems
+        });
       }
 
       if (successfulCount === 0) {
@@ -1814,7 +1848,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       }
       
       const skippedSummary = failedCount > 0
-        ? `\n\n⚠️ ${failedCount} question(s) were skipped by server guards (${lastErrorMessage || 'duplicate or validation error'}).`
+        ? `\n\n⚠️ ${failedCount} question(s) were skipped by server guards (${lastErrorMessage || 'duplicate or validation error'}). A downloadable JSON & item-by-item report of all skipped questions is shown below.`
         : '';
 
       triggerConfirm(
@@ -2828,6 +2862,86 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
             </div>
           </div>
         </div>
+
+        {/* Skipped Questions Recovery Report */}
+        {skippedQuestionsReport && skippedQuestionsReport.items.length > 0 && (
+          <div id="skippedQuestionsReportCard" className="card" style={{ background: 'rgba(239, 68, 68, 0.06)', padding: '18px 24px', borderRadius: 'var(--radius-lg)', border: '1.5px solid var(--danger)', display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', borderBottom: '1px solid rgba(239, 68, 68, 0.25)', paddingBottom: '10px' }}>
+              <div>
+                <h3 style={{ fontSize: '13px', fontWeight: 800, margin: 0, textTransform: 'uppercase', color: 'var(--danger)' }}>
+                  ⚠️ Skipped Questions Report ({skippedQuestionsReport.skippedCount} of {skippedQuestionsReport.totalAttempted} skipped)
+                </h3>
+                <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
+                  {skippedQuestionsReport.savedCount} saved successfully. Download or reload the skipped questions below to inspect, fix, and re-upload.
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary btn-sm"
+                  onClick={() => {
+                    const exportPayload = skippedQuestionsReport.items.map(it => it.question);
+                    const blob = new Blob([JSON.stringify(exportPayload, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `skipped_questions_${skippedQuestionsReport.skippedCount}_${new Date().toISOString().slice(0, 10)}.json`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  📥 Download Skipped JSON ({skippedQuestionsReport.skippedCount})
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    const exportPayload = skippedQuestionsReport.items.map(it => it.question);
+                    navigator.clipboard.writeText(JSON.stringify(exportPayload, null, 2));
+                    triggerAlert('Copied', `✅ Copied ${exportPayload.length} skipped questions as JSON to clipboard.`);
+                  }}
+                >
+                  📋 Copy Skipped JSON
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setGeneratedQuestions(skippedQuestionsReport.items.map(it => it.question));
+                    setPreviewFilter('all');
+                    setPreviewPage(1);
+                    setSkippedQuestionsReport(null);
+                  }}
+                >
+                  🔄 Load Skipped into Preview
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setSkippedQuestionsReport(null)}
+                >
+                  ✕ Dismiss
+                </button>
+              </div>
+            </div>
+
+            <div style={{ maxHeight: '260px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '6px', paddingRight: '4px' }}>
+              {skippedQuestionsReport.items.map((item, idx) => (
+                <div key={idx} style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderLeft: '3px solid var(--danger)', borderRadius: '6px', padding: '8px 12px', fontSize: '11.5px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <span style={{ fontWeight: 700, color: 'var(--text)' }}>
+                      Q{item.questionNumber} <span style={{ color: 'var(--accent)', fontWeight: 600 }}>[{item.type}]</span>
+                    </span>
+                    <span style={{ color: 'var(--danger)', fontWeight: 600, fontSize: '11px' }}>{item.reason}</span>
+                  </div>
+                  <div style={{ color: 'var(--text-muted)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    {item.text}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Card 4: Preview Questions & Repair */}
         {generatedQuestions.length > 0 && (() => {
