@@ -73,6 +73,7 @@ function getQuestionTimeProfile(q: any): QuestionTimeProfile {
 }
 
 export interface SessionSincerityResult {
+  clickThroughFloorSeconds: number;
   minRealisticTimeSeconds: number;
   idealTimeSeconds: number;
   durationSpent: number;
@@ -88,8 +89,9 @@ export function evaluateSessionSincerity(params: {
   questions: any[];
   durationSpent: number;
   scorePercent: number;
+  isIntegrityGreen?: boolean;
 }): SessionSincerityResult {
-  const { questions, durationSpent, scorePercent } = params;
+  const { questions, durationSpent, scorePercent, isIntegrityGreen = false } = params;
 
   let totalMin = 0;
   let totalIdeal = 0;
@@ -102,32 +104,45 @@ export function evaluateSessionSincerity(params: {
     if (profile.category === 'numerical') hasNumerical = true;
   });
 
-  // Scale minimum baseline proportionally to question count (10s/question floor, minimum 30s)
+  // Hard click-through floor (5s/question, minimum 15s): catches blind clicking regardless of score/integrity
+  const clickThroughFloorSeconds = Math.max(15, questions.length * 5);
+  // Scale deliberation baseline proportionally to question count (10s/question floor, minimum 30s)
   const minFloor = Math.max(30, questions.length * 10);
   const minRealisticTimeSeconds = Math.max(minFloor, totalMin);
   const idealTimeSeconds = Math.max(questions.length * 30, totalIdeal);
 
-  // A. Rushed / Solved Too Fast: Duration strictly less than minimal realistic reading time
-  const isSolvedTooFast = durationSpent < minRealisticTimeSeconds;
+  // Speed + Accuracy + Integrity Gate:
+  // A student with Green Integrity and >= 80% accuracy who stayed above the 5s/q click-through floor
+  // is demonstrating genuine fluency, not careless guessing.
+  const isClickThrough = durationSpent < clickThroughFloorSeconds;
+  const isFluencyExempt = isIntegrityGreen && scorePercent >= 80 && !isClickThrough;
 
-  // B. Fast Concept Fluency: Only legitimate if score >= 85% AND duration is at least 70% of ideal time
-  const isFastFluency = !isSolvedTooFast && scorePercent >= 85 && durationSpent >= idealTimeSeconds * 0.70 && !hasNumerical;
+  // A. Rushed / Solved Too Fast
+  const isSolvedTooFast = isClickThrough || (!isFluencyExempt && durationSpent < minRealisticTimeSeconds);
+
+  // B. Fast Concept Fluency
+  const isFastFluency = !isSolvedTooFast && scorePercent >= 80 && (
+    (isFluencyExempt && durationSpent < minRealisticTimeSeconds) ||
+    (scorePercent >= 85 && durationSpent >= idealTimeSeconds * 0.70 && !hasNumerical)
+  );
 
   // C. Calculate Pacing Sincerity Score (0 - 100)
   let sincerityPacingScore = 100;
-  if (isFastFluency) {
+  if (isSolvedTooFast) {
+    // Rushed under minimum reading speed (severe penalty to reflect lack of deliberation)
+    const denominator = isClickThrough ? clickThroughFloorSeconds : minRealisticTimeSeconds;
+    const severity = Math.max(0.05, durationSpent / Math.max(1, denominator));
+    sincerityPacingScore = Math.round(Math.max(10, severity * 45));
+  } else if (isFluencyExempt && durationSpent < minRealisticTimeSeconds) {
+    // Fluent high-accuracy + Green integrity completion between click-through floor and minRealisticTimeSeconds
+    const ratio = (durationSpent - clickThroughFloorSeconds) / Math.max(1, (minRealisticTimeSeconds - clickThroughFloorSeconds));
+    sincerityPacingScore = Math.round(82 + Math.min(1, Math.max(0, ratio)) * 14);
+  } else if (isFastFluency || durationSpent >= idealTimeSeconds * 0.70) {
     sincerityPacingScore = 100;
-  } else if (durationSpent >= idealTimeSeconds * 0.70) {
-    sincerityPacingScore = 100;
-  } else if (durationSpent >= minRealisticTimeSeconds) {
+  } else {
     // Student met or exceeded the minimum deliberation threshold: scale between 78 and 100
-    // so non-rushed sessions with clean proctoring never falsely trip the < 75 integrity gate.
     const ratio = (durationSpent - minRealisticTimeSeconds) / Math.max(1, (idealTimeSeconds * 0.70 - minRealisticTimeSeconds));
     sincerityPacingScore = Math.round(78 + Math.min(1, ratio) * 22);
-  } else {
-    // Rushed under minimum reading speed (severe penalty to reflect lack of deliberation)
-    const severity = Math.max(0.05, durationSpent / minRealisticTimeSeconds);
-    sincerityPacingScore = Math.round(Math.max(10, severity * 45));
   }
 
   let feedbackBadge: string | undefined;
@@ -136,16 +151,18 @@ export function evaluateSessionSincerity(params: {
 
   if (isSolvedTooFast) {
     const avgSec = questions.length > 0 ? Math.round(durationSpent / questions.length) : 0;
+    const expectedSec = isClickThrough ? clickThroughFloorSeconds : minRealisticTimeSeconds;
     feedbackBadge = '⚠️ Rushed Attempt (Under Minimum Deliberation Time)';
-    parentAdvisory = `Finished ${questions.length} questions in ${Math.round(durationSpent)} seconds (Avg: ${avgSec}s per question, Expected minimum: ${Math.round(minRealisticTimeSeconds / 60)} mins). Speed-reading without careful deliberation limits conceptual depth and long-term retention.`;
+    parentAdvisory = `Finished ${questions.length} questions in ${Math.round(durationSpent)} seconds (Avg: ${avgSec}s per question, Expected minimum: ${expectedSec}s). Speed-reading without careful deliberation limits conceptual depth and long-term retention.`;
     parentAdvisoryMr = `पाल्याने ${questions.length} प्रश्न फक्त ${Math.round(durationSpent)} सेकंदात सोडवले (सरासरी: ${avgSec} सेकंद प्रति प्रश्न). प्रश्न काळजीपूर्वक न वाचता घाईघाईत उत्तरे दिल्याने संकल्पना समजण्यात अडथळा येतो.`;
   } else if (isFastFluency) {
     feedbackBadge = '⚡ Sincere Concept Fluency';
-    parentAdvisory = `Great concept mastery! Completed theoretical concepts with solid deliberation and accurate retrieval.`;
+    parentAdvisory = `Great concept mastery! Completed concepts with solid accuracy, green integrity, and confident retrieval.`;
     parentAdvisoryMr = `उत्कृष्ट संकल्पना प्रभुत्व! पाल्याने योग्य विचार करून अचूक उत्तरे दिली आहेत.`;
   }
 
   return {
+    clickThroughFloorSeconds,
     minRealisticTimeSeconds,
     idealTimeSeconds,
     durationSpent,

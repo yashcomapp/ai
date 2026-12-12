@@ -76,6 +76,7 @@ async function run() {
       questions: qDetails,
       durationSpent: Number(d.durationSpent || 0),
       scorePercent: Number(d.scorePercent || d.percentage || 0),
+      isIntegrityGreen: !isRedProctoring && proctoringHonesty >= 90,
     });
 
     if (sincerity.isSolvedTooFast) continue;

@@ -525,17 +525,6 @@ export class PracticeService {
       throw new Error(`[CRITICAL INVARIANT] Practice score calculation error: correctCount is ${correctCount}/${validQuestionsCount} but scorePercent computed as 0%`);
     }
 
-    // Evaluate Time Sincerity and Complexity-Aware Pacing
-    const sincerity = evaluateSessionSincerity({
-      questions: evaluations,
-      durationSpent: totalDuration,
-      scorePercent
-    });
-
-    // Anti-Rushing Gate: Complexity-aware pacing check against minRealisticTimeSeconds regardless of scorePercent
-    // so fast 100% cheating cannot advance mastery.
-    const isRushedSession = (totalDuration === 0 || totalDuration < sincerity.minRealisticTimeSeconds);
-
     // Dispute Score Inflation Guard:
     // For standard sets (length >= 4), block acceleration/advancement if disputedCount > 1 or validQuestionsCount < 4.
     // For 3-question sprints, block if disputedCount > 0.
@@ -583,7 +572,6 @@ export class PracticeService {
 
     // Strict Proctoring Honesty Score:
     // Combines proctoring integrity, sustained away-time, and camera presence.
-    // Pacing/rushed deliberation is enforced independently via `isRushedSession` (`sincerity.isSolvedTooFast`).
     const awaySeconds = Math.max(0, Number(awayTimeSeconds) || 0);
     const awayPenalty = awaySeconds > 10 ? Math.min(40, Math.ceil((awaySeconds - 10) / 15) * 10) : 0;
     let effectiveHonestyScore = Math.max(0, integrityScore - awayPenalty);
@@ -595,6 +583,17 @@ export class PracticeService {
       suspiciousLevel = 'red';
     }
 
+    const isIntegrityGreen = suspiciousLevel === 'green' && !proctoringViolationTriggered && effectiveHonestyScore >= 90;
+
+    // Evaluate Speed + Accuracy + Integrity Sincerity
+    const sincerity = evaluateSessionSincerity({
+      questions: evaluations,
+      durationSpent: totalDuration,
+      scorePercent,
+      isIntegrityGreen
+    });
+
+    const isRushedSession = (totalDuration === 0 || sincerity.isSolvedTooFast);
     const isIntegrityDisqualified = suspiciousLevel === 'red' || effectiveHonestyScore < 75 || Boolean(proctoringViolationTriggered);
     const isDisqualified = isRushedSession || isIntegrityDisqualified;
 
