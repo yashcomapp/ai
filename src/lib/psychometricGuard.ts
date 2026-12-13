@@ -6,9 +6,23 @@ export interface PsychometricResult {
   isLengthBiased: boolean;
   isOddOneOut: boolean;
   hasFigureLeak: boolean;
+  hasNonAcademicOption: boolean;
   oarAnswer?: string;
   lengthRatio?: number;
 }
+
+const BOILERPLATE_OPTION_PATTERNS: Array<{ rx: RegExp; reason: string }> = [
+  { rx: /\bCentral\s+(?:biological|scientific)\s+element\s+in\s+Chapter\b/i, reason: 'chapter boilerplate' },
+  { rx: /^\s*(?:Supports|Associated with)\s*:/i, reason: 'template prefix ("Supports:" / "Associated with:")' },
+  { rx: /\bdead metal\b/i, reason: 'non-academic filler ("dead metal")' },
+  { rx: /\brandom guess\b/i, reason: 'non-academic filler ("random guess")' },
+  { rx: /\bgrowth-irrelevant\b/i, reason: 'non-standard filler ("growth-irrelevant")' },
+  { rx: /\bcoaching franchise\b/i, reason: 'non-academic filler ("coaching franchise")' },
+  { rx: /\bforeign-currency\b/i, reason: 'non-academic filler ("foreign-currency")' },
+];
+
+const COST_FILLER_RX = /\b(cheaper|more expensive|less expensive|least expensive|too expensive|construction costs)\b/i;
+const FINANCIAL_STEM_RX = /\b(cost|price|rupee|₹|rs\.?|profit|loss|discount|tax|income|budget|interest|80c|salary|wage|buy|sell)\b/i;
 
 const STOP_TERMS = new Set([
   'true', 'false', 'both', 'none', 'only', 'always', 'never', 'same', 'equal',
@@ -44,6 +58,7 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
   let isLengthBiased = false;
   let isOddOneOut = false;
   let hasFigureLeak = false;
+  let hasNonAcademicOption = false;
   let lengthRatio: number | undefined;
   let oarAnswer: string | undefined;
 
@@ -147,12 +162,32 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
     }
   }
 
+  // 3. Non-academic / boilerplate / cost-filler option guard
+  if (cType !== 'OAR' && cType !== 'OTF' && options.length > 0) {
+    const isFinancialQuestion = FINANCIAL_STEM_RX.test(textStr);
+    for (let i = 0; i < options.length; i++) {
+      const opt = options[i];
+      for (const { rx, reason } of BOILERPLATE_OPTION_PATTERNS) {
+        if (rx.test(opt)) {
+          hasNonAcademicOption = true;
+          errors.push(`Non-academic/boilerplate option ${String.fromCharCode(65 + i)} (${reason}): "${opt.slice(0, 70)}". Rewrite as a genuine domain-specific misconception.`);
+          break;
+        }
+      }
+      if (!isFinancialQuestion && COST_FILLER_RX.test(opt)) {
+        hasNonAcademicOption = true;
+        errors.push(`Non-academic cost filler in Option ${String.fromCharCode(65 + i)}: "${opt.slice(0, 70)}". Use a conceptual scientific/mathematical misconception instead of cost/price.`);
+      }
+    }
+  }
+
   return {
     passed: errors.length === 0,
     errors,
     isLengthBiased,
     isOddOneOut,
     hasFigureLeak,
+    hasNonAcademicOption,
     oarAnswer,
     lengthRatio,
   };

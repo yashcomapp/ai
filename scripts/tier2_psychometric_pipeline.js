@@ -32,7 +32,7 @@ async function exportSubject(subjectPrefix) {
     if (!isQuestionInVault(q, 'practice')) continue;
 
     const p = evaluateQuestionPsychometrics(q);
-    if (!p.isLengthBiased && !p.isOddOneOut) continue;
+    if (!p.isLengthBiased && !p.isOddOneOut && !p.hasNonAcademicOption) continue;
 
     items.push({
       id: doc.id,
@@ -46,6 +46,7 @@ async function exportSubject(subjectPrefix) {
       defects: {
         isLengthBiased: p.isLengthBiased,
         isOddOneOut: p.isOddOneOut,
+        hasNonAcademicOption: p.hasNonAcademicOption,
         lengthRatio: p.lengthRatio || null,
       },
     });
