@@ -92,11 +92,9 @@ export const PracticeProctorBar = React.memo(function PracticeProctorBar({
             <span className="badge badge-success proctor-label-text" style={{ fontSize: '9px', background: 'var(--success)', padding: '1px 6px', borderRadius: '4px', display: 'inline-block' }}>
               🟢 Live
             </span>
-            {(topicName || topicCode) && (
-              <div className="proctor-topic-title" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text)', maxWidth: '180px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {topicName || topicCode}
-              </div>
-            )}
+            <div className="proctor-topic-title" style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text)', maxWidth: '180px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              🔒 Blind Concept Check
+            </div>
           </div>
         </div>
 

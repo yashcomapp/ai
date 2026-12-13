@@ -23,6 +23,7 @@ import {
 } from '@/lib/questionTypes';
 import { isTopicPurelyQualitative } from '@/lib/curriculumGuard';
 import { areQuestionsTooSimilar } from '@/lib/questionSimilarity';
+import { evaluateQuestionPsychometrics, validateBatchOarBalance } from '@/lib/psychometricGuard';
 
 const LAZY_DISTRACTOR_PATTERNS: RegExp[] = [
   /^\s*all\s+of\s+the\s+above\s*$/i,
@@ -232,6 +233,14 @@ async function main() {
     // Validator 1: validateQuestion
     reasons.push(...validateQuestion(candidateDoc, isSubj ? 'subjective' : 'objective'));
 
+    // Validator 1b: Psychometric Quality Gate (blocks length bias, odd-one-out, SVG answer leakage)
+    if (!isSubj) {
+      const psych = evaluateQuestionPsychometrics(candidateDoc);
+      if (!psych.passed) {
+        reasons.push(...psych.errors);
+      }
+    }
+
     // Validator 2: getQuestionSsotDefects (includes validateQuestionCurriculum)
     reasons.push(...getQuestionSsotDefects(candidateDoc));
 
@@ -339,6 +348,15 @@ for (const { rx, label } of higherGradePatterns) {
         reasons: [`Near-duplicate of existing Firestore question ${match.questionCode || match.id}.`],
       });
     }
+  }
+
+  const oarErrors = validateBatchOarBalance(prepared.map(p => p.doc));
+  if (oarErrors.length > 0) {
+    allErrors.push({
+      idx: 0,
+      code: 'BATCH_OAR_BALANCE',
+      reasons: oarErrors,
+    });
   }
 
   // Fail fast if any validation failed

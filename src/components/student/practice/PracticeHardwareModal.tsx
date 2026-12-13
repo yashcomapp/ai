@@ -75,7 +75,7 @@ export function PracticeHardwareModal({
             }}>
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '8px', flexWrap: 'wrap' }}>
                 <div style={{ fontWeight: 800, fontSize: '13px', color: 'var(--text)' }}>
-                  📍 {topicData.topicName || topicData.topicCode}
+                  🔒 Blind Concept Verification (Topic revealed after submission)
                 </div>
                 <span style={{
                   fontSize: '10px',

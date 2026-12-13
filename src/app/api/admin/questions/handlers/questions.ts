@@ -7,6 +7,7 @@ import { ChunkedBatch } from '@/lib/firebase/batch';
 import { validateQuestion, normalizeBloomLevel, OBJECTIVE_QUESTION_TYPES, SUBJECTIVE_QUESTION_TYPES, QUESTION_TYPE_MAP, cleanStringForMatch, toCanonicalQuestionType, isObjectiveType, isSubjectiveType, stripCitations, canonicalizeQuestionAnswers, isQuestionInVault, isMultipleChoiceType, extractAssertionAndReason, DEFAULT_ASSERTION_REASON_OPTIONS } from '@/lib/questionTypes';
 import { validateBatchDistinctness, areQuestionsTooSimilar } from '@/lib/questionSimilarity';
 import { validateQuestionCurriculum } from '@/lib/curriculumGuard';
+import { evaluateQuestionPsychometrics, validateBatchOarBalance } from '@/lib/psychometricGuard';
 import { getFromCache, setInCache, updateCachedEntriesByPrefix } from '@/lib/firebase/cache';
 import { 
   getCanonicalBoardCode, 
@@ -664,6 +665,10 @@ export async function POST(req: NextRequest) {
           if (validationErrors.length > 0) {
             return NextResponse.json({ message: `Question #${idx + 1} validation failed: ${validationErrors.join(', ')}` }, { status: 400 });
           }
+          const psych = evaluateQuestionPsychometrics(questionDoc);
+          if (!psych.passed) {
+            return NextResponse.json({ message: `Question #${idx + 1} psychometric gate failed: ${psych.errors.join(' ')}` }, { status: 400 });
+          }
         }
 
         // Canonical Ingress Barrier (Rule 2.R & 2.K)
@@ -677,6 +682,11 @@ export async function POST(req: NextRequest) {
         const docRef = adminDb.collection('questions').doc(finalCode);
         batch.set(docRef, questionDoc, { merge: true });
         savedCacheItems.push({ ...questionDoc, id: finalCode, updatedAt: new Date().toISOString() });
+      }
+
+      const oarBalanceErrors = validateBatchOarBalance(savedCacheItems);
+      if (oarBalanceErrors.length > 0) {
+        return NextResponse.json({ message: `Batch psychometric gate failed: ${oarBalanceErrors.join(' ')}` }, { status: 400 });
       }
 
       await batch.commit();
@@ -876,6 +886,10 @@ export async function POST(req: NextRequest) {
       const validationErrors = validateQuestion(questionDoc, isObjective ? 'objective' : 'subjective');
       if (validationErrors.length > 0) {
         return NextResponse.json({ message: `Question validation failed: ${validationErrors.join(', ')}` }, { status: 400 });
+      }
+      const psych = evaluateQuestionPsychometrics(questionDoc);
+      if (!psych.passed) {
+        return NextResponse.json({ message: `Psychometric gate failed: ${psych.errors.join(' ')}` }, { status: 400 });
       }
     }
 

@@ -2,6 +2,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
 import { evaluateQuestionAnswer, parseTopicCode, isMultipleChoiceType, parseAnswerList, toCanonicalQuestionType, shuffleArray } from '@/lib/questionTypes';
 import { filterDistinctCandidates } from '@/lib/questionSimilarity';
+import { evaluateQuestionPsychometrics, hasCrossQuestionLeakage } from '@/lib/psychometricGuard';
 import { QuestionRepository } from '@/repositories/question.repository';
 import { PracticeRepository } from '@/repositories/practice.repository';
 import { TopicMasteryRecord, TopicRecommendation } from '@/types/practice.types';
@@ -139,6 +140,7 @@ export class PracticeService {
     const selected: any[] = [];
     const selectedIds = new Set<string>();
     const typeCounts: Record<string, number> = {};
+    const oarAnswerCounts: Record<string, number> = { A: 0, B: 0, C: 0, D: 0 };
 
     const annotatedPool = allQuestions.map((q: any) => {
       const rawDiff = String(q.difficulty || '').trim().toLowerCase();
@@ -149,19 +151,21 @@ export class PracticeService {
       const priority = PracticeService.getQuestionPriority(q.id, questionHistory);
       const text = String(q.text || q.assertion || '');
       const hasMath = text.includes('\\frac') || text.includes('\\sqrt') || text.includes('=') || /[0-9]+\s*[\+\-\*\/]\s*[0-9]+/.test(text);
-      return { q, diff, bloom, qType, eligible, priority, textLen: text.length, hasMath };
+      const psych = evaluateQuestionPsychometrics(q);
+      return { q, diff, bloom, qType, eligible, priority, textLen: text.length, hasMath, psych };
     });
 
     for (const slot of activeSlots) {
       const remaining = annotatedPool.filter(item => !selectedIds.has(item.q.id));
       if (remaining.length === 0) break;
 
-      // Enforce near-duplicate protection against already selected questions
+      // Enforce near-duplicate protection AND cross-question answer/keyword leakage protection
       const distinctQs = new Set(
         filterDistinctCandidates(remaining.map(r => r.q), selected).map((q: any) => q.id)
       );
-      const candidates = remaining.filter(r => distinctQs.has(r.q.id));
-      const poolToScore = candidates.length > 0 ? candidates : remaining;
+      const distinctCandidates = remaining.filter(r => distinctQs.has(r.q.id));
+      const nonLeaking = distinctCandidates.filter(r => !hasCrossQuestionLeakage(r.q, selected));
+      const poolToScore = nonLeaking.length > 0 ? nonLeaking : (distinctCandidates.length > 0 ? distinctCandidates : remaining);
 
       const scored = poolToScore.map(item => {
         let score = 0;
@@ -205,6 +209,20 @@ export class PracticeService {
         if (item.hasMath && item.qType !== 'OTF') score += 10;
         if (item.textLen > 120) score += 6;
 
+        // 6. Psychometric Anti-Exploit Scoring (demote length-biased, odd-one-out, SVG-leaking, and OAR='A' heavy items)
+        if (item.psych.hasFigureLeak) score -= 150;
+        if (item.psych.isLengthBiased) score -= 65;
+        if (item.psych.isOddOneOut) score -= 65;
+        if (item.qType === 'OAR' && item.psych.oarAnswer) {
+          const ans = item.psych.oarAnswer;
+          if (ans === 'A') {
+            if ((oarAnswerCounts.A || 0) >= 1) score -= 55;
+            else score -= 10; // Mildly prefer B/C/D when available to counter bank-wide A skew
+          } else {
+            score += (oarAnswerCounts[ans] || 0) === 0 ? 35 : -35;
+          }
+        }
+
         // Small jitter for variety across students
         score += Math.random() * 6;
         return { item, score };
@@ -215,6 +233,9 @@ export class PracticeService {
       selected.push(chosen.q);
       selectedIds.add(chosen.q.id);
       typeCounts[chosen.qType] = (typeCounts[chosen.qType] || 0) + 1;
+      if (chosen.qType === 'OAR' && chosen.psych.oarAnswer) {
+        oarAnswerCounts[chosen.psych.oarAnswer] = (oarAnswerCounts[chosen.psych.oarAnswer] || 0) + 1;
+      }
     }
 
     const missingRequirements: any[] = [];
