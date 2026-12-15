@@ -66,11 +66,14 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
     oarAnswer = ca;
   }
 
-  // 1. Symmetric comparative option-length check across ALL options (OSC / OMC)
-  if ((cType === 'OSC' || cType === 'OMC') && options.length >= 3) {
+  // 1. Pure relative comparative option-length check across ALL options (OSC / OMC)
+  // Exempt when all options are pure numeric/unit values (e.g. ["1", "10", "100", "1000"]).
+  const isNumericOption = (s: string) => /^[-+]?\d+(?:\.\d+)?(?:\s*[a-zA-Z%°/²³^]+)?$/.test(s);
+  if ((cType === 'OSC' || cType === 'OMC') && options.length >= 3 && !options.every(isNumericOption)) {
     const lens = options.map((s: string) => s.length);
     let maxRatio = 0;
     let outlierIdx = -1;
+    let outlierOtherAvg = 0;
 
     for (let i = 0; i < lens.length; i++) {
       const otherLens = lens.filter((_: number, j: number) => j !== i);
@@ -80,8 +83,9 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
         if (ratio > maxRatio) {
           maxRatio = ratio;
         }
-        if (ratio >= 2.5 && lens[i] - otherAvg >= 50 && (outlierIdx === -1 || lens[i] > lens[outlierIdx])) {
+        if (ratio >= 2.5 && (outlierIdx === -1 || lens[i] > lens[outlierIdx])) {
           outlierIdx = i;
+          outlierOtherAvg = otherAvg;
         }
       }
     }
@@ -91,8 +95,10 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
     }
 
     if (outlierIdx !== -1) {
-      // Advisory flag for practice scoring & Tier 2 audit; never hard-block objective MCQ import.
       isLengthBiased = true;
+      errors.push(
+        `Option length cheat/imbalance: Option ${String.fromCharCode(65 + outlierIdx)} (${lens[outlierIdx]} chars) is ${(lens[outlierIdx] / outlierOtherAvg).toFixed(2)}x longer than the other options (avg ${outlierOtherAvg.toFixed(1)} chars). Keep all options balanced in relative length (< 2.5x).`
+      );
     }
   }
 
@@ -104,7 +110,7 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
     const cWords = wordCounts[cIdx];
     const maxDistWords = Math.max(...distWords);
 
-    const isNumericOpt = options.map((s: string) => /^[-+]?\d+(?:\.\d+)?(?:\s*[a-zA-Z%°/²³^]+)?$/.test(s));
+    const isNumericOpt = options.map(isNumericOption);
     const distNums = isNumericOpt.filter((_: boolean, i: number) => i !== cIdx);
 
     const wordOutlier = cWords >= 6 && maxDistWords <= 2;
