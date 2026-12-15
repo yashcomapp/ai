@@ -71,7 +71,6 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
     const lens = options.map((s: string) => s.length);
     let maxRatio = 0;
     let outlierIdx = -1;
-    let outlierOtherAvg = 0;
 
     for (let i = 0; i < lens.length; i++) {
       const otherLens = lens.filter((_: number, j: number) => j !== i);
@@ -83,7 +82,6 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
         }
         if (ratio >= 2.5 && lens[i] - otherAvg >= 50 && (outlierIdx === -1 || lens[i] > lens[outlierIdx])) {
           outlierIdx = i;
-          outlierOtherAvg = otherAvg;
         }
       }
     }
@@ -93,10 +91,8 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
     }
 
     if (outlierIdx !== -1) {
+      // Advisory flag for practice scoring & Tier 2 audit; never hard-block objective MCQ import.
       isLengthBiased = true;
-      errors.push(
-        `Option length imbalance: Option ${String.fromCharCode(65 + outlierIdx)} (${lens[outlierIdx]} chars) is ${(lens[outlierIdx] / outlierOtherAvg).toFixed(2)}x longer than the other options (avg ${Math.round(outlierOtherAvg)} chars). Keep all options balanced in relative length (< 2.5x).`
-      );
     }
   }
 
