@@ -66,64 +66,58 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
     oarAnswer = ca;
   }
 
-  // 1. Option-length parity & odd-one-out for OSC (and OMC with single letter fallback)
-  if ((cType === 'OSC' || cType === 'OMC') && options.length === 4) {
-    let correctIndices: number[] = [];
-    if (cType === 'OSC' && /^[A-D]$/.test(ca)) {
-      correctIndices = [ca.charCodeAt(0) - 65];
-    } else if (cType === 'OMC') {
-      const caList = Array.isArray(q.correctAnswers)
-        ? q.correctAnswers
-        : String(q.correctAnswer || '').split(/[,;]+/).map((s: string) => s.trim().toUpperCase());
-      correctIndices = caList
-        .filter((l: string) => /^[A-D]$/.test(l))
-        .map((l: string) => l.charCodeAt(0) - 65);
-    }
+  // 1. Symmetric comparative option-length check across ALL options (OSC / OMC)
+  if ((cType === 'OSC' || cType === 'OMC') && options.length >= 3) {
+    const lens = options.map((s: string) => s.length);
+    let maxRatio = 0;
+    let outlierIdx = -1;
+    let outlierOtherAvg = 0;
 
-    if (correctIndices.length >= 1 && correctIndices.length < 4) {
-      const correctSet = new Set(correctIndices);
-      const correctLens = correctIndices.map(i => options[i].length);
-      const distractorLens = options.filter((_: string, i: number) => !correctSet.has(i)).map((s: string) => s.length);
-
-      const avgCorrectLen = correctLens.reduce((a: number, b: number) => a + b, 0) / correctLens.length;
-      const avgDistLen = distractorLens.reduce((a: number, b: number) => a + b, 0) / distractorLens.length;
-      const maxDistLen = Math.max(...distractorLens);
-      const minCorrectLen = Math.min(...correctLens);
-
-      if (avgDistLen > 0) {
-        lengthRatio = Number((avgCorrectLen / avgDistLen).toFixed(2));
-      }
-
-      if (
-        minCorrectLen > maxDistLen &&
-        avgDistLen > 0 &&
-        avgCorrectLen >= avgDistLen * 2.0 &&
-        avgCorrectLen - avgDistLen >= 35
-      ) {
-        // Advisory flag for practice scoring & Tier 2 audit; do NOT hard-block objective MCQ import.
-        isLengthBiased = true;
-      }
-
-      // Odd-one-out checks for single-choice OSC (advisory flag only; never hard-block objective import)
-      if (cType === 'OSC' && correctIndices.length === 1) {
-        const cIdx = correctIndices[0];
-        const wordCounts = options.map((s: string) => s.split(/\s+/).filter(Boolean).length);
-        const distWords = wordCounts.filter((_: number, i: number) => i !== cIdx);
-        const cWords = wordCounts[cIdx];
-        const maxDistWords = Math.max(...distWords);
-
-        const isNumericOpt = options.map((s: string) => /^[-+]?\d+(?:\.\d+)?(?:\s*[a-zA-Z%°/²³^]+)?$/.test(s));
-        const distNums = isNumericOpt.filter((_: boolean, i: number) => i !== cIdx);
-
-        const wordOutlier = cWords >= 6 && maxDistWords <= 2;
-        const formatOutlier =
-          (distNums.every(Boolean) && !isNumericOpt[cIdx]) ||
-          (distNums.every((v: boolean) => !v) && isNumericOpt[cIdx]);
-
-        if (wordOutlier || formatOutlier) {
-          isOddOneOut = true;
+    for (let i = 0; i < lens.length; i++) {
+      const otherLens = lens.filter((_: number, j: number) => j !== i);
+      const otherAvg = otherLens.reduce((a: number, b: number) => a + b, 0) / otherLens.length;
+      if (otherAvg > 0) {
+        const ratio = lens[i] / otherAvg;
+        if (ratio > maxRatio) {
+          maxRatio = ratio;
+        }
+        if (ratio >= 2.5 && lens[i] - otherAvg >= 50 && (outlierIdx === -1 || lens[i] > lens[outlierIdx])) {
+          outlierIdx = i;
+          outlierOtherAvg = otherAvg;
         }
       }
+    }
+
+    if (maxRatio > 0) {
+      lengthRatio = Number(maxRatio.toFixed(2));
+    }
+
+    if (outlierIdx !== -1) {
+      isLengthBiased = true;
+      errors.push(
+        `Option length imbalance: Option ${String.fromCharCode(65 + outlierIdx)} (${lens[outlierIdx]} chars) is ${(lens[outlierIdx] / outlierOtherAvg).toFixed(2)}x longer than the other options (avg ${Math.round(outlierOtherAvg)} chars). Keep all options balanced in relative length (< 2.5x).`
+      );
+    }
+  }
+
+  // 1b. Odd-one-out check for single-choice OSC (advisory flag only)
+  if (cType === 'OSC' && options.length === 4 && /^[A-D]$/.test(ca)) {
+    const cIdx = ca.charCodeAt(0) - 65;
+    const wordCounts = options.map((s: string) => s.split(/\s+/).filter(Boolean).length);
+    const distWords = wordCounts.filter((_: number, i: number) => i !== cIdx);
+    const cWords = wordCounts[cIdx];
+    const maxDistWords = Math.max(...distWords);
+
+    const isNumericOpt = options.map((s: string) => /^[-+]?\d+(?:\.\d+)?(?:\s*[a-zA-Z%°/²³^]+)?$/.test(s));
+    const distNums = isNumericOpt.filter((_: boolean, i: number) => i !== cIdx);
+
+    const wordOutlier = cWords >= 6 && maxDistWords <= 2;
+    const formatOutlier =
+      (distNums.every(Boolean) && !isNumericOpt[cIdx]) ||
+      (distNums.every((v: boolean) => !v) && isNumericOpt[cIdx]);
+
+    if (wordOutlier || formatOutlier) {
+      isOddOneOut = true;
     }
   }
 
