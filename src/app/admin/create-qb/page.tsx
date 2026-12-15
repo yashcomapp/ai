@@ -23,6 +23,7 @@ import {
   extractChapterFromTopic
 } from '@/lib/syllabusUtils';
 import { isTopicPurelyQualitative, validateQuestionCurriculum } from '@/lib/curriculumGuard';
+import { evaluateQuestionPsychometrics, validateBatchOarBalance } from '@/lib/psychometricGuard';
 
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
@@ -850,6 +851,9 @@ TOTAL QUESTIONS TO GENERATE: EXACTLY ${total} questions across ${promptTopics.le
 3. BUILT-IN PYTHON QUALITY GATE BEFORE EXPORT: Run automated assertions in Python before saving the file:
    - Exact total count == ${total} and exact per-topic & per-vault quotas (Practice vs Exam).
    - Zero duplicate or near-duplicate options in every OSC/OMC/ONE question.
+   - Psychometric length parity: in every OSC/OMC, correct option length MUST be < 2.5x average distractor length (zero 1–2 word stub distractors vs long correct sentence, zero odd-one-out cues, zero cost/silly filler like "cheaper than" or "random guess").
+   - OAR answer-key balance: at most 50% of OAR questions per topic may have correctAnswer "A"; balance across B, C, and D.
+   - Zero SVG label leakage: never print the exact correct answer inside <svg><text> nodes (use '?' for unknowns).
    - Exact verbatim match of \`correctAnswer\` / \`correctAnswers\` against \`options\` (and valid \`A\`/\`B\`/\`C\`/\`D\` for OAR).
    - Non-empty, clear 2–3 line \`solution\` on every question (at least 2 complete sentences, NO terse one-liners, and NO boilerplate headings).
 4. SINGLE COMPLETE FILE: Export all ${total} questions together in ONE downloadable \`.json\` file.`;
@@ -968,7 +972,18 @@ CRITICAL NEGATIVE CONSTRAINTS (ZERO-TOLERANCE RULES):
    - In EVERY multiple-choice question (OSC, OMC, ONE), all 4 options MUST be strictly unique, mutually exclusive, and distinct in concept, value, and wording.
    - NEVER repeat the same option twice under any circumstances (e.g., repeating Option A as Option C).
    - NEVER generate near-identical variations differing by only 1-2 filler words, minor phrasing, articles ("the", "a"), or trailing punctuation (e.g., "Increases in volume" vs "Increases with volume" or "Photosynthesis" vs "Photosynthesis.").
-   - For numerical questions (ONE), all 4 options MUST be distinctly different numerical values (e.g., [12, 18, 24, 30] - NEVER [12, 12.0, 14, 16] or duplicate numbers).`;
+   - For numerical questions (ONE), all 4 options MUST be distinctly different numerical values (e.g., [12, 18, 24, 30] - NEVER [12, 12.0, 14, 16] or duplicate numbers).
+9. PSYCHOMETRIC OPTION-LENGTH PARITY & PARALLELISM (ZERO LONGEST-OPTION CUE):
+   - All 4 options in OSC/OMC MUST be balanced in length, specificity, and grammatical structure.
+   - NEVER write a 2–3 line detailed correct option paired with 1–2 word stub distractors (the correct option MUST be < 2.5x the average distractor length).
+   - NEVER make the correct option an odd-one-out (e.g., 1 text sentence vs 3 single numbers, or 1 long clause vs 3 single words).
+10. ZERO NON-ACADEMIC, SILLY, OR COST-CLICHÉ DISTRACTORS:
+   - Every distractor MUST represent a plausible, grade-appropriate scientific or mathematical misconception.
+   - NEVER write cost/price fillers (e.g. "cheaper than wood", "more expensive than gold", "too expensive") on non-financial questions, or joke/boilerplate text (e.g. "random guess", "dead metal", "growth-irrelevant", "Central biological element in Chapter...").
+11. OAR (ASSERTION & REASON) ANSWER-KEY BALANCE:
+   - NEVER default OAR questions to 80% "A". Distribute OAR answers across A, B, C, and D (at most 50% "A" per topic).
+12. ZERO FIGURE SVG ANSWER LEAKAGE:
+   - In diagram/SVG questions, NEVER print the correct answer verbatim inside <svg><text> labels. Replace the asked quantity/label in the SVG with '?' or an unknown marker.`;
     };
 
     if (type === 'objective') {
@@ -1747,35 +1762,79 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
             },
             body: JSON.stringify({
               action: 'bulkSave',
+              allowPartial: true,
               questions: bulkChunk
             })
           });
 
           if (bulkRes.ok) {
             const bulkData = await bulkRes.json();
-            const savedNow = bulkData.count || bulkChunk.length;
+            const savedNow = bulkData.savedCount ?? bulkData.count ?? bulkChunk.length;
+            const serverSkipped: { index: number; reason: string }[] = Array.isArray(bulkData.skippedItems) ? bulkData.skippedItems : [];
             successfulCount += savedNow;
+            failedCount += serverSkipped.length;
+            serverSkipped.forEach(s => {
+              const origIdx = i + s.index;
+              const qObj = questionsList[origIdx] || bulkChunk[s.index];
+              lastErrorMessage = s.reason;
+              skippedItems.push({
+                questionNumber: origIdx + 1,
+                type: String(qObj?.type || bulkChunk[s.index]?.qtype || 'UNKNOWN'),
+                text: String(qObj?.text || bulkChunk[s.index]?.text || '').slice(0, 140),
+                reason: s.reason,
+                question: qObj
+              });
+            });
             completedCount += bulkChunk.length;
             chunkSaved = true;
           } else {
             const errData = await bulkRes.json().catch(() => ({}));
             lastErrorMessage = errData.message || 'Server rejected questions payload.';
-            console.warn(`bulkSave chunk [${i}-${i + bulkChunk.length}] returned error:`, lastErrorMessage);
+            if (Array.isArray(errData.skippedItems) && errData.skippedItems.length > 0) {
+              failedCount += errData.skippedItems.length;
+              errData.skippedItems.forEach((s: { index: number; reason: string }) => {
+                const origIdx = i + s.index;
+                const qObj = questionsList[origIdx] || bulkChunk[s.index];
+                skippedItems.push({
+                  questionNumber: origIdx + 1,
+                  type: String(qObj?.type || bulkChunk[s.index]?.qtype || 'UNKNOWN'),
+                  text: String(qObj?.text || bulkChunk[s.index]?.text || '').slice(0, 140),
+                  reason: s.reason,
+                  question: qObj
+                });
+              });
+              completedCount += bulkChunk.length;
+              chunkSaved = true;
+            } else {
+              console.warn(`bulkSave chunk [${i}-${i + bulkChunk.length}] returned error:`, lastErrorMessage);
+            }
           }
         } catch (err: any) {
           lastErrorMessage = err.message || 'Network error on bulkSave';
           console.warn(`bulkSave chunk [${i}-${i + bulkChunk.length}] network error:`, err);
         }
 
-        // Fallback ONLY for this failed 100-item chunk so valid items in it still save without slowing down other chunks
+        // Fallback ONLY for this failed 100-item chunk: serialize per (topicNumber + qtype) queue
+        // so concurrent requests never contend on the same Firestore questionCounters doc.
         if (!chunkSaved) {
-          const FALLBACK_BATCH_SIZE = 10;
-          for (let j = 0; j < bulkChunk.length; j += FALLBACK_BATCH_SIZE) {
-            const subChunk = bulkChunk.slice(j, j + FALLBACK_BATCH_SIZE);
-            const results = await Promise.all(
-              subChunk.map(async (payload, subIdx) => {
-                const origIdx = i + j + subIdx;
-                const origQ = questionsList[origIdx];
+          const queuesByCounter = new Map<string, { payload: any; origIdx: number; origQ: any }[]>();
+          bulkChunk.forEach((payload, subIdx) => {
+            const origIdx = i + subIdx;
+            const key = `${payload.topicNumber || '1.1'}__${payload.qtype || 'OSC'}`;
+            if (!queuesByCounter.has(key)) queuesByCounter.set(key, []);
+            queuesByCounter.get(key)!.push({ payload, origIdx, origQ: questionsList[origIdx] });
+          });
+
+          const allQueues = Array.from(queuesByCounter.values());
+          const MAX_PARALLEL_QUEUES = 5;
+          let queueCursor = 0;
+
+          const runQueueWorker = async () => {
+            while (queueCursor < allQueues.length) {
+              const queue = allQueues[queueCursor++];
+              for (const { payload, origIdx, origQ } of queue) {
+                let ok = false;
+                let reason = '';
                 try {
                   const res = await fetch('/api/admin/questions', {
                     method: 'POST',
@@ -1785,39 +1844,40 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                     },
                     body: JSON.stringify(payload)
                   });
-                  if (!res.ok) {
+                  if (res.ok) {
+                    ok = true;
+                  } else {
                     const errJson = await res.json().catch(() => ({}));
-                    const reason = errJson.message || `HTTP ${res.status} error`;
+                    reason = errJson.message || `HTTP ${res.status} error`;
                     lastErrorMessage = reason;
-                    return { ok: false, origIdx, origQ, payload, reason };
                   }
-                  return { ok: true, origIdx, origQ, payload, reason: '' };
                 } catch (e: any) {
-                  return { ok: false, origIdx, origQ, payload, reason: e?.message || 'Network error' };
+                  reason = e?.message || 'Network error';
                 }
-              })
-            );
 
-            results.forEach(r => {
-              if (r.ok) {
-                successfulCount++;
-              } else {
-                failedCount++;
-                const qObj = r.origQ || r.payload;
-                skippedItems.push({
-                  questionNumber: r.origIdx + 1,
-                  type: String(qObj?.type || r.payload?.qtype || 'UNKNOWN'),
-                  text: String(qObj?.text || r.payload?.text || '').slice(0, 140),
-                  reason: r.reason,
-                  question: qObj
-                });
+                if (ok) {
+                  successfulCount++;
+                } else {
+                  failedCount++;
+                  const qObj = origQ || payload;
+                  skippedItems.push({
+                    questionNumber: origIdx + 1,
+                    type: String(qObj?.type || payload?.qtype || 'UNKNOWN'),
+                    text: String(qObj?.text || payload?.text || '').slice(0, 140),
+                    reason,
+                    question: qObj
+                  });
+                }
+                completedCount++;
+                setSavePercentage(Math.round((completedCount / questionsList.length) * 100));
+                setSaveStats({ current: completedCount, total: questionsList.length });
               }
-              completedCount++;
-            });
+            }
+          };
 
-            setSavePercentage(Math.round((completedCount / questionsList.length) * 100));
-            setSaveStats({ current: completedCount, total: questionsList.length });
-          }
+          await Promise.all(
+            Array.from({ length: Math.min(MAX_PARALLEL_QUEUES, allQueues.length) }, () => runQueueWorker())
+          );
         } else {
           setSavePercentage(Math.round((completedCount / questionsList.length) * 100));
           setSaveStats({ current: completedCount, total: questionsList.length });
@@ -1972,6 +2032,12 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
         qErrors.push(...currResult.errors);
       }
 
+      // Psychometric Guard (Length Parity, Odd-One-Out, SVG Leakage, Non-Academic Distractors)
+      const psychResult = evaluateQuestionPsychometrics(q);
+      if (!psychResult.passed) {
+        qErrors.push(...psychResult.errors);
+      }
+
       // SSOT Solution/Explanation Parity Check (matches getQuestionSsotDefects in syllabusStats.ts)
       if (!q.solution && !q.explanation && (!Array.isArray(q.answerLines) || q.answerLines.length === 0)) {
         qErrors.push('Missing step-by-step solution/explanation.');
@@ -1986,6 +2052,13 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
         }
       }
     });
+
+    const oarErrors = validateBatchOarBalance(list);
+    if (oarErrors.length > 0 && list.length > 0) {
+      oarErrors.forEach(err => {
+        errorItems.push({ index: 0, qNum: 1, error: `Batch OAR Check: ${err}`, question: list[0] });
+      });
+    }
 
     return {
       valid: errorItems.length === 0,

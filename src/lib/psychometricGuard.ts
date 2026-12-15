@@ -97,12 +97,12 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
       if (
         minCorrectLen > maxDistLen &&
         avgDistLen > 0 &&
-        avgCorrectLen >= avgDistLen * 1.6 &&
-        avgCorrectLen - avgDistLen >= 25
+        avgCorrectLen >= avgDistLen * 2.5 &&
+        avgCorrectLen - avgDistLen >= 45
       ) {
         isLengthBiased = true;
         errors.push(
-          `Psychometric length bias: Correct option (${Math.round(avgCorrectLen)} chars) is ${lengthRatio}x longer than distractors (avg ${Math.round(avgDistLen)} chars). Expand distractors to match specificity and length.`
+          `Psychometric length bias: Correct option (${Math.round(avgCorrectLen)} chars) is ${lengthRatio}x longer than distractors (avg ${Math.round(avgDistLen)} chars). Keep correct option under 2.5x distractor length.`
         );
       }
 
@@ -113,12 +113,11 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
         const distWords = wordCounts.filter((_: number, i: number) => i !== cIdx);
         const cWords = wordCounts[cIdx];
         const maxDistWords = Math.max(...distWords);
-        const minDistWords = Math.min(...distWords);
 
         const isNumericOpt = options.map((s: string) => /^[-+]?\d+(?:\.\d+)?(?:\s*[a-zA-Z%°/²³^]+)?$/.test(s));
         const distNums = isNumericOpt.filter((_: boolean, i: number) => i !== cIdx);
 
-        const wordOutlier = (cWords >= 6 && maxDistWords <= 2) || (cWords <= 1 && minDistWords >= 5);
+        const wordOutlier = cWords >= 6 && maxDistWords <= 2;
         const formatOutlier =
           (distNums.every(Boolean) && !isNumericOpt[cIdx]) ||
           (distNums.every((v: boolean) => !v) && isNumericOpt[cIdx]);

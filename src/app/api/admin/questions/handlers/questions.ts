@@ -392,18 +392,30 @@ export async function POST(req: NextRequest) {
 
     if (action === 'bulkSave' || (Array.isArray(body.questions) && body.questions.length > 0)) {
       const { questions } = body;
+      const allowPartial = Boolean(body.allowPartial);
       if (!Array.isArray(questions) || questions.length === 0) {
         return NextResponse.json({ message: 'Invalid or empty questions array.' }, { status: 400 });
       }
 
       // Anti-Plagiarism / Deduplication Guardrail (Rule 2J)
-      const distinctCheck = validateBatchDistinctness(questions);
-      if (!distinctCheck.valid) {
-        return NextResponse.json({
-          message: `Deduplication Guardrail Violation: ${distinctCheck.errors.slice(0, 3).join(' | ')}`,
-          errors: distinctCheck.errors
-        }, { status: 400 });
+      if (!allowPartial) {
+        const distinctCheck = validateBatchDistinctness(questions);
+        if (!distinctCheck.valid) {
+          return NextResponse.json({
+            message: `Deduplication Guardrail Violation: ${distinctCheck.errors.slice(0, 3).join(' | ')}`,
+            errors: distinctCheck.errors
+          }, { status: 400 });
+        }
       }
+
+      const skippedItems: { index: number; reason: string }[] = [];
+      const rejectOrReturn = (origIdx: number, reason: string) => {
+        if (!allowPartial) {
+          return NextResponse.json({ message: reason }, { status: 400 });
+        }
+        skippedItems.push({ index: origIdx, reason });
+        return null;
+      };
 
       // Pre-fetch boardCodes & subjectCodes config
       const boardCodesSnap = await adminDb.collection('config').doc('boardCodes').get();
@@ -413,8 +425,7 @@ export async function POST(req: NextRequest) {
 
       const createdByEmail = (adminUser.decodedToken?.email || adminUser.userData?.email) || 'admin@yashcom.com';
 
-      // 1. Group questions by counterId to allocate sequence numbers efficiently (only for new questions)
-      const counterNeeds: Record<string, number> = {};
+      // 1. Normalize & check required fields
       const processedItems: any[] = [];
 
       for (let idx = 0; idx < questions.length; idx++) {
@@ -426,7 +437,9 @@ export async function POST(req: NextRequest) {
         const text = item.text;
 
         if (!text || !qtype || !board || !classNum || !subjectName) {
-          return NextResponse.json({ message: `Question #${idx + 1} is missing required fields.` }, { status: 400 });
+          const res = rejectOrReturn(idx, `Question #${idx + 1} is missing required fields.`);
+          if (res) return res;
+          continue;
         }
 
         const finalBoard = getCanonicalBoardName(board);
@@ -440,11 +453,9 @@ export async function POST(req: NextRequest) {
         const counterId = `${topicCode}-${typeCode}`;
 
         const isNew = !item.id && !item.questionCode;
-        if (isNew) {
-          counterNeeds[counterId] = (counterNeeds[counterId] || 0) + 1;
-        }
 
         processedItems.push({
+          origIdx: idx,
           item,
           isNew,
           qtype,
@@ -478,6 +489,9 @@ export async function POST(req: NextRequest) {
       }
 
       const dbDuplicateErrors: string[] = [];
+      const nonDuplicateItems: any[] = [];
+      const acceptedBatchByTopic = new Map<string, any[]>();
+
       for (let idx = 0; idx < processedItems.length; idx++) {
         const p = processedItems[idx];
         const existingList = existingByTopic.get(p.topicCode) || [];
@@ -487,62 +501,62 @@ export async function POST(req: NextRequest) {
           return areQuestionsTooSimilar(p.item, ex);
         });
         if (match) {
-          dbDuplicateErrors.push(`Question #${idx + 1} duplicates or is a loop/template variant of existing question ${match.questionCode || match.id}.`);
-          if (dbDuplicateErrors.length >= 5) break;
+          const msg = `Question #${p.origIdx + 1} duplicates or is a loop/template variant of existing question ${match.questionCode || match.id}.`;
+          if (!allowPartial) {
+            dbDuplicateErrors.push(msg);
+            if (dbDuplicateErrors.length >= 5) break;
+            continue;
+          }
+          skippedItems.push({ index: p.origIdx, reason: msg });
+          continue;
         }
+
+        if (allowPartial) {
+          const batchList = acceptedBatchByTopic.get(p.topicCode) || [];
+          const batchMatch = batchList.find(ex => areQuestionsTooSimilar(p.item, ex));
+          if (batchMatch) {
+            skippedItems.push({ index: p.origIdx, reason: `Question #${p.origIdx + 1} is a near-duplicate of another question in the same upload.` });
+            continue;
+          }
+          batchList.push(p.item);
+          acceptedBatchByTopic.set(p.topicCode, batchList);
+        }
+
+        nonDuplicateItems.push(p);
       }
-      if (dbDuplicateErrors.length > 0) {
+      if (!allowPartial && dbDuplicateErrors.length > 0) {
         return NextResponse.json({
           message: `Deduplication Guardrail Violation (Database): ${dbDuplicateErrors.slice(0, 3).join(' | ')}`,
           errors: dbDuplicateErrors
         }, { status: 400 });
       }
 
-      // 2. Transactionally reserve sequence numbers only for new questions
-      const startSeqMap: Record<string, number> = {};
-      const neededCounterIds = Object.keys(counterNeeds);
-      if (neededCounterIds.length > 0) {
-        await adminDb.runTransaction(async (tx) => {
-          const counterRefs = neededCounterIds.map(cid => adminDb.collection('questionCounters').doc(cid));
-          const snaps = await tx.getAll(...counterRefs);
-          
-          snaps.forEach(snap => {
-            const cid = snap.id;
-            const needed = counterNeeds[cid];
-            const currentSeq = snap.exists && snap.data() ? (snap.data()!.nextSequence || 1) : 1;
-            startSeqMap[cid] = currentSeq;
-            tx.set(snap.ref, { nextSequence: currentSeq + needed }, { merge: true });
-          });
-        });
-      }
-
-      // 3. Pre-fetch syllabus topic names and enforce strict hierarchy & existence guards
-      const uniqueTopicCodes = Array.from(new Set(processedItems.map(p => p.topicCode)));
+      // 2. Pre-fetch syllabus topic names and enforce strict hierarchy & existence guards
+      const uniqueTopicCodes = Array.from(new Set(nonDuplicateItems.map(p => p.topicCode)));
       const topicNameMap: Record<string, string> = {};
+      const invalidTopicReasons: Record<string, string> = {};
       if (uniqueTopicCodes.length > 0) {
         const refs = uniqueTopicCodes.map(tc => adminDb.collection('syllabusTopicIndex').doc(tc));
         const snaps = await adminDb.getAll(...refs);
         for (const snap of snaps) {
           if (!snap.exists) {
-            return NextResponse.json({
-              message: `[HIERARCHY GUARD] Topic code '${snap.id}' does not exist in syllabusTopicIndex.`
-            }, { status: 400 });
+            const msg = `[HIERARCHY GUARD] Topic code '${snap.id}' does not exist in syllabusTopicIndex.`;
+            if (!allowPartial) return NextResponse.json({ message: msg }, { status: 400 });
+            invalidTopicReasons[snap.id] = msg;
+            continue;
           }
           const data = snap.data();
           if (data?.hasSubtopics === true) {
-            return NextResponse.json({
-              message: `[HIERARCHY GUARD] Cannot assign questions to parent container topic '${snap.id}'. This topic has subtopics. Questions must be assigned directly to leaf subtopics.`
-            }, { status: 400 });
+            const msg = `[HIERARCHY GUARD] Cannot assign questions to parent container topic '${snap.id}'. This topic has subtopics. Questions must be assigned directly to leaf subtopics.`;
+            if (!allowPartial) return NextResponse.json({ message: msg }, { status: 400 });
+            invalidTopicReasons[snap.id] = msg;
+            continue;
           }
           topicNameMap[snap.id] = data?.topicName || '';
         }
       }
 
-      // 4. Validate & prepare document batch
-      const currentSeqOffset: Record<string, number> = { ...startSeqMap };
-      const batch = new ChunkedBatch(adminDb);
-      const savedCacheItems: any[] = [];
-      const removedCacheIds: string[] = [];
+      // 3. Validate each item BEFORE reserving sequence counters
       const marksMap: { [key: string]: number } = {
         single_mcq: 4, multiple_mcq: 4, true_false: 4, assertion_reason: 4, fill_blanks: 4,
         numerical: 4, numerical5: 4, numerical_short: 2, numerical_long: 4,
@@ -550,16 +564,15 @@ export async function POST(req: NextRequest) {
         subjective_define: 1, subjective_laws: 1
       };
 
-      for (let idx = 0; idx < processedItems.length; idx++) {
-        const p = processedItems[idx];
-        const { item, isNew, qtype, finalBoard, topicPart, chapterPart, topicCode, counterId } = p;
+      let validEntries: { p: any; questionDoc: any }[] = [];
 
-        let finalCode = item.id || item.questionCode || '';
-        if (isNew || !finalCode.startsWith(`${counterId}-`)) {
-          const seqNum = currentSeqOffset[counterId]++;
-          const seqStr = String(seqNum).padStart(3, '0');
-          finalCode = `${counterId}-${seqStr}`;
+      for (const p of nonDuplicateItems) {
+        if (invalidTopicReasons[p.topicCode]) {
+          skippedItems.push({ index: p.origIdx, reason: invalidTopicReasons[p.topicCode] });
+          continue;
         }
+
+        const { item, qtype, finalBoard, topicPart, chapterPart, topicCode } = p;
         const normalizedQType = qtype === 'numerical5' ? 'numerical' : qtype;
 
         let finalTopicName = (topicNameMap[topicCode] || item.topic || item.topicName || '').trim();
@@ -595,9 +608,9 @@ export async function POST(req: NextRequest) {
           chapterName: finalTopicName
         });
         if (!currValidation.valid) {
-          return NextResponse.json({
-            message: `Curriculum violation on item #${idx + 1} (${p.typeCode}): ${currValidation.errors.join(' | ')}`
-          }, { status: 400 });
+          const res = rejectOrReturn(p.origIdx, `Curriculum violation on item #${p.origIdx + 1} (${p.typeCode}): ${currValidation.errors.join(' | ')}`);
+          if (res) return res;
+          continue;
         }
 
         const { correctAnswer: canonicalAns, correctAnswers: canonicalAnsList } = canonicalizeQuestionAnswers({
@@ -608,14 +621,16 @@ export async function POST(req: NextRequest) {
 
         const rawVault = String(item.vault || '').trim().toLowerCase();
         if (rawVault && !['exam', 'practice', 'foundation', 'mock'].includes(rawVault)) {
-          return NextResponse.json({ message: `Question #${idx + 1} invalid vault "${item.vault}". Must be exam or practice.` }, { status: 400 });
+          const res = rejectOrReturn(p.origIdx, `Question #${p.origIdx + 1} invalid vault "${item.vault}". Must be exam or practice.`);
+          if (res) return res;
+          continue;
         }
         const resolvedVault = (rawVault === 'exam') ? 'exam' : 'practice';
         const resolvedDiff = ['easy', 'medium', 'hard'].includes(String(item.difficulty || '').trim().toLowerCase()) ? String(item.difficulty).trim().toLowerCase() : 'medium';
         const alignedExamCategory = resolvedVault === 'practice' ? 'practice' : 'standard';
 
         const questionDoc: any = {
-          questionCode: finalCode,
+          questionCode: item.id || item.questionCode || `${p.counterId}-000`,
           type: p.typeCode,
           text: stripCitations(item.text),
           options: cleanOptions,
@@ -656,47 +671,147 @@ export async function POST(req: NextRequest) {
 
         const isObjective = normalizedQType === 'numerical' || (!normalizedQType.startsWith('subjective') && normalizedQType !== 'numerical_short' && normalizedQType !== 'numerical_long');
         if (isObjective && p.typeCode !== 'OAR' && cleanOptions.length < 2) {
-          return NextResponse.json({
-            message: `Question #${idx + 1} (${p.typeCode}) has fewer than 2 options. Type-in objective questions are disabled; use OSC/OMC with 4 options.`
-          }, { status: 400 });
+          const res = rejectOrReturn(p.origIdx, `Question #${p.origIdx + 1} (${p.typeCode}) has fewer than 2 options. Type-in objective questions are disabled; use OSC/OMC with 4 options.`);
+          if (res) return res;
+          continue;
         }
         if (!item.ignoreValidation) {
           const validationErrors = validateQuestion(questionDoc, isObjective ? 'objective' : 'subjective');
           if (validationErrors.length > 0) {
-            return NextResponse.json({ message: `Question #${idx + 1} validation failed: ${validationErrors.join(', ')}` }, { status: 400 });
+            const res = rejectOrReturn(p.origIdx, `Question #${p.origIdx + 1} validation failed: ${validationErrors.join(', ')}`);
+            if (res) return res;
+            continue;
           }
           const psych = evaluateQuestionPsychometrics(questionDoc);
           if (!psych.passed) {
-            return NextResponse.json({ message: `Question #${idx + 1} psychometric gate failed: ${psych.errors.join(' ')}` }, { status: 400 });
+            const res = rejectOrReturn(p.origIdx, `Question #${p.origIdx + 1} psychometric gate failed: ${psych.errors.join(' ')}`);
+            if (res) return res;
+            continue;
           }
         }
 
         // Canonical Ingress Barrier (Rule 2.R & 2.K)
-        assertCanonicalQuestionPayload(questionDoc);
+        try {
+          assertCanonicalQuestionPayload(questionDoc);
+        } catch (canonErr: any) {
+          const res = rejectOrReturn(p.origIdx, canonErr?.message || `Question #${p.origIdx + 1} canonical validation failed.`);
+          if (res) return res;
+          continue;
+        }
 
-        if (item.id && item.id !== finalCode) {
-          batch.delete(adminDb.collection('questions').doc(item.id));
-          removedCacheIds.push(item.id);
+        validEntries.push({ p, questionDoc });
+      }
+
+      const oarBalanceErrors = validateBatchOarBalance(validEntries.map(e => e.questionDoc));
+      if (oarBalanceErrors.length > 0) {
+        if (!allowPartial) {
+          return NextResponse.json({ message: `Batch psychometric gate failed: ${oarBalanceErrors.join(' ')}` }, { status: 400 });
+        }
+        const oarCountsByTopic: Record<string, { total: number; aCount: number }> = {};
+        validEntries.forEach(({ p, questionDoc }) => {
+          if (questionDoc.type !== 'OAR') return;
+          const tc = p.topicCode;
+          if (!oarCountsByTopic[tc]) oarCountsByTopic[tc] = { total: 0, aCount: 0 };
+          oarCountsByTopic[tc].total++;
+          if (String(questionDoc.correctAnswer || '').trim().toUpperCase() === 'A') oarCountsByTopic[tc].aCount++;
+        });
+        const keptEntries: typeof validEntries = [];
+        for (const entry of validEntries) {
+          const { p, questionDoc } = entry;
+          const tc = p.topicCode;
+          const stats = oarCountsByTopic[tc];
+          if (
+            questionDoc.type === 'OAR' &&
+            stats &&
+            stats.total >= 4 &&
+            stats.aCount / stats.total > 0.5 &&
+            String(questionDoc.correctAnswer || '').trim().toUpperCase() === 'A'
+          ) {
+            stats.total--;
+            stats.aCount--;
+            skippedItems.push({
+              index: p.origIdx,
+              reason: `OAR answer-key skew in ${tc}: exceeded 50% 'A' limit. Rebalance to B, C, or D.`
+            });
+            continue;
+          }
+          keptEntries.push(entry);
+        }
+        validEntries = keptEntries;
+      }
+
+      if (validEntries.length === 0) {
+        return NextResponse.json({
+          message: skippedItems[0]?.reason || 'All questions in batch failed validation.',
+          skippedItems
+        }, { status: 400 });
+      }
+
+      // 4. Transactionally reserve sequence numbers ONLY for surviving valid new questions
+      const counterNeeds: Record<string, number> = {};
+      validEntries.forEach(({ p }) => {
+        const existingCode = p.item.id || p.item.questionCode || '';
+        if (p.isNew || !existingCode.startsWith(`${p.counterId}-`)) {
+          counterNeeds[p.counterId] = (counterNeeds[p.counterId] || 0) + 1;
+        }
+      });
+
+      const startSeqMap: Record<string, number> = {};
+      const neededCounterIds = Object.keys(counterNeeds);
+      if (neededCounterIds.length > 0) {
+        await adminDb.runTransaction(async (tx) => {
+          const counterRefs = neededCounterIds.map(cid => adminDb.collection('questionCounters').doc(cid));
+          const snaps = await tx.getAll(...counterRefs);
+          snaps.forEach(snap => {
+            const cid = snap.id;
+            const needed = counterNeeds[cid];
+            const currentSeq = snap.exists && snap.data() ? (snap.data()!.nextSequence || 1) : 1;
+            startSeqMap[cid] = currentSeq;
+            tx.set(snap.ref, { nextSequence: currentSeq + needed }, { merge: true });
+          });
+        });
+      }
+
+      const currentSeqOffset: Record<string, number> = { ...startSeqMap };
+      const batch = new ChunkedBatch(adminDb);
+      const savedCacheItems: any[] = [];
+      const removedCacheIds: string[] = [];
+      const savedTopicCodes = new Set<string>();
+
+      for (const { p, questionDoc } of validEntries) {
+        let finalCode = p.item.id || p.item.questionCode || '';
+        if (p.isNew || !finalCode.startsWith(`${p.counterId}-`)) {
+          const seqNum = currentSeqOffset[p.counterId]++;
+          finalCode = `${p.counterId}-${String(seqNum).padStart(3, '0')}`;
+        }
+        questionDoc.questionCode = finalCode;
+
+        if (p.item.id && p.item.id !== finalCode) {
+          batch.delete(adminDb.collection('questions').doc(p.item.id));
+          removedCacheIds.push(p.item.id);
         }
 
         const docRef = adminDb.collection('questions').doc(finalCode);
         batch.set(docRef, questionDoc, { merge: true });
         savedCacheItems.push({ ...questionDoc, id: finalCode, updatedAt: new Date().toISOString() });
-      }
-
-      const oarBalanceErrors = validateBatchOarBalance(savedCacheItems);
-      if (oarBalanceErrors.length > 0) {
-        return NextResponse.json({ message: `Batch psychometric gate failed: ${oarBalanceErrors.join(' ')}` }, { status: 400 });
+        savedTopicCodes.add(p.topicCode);
       }
 
       await batch.commit();
       patchQuestionBankCache({ upsertItems: savedCacheItems, removeIds: removedCacheIds });
-      uniqueTopicCodes.forEach(tc => QuestionRepository.clearTopicCache(tc));
+      const uniqueSavedTopicCodes = Array.from(savedTopicCodes);
+      uniqueSavedTopicCodes.forEach(tc => QuestionRepository.clearTopicCache(tc));
 
       // Zero-lag SSOT sync for all affected topics in syllabus & syllabusTopicIndex
-      await syncTopicCountsToSyllabus(uniqueTopicCodes);
+      await syncTopicCountsToSyllabus(uniqueSavedTopicCodes);
 
-      return NextResponse.json({ success: true, count: processedItems.length, savedCount: processedItems.length });
+      return NextResponse.json({
+        success: true,
+        count: validEntries.length,
+        savedCount: validEntries.length,
+        skippedCount: skippedItems.length,
+        skippedItems
+      });
     }
 
     const { id, qtype, text, options, correctAnswer, correctAnswers, assertion, reason, solution, difficulty, bloomLevel, board, classNum, subjectName, chapterNumber, topicNumber, topic, topicName, textbookPracticeSet, textbookProblemSet, isSolvedExample, isTheorem, requiresFigure, imageUrl, keywords, examCategory, vault, conceptTag } = body;
