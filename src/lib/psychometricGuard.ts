@@ -97,16 +97,14 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
       if (
         minCorrectLen > maxDistLen &&
         avgDistLen > 0 &&
-        avgCorrectLen >= avgDistLen * 2.5 &&
-        avgCorrectLen - avgDistLen >= 45
+        avgCorrectLen >= avgDistLen * 2.0 &&
+        avgCorrectLen - avgDistLen >= 35
       ) {
+        // Advisory flag for practice scoring & Tier 2 audit; do NOT hard-block objective MCQ import.
         isLengthBiased = true;
-        errors.push(
-          `Psychometric length bias: Correct option (${Math.round(avgCorrectLen)} chars) is ${lengthRatio}x longer than distractors (avg ${Math.round(avgDistLen)} chars). Keep correct option under 2.5x distractor length.`
-        );
       }
 
-      // Odd-one-out checks for single-choice OSC
+      // Odd-one-out checks for single-choice OSC (advisory flag only; never hard-block objective import)
       if (cType === 'OSC' && correctIndices.length === 1) {
         const cIdx = correctIndices[0];
         const wordCounts = options.map((s: string) => s.split(/\s+/).filter(Boolean).length);
@@ -124,9 +122,6 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
 
         if (wordOutlier || formatOutlier) {
           isOddOneOut = true;
-          errors.push(
-            `Psychometric odd-one-out cue (${wordOutlier ? 'word-count outlier' : 'numeric/text format outlier'}): Correct option stands out structurally from all 3 distractors. Make all 4 options structurally parallel.`
-          );
         }
       }
     }

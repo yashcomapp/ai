@@ -851,7 +851,7 @@ TOTAL QUESTIONS TO GENERATE: EXACTLY ${total} questions across ${promptTopics.le
 3. BUILT-IN PYTHON QUALITY GATE BEFORE EXPORT: Run automated assertions in Python before saving the file:
    - Exact total count == ${total} and exact per-topic & per-vault quotas (Practice vs Exam).
    - Zero duplicate or near-duplicate options in every OSC/OMC/ONE question.
-   - Psychometric length parity: in every OSC/OMC, correct option length MUST be < 2.5x average distractor length (zero 1–2 word stub distractors vs long correct sentence, zero odd-one-out cues, zero cost/silly filler like "cheaper than" or "random guess").
+   - Option quality: keep all 4 options plausible and structurally natural (avoid 1–2 word stub distractors vs long correct sentences, and zero cost/silly filler like "cheaper than" or "random guess").
    - OAR answer-key balance: at most 50% of OAR questions per topic may have correctAnswer "A"; balance across B, C, and D.
    - Zero SVG label leakage: never print the exact correct answer inside <svg><text> nodes (use '?' for unknowns).
    - Exact verbatim match of \`correctAnswer\` / \`correctAnswers\` against \`options\` (and valid \`A\`/\`B\`/\`C\`/\`D\` for OAR).
@@ -975,7 +975,7 @@ CRITICAL NEGATIVE CONSTRAINTS (ZERO-TOLERANCE RULES):
    - For numerical questions (ONE), all 4 options MUST be distinctly different numerical values (e.g., [12, 18, 24, 30] - NEVER [12, 12.0, 14, 16] or duplicate numbers).
 9. PSYCHOMETRIC OPTION-LENGTH PARITY & PARALLELISM (ZERO LONGEST-OPTION CUE):
    - All 4 options in OSC/OMC MUST be balanced in length, specificity, and grammatical structure.
-   - NEVER write a 2–3 line detailed correct option paired with 1–2 word stub distractors (the correct option MUST be < 2.5x the average distractor length).
+   - Avoid writing a 2–3 line detailed correct option paired with 1–2 word stub distractors; keep distractors plausible and substantive (concise single-letter or numeric options are fine when all options fit that format).
    - NEVER make the correct option an odd-one-out (e.g., 1 text sentence vs 3 single numbers, or 1 long clause vs 3 single words).
 10. ZERO NON-ACADEMIC, SILLY, OR COST-CLICHÉ DISTRACTORS:
    - Every distractor MUST represent a plausible, grade-appropriate scientific or mathematical misconception.
