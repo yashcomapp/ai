@@ -19,7 +19,8 @@ function normalizeQuestionText(text: string): string {
     .replace(/<svg[\s\S]*?<\/svg>/gi, ' ') // Strip embedded SVG diagrams
     .replace(/<[^>]+>/g, ' ')             // Strip HTML tags
     .toLowerCase()
-    .replace(/\\([a-zA-Z]+)/g, '$1')          // Keep command names like sin, cos, sqrt, frac
+    .replace(/\\(?:text|mathrm|mathbf|textbf|textit|displaystyle|left|right|quad|qquad|big|bigg)\b/g, ' ') // Strip formatting-only LaTeX commands
+    .replace(/\\([a-zA-Z]+)/g, '$1')          // Keep math command names like sin, cos, sqrt, frac
     .replace(/[$_{}\\^~`"']/g, '')         // Remove LaTeX & formatting
     .replace(/[^\w\s]/g, ' ')              // Replace punctuation with space
     .replace(/\s+/g, ' ')                 // Collapse multiple whitespace
@@ -177,7 +178,7 @@ export function areQuestionsTooSimilar(
 
   // 3. If answers are the same (e.g. Q4 & Q5 both have answer 'Solar radiation')
   if (sameAnswer) {
-    return wordSeqSim >= 0.65 || diceSim >= 0.65;
+    return wordSeqSim >= 0.78 || diceSim >= 0.78;
   }
 
   // 4. If answers are not available (e.g. subjective questions or raw pool)

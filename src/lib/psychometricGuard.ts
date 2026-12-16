@@ -42,6 +42,38 @@ function stripOptionPrefix(s: string): string {
   return s.replace(/^\s*(?:\([A-Da-d]\)|[A-Da-d][.):])\s*/, '').trim();
 }
 
+function getVisibleOptionText(s: string): string {
+  return s
+    .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\s*\{([^}]*)\}/g, '$1')
+    .replace(/\\frac\s*\{([^}]*)\}\s*\{([^}]*)\}/g, '$1/$2')
+    .replace(/\\sqrt\s*\{([^}]*)\}/g, '√$1')
+    .replace(/\\(?:left|right|displaystyle|quad|qquad)\b/g, '')
+    .replace(/\\times\b/g, '×')
+    .replace(/\\div\b/g, '÷')
+    .replace(/\\pm\b/g, '±')
+    .replace(/\\pi\b/g, 'π')
+    .replace(/\\theta\b/g, 'θ')
+    .replace(/\\triangle\b/g, '△')
+    .replace(/\\angle\b/g, '∠')
+    .replace(/\^?\\circ\b/g, '°')
+    .replace(/\\(?:le|leq)\b/g, '≤')
+    .replace(/\\(?:ge|geq)\b/g, '≥')
+    .replace(/\\neq\b/g, '≠')
+    .replace(/\\approx\b/g, '≈')
+    .replace(/\\infty\b/g, '∞')
+    .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '')
+    .replace(/[{}\\^_]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isNumericOrMathOption(s: string): boolean {
+  const vis = getVisibleOptionText(s);
+  if (/^[-+]?\d+(?:\.\d+)?(?:\s*[a-zA-Z%°/²³^]+)?$/.test(vis)) return true;
+  const longWords = vis.match(/[a-zA-Z]{4,}/g) || [];
+  return longWords.length <= 1 && /[\d√π°/=<>±×÷:]/.test(vis);
+}
+
 /**
  * Evaluates a single question for psychometric test-wiseness exploits:
  * 1. Option-length bias (longest/most-detailed option = correct)
@@ -66,11 +98,12 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
     oarAnswer = ca;
   }
 
-  // 1. Pure relative comparative option-length check across ALL options (OSC / OMC)
-  // Exempt when all options are pure numeric/unit values (e.g. ["1", "10", "100", "1000"]).
-  const isNumericOption = (s: string) => /^[-+]?\d+(?:\.\d+)?(?:\s*[a-zA-Z%°/²³^]+)?$/.test(s);
-  if ((cType === 'OSC' || cType === 'OMC') && options.length >= 3 && !options.every(isNumericOption)) {
-    const lens = options.map((s: string) => s.length);
+  // 1. Relative comparative option-length check across ALL options (OSC / OMC)
+  // Uses visible text (excluding LaTeX markup overhead) and exempts pure numeric/math-value option sets.
+  // Requires both relative ratio (>= 2.5x) and meaningful absolute length/gap (>= 75 chars, >= 45 chars above other avg)
+  // so normal concise options (e.g. 56 chars vs 21 chars) are not falsely flagged.
+  if ((cType === 'OSC' || cType === 'OMC') && options.length >= 3 && !options.every(isNumericOrMathOption)) {
+    const lens = options.map((s: string) => getVisibleOptionText(s).length);
     let maxRatio = 0;
     let outlierIdx = -1;
     let outlierOtherAvg = 0;
@@ -83,7 +116,12 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
         if (ratio > maxRatio) {
           maxRatio = ratio;
         }
-        if (ratio >= 2.5 && (outlierIdx === -1 || lens[i] > lens[outlierIdx])) {
+        if (
+          ratio >= 2.5 &&
+          lens[i] >= 75 &&
+          lens[i] - otherAvg >= 45 &&
+          (outlierIdx === -1 || lens[i] > lens[outlierIdx])
+        ) {
           outlierIdx = i;
           outlierOtherAvg = otherAvg;
         }
@@ -105,12 +143,12 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
   // 1b. Odd-one-out check for single-choice OSC (advisory flag only)
   if (cType === 'OSC' && options.length === 4 && /^[A-D]$/.test(ca)) {
     const cIdx = ca.charCodeAt(0) - 65;
-    const wordCounts = options.map((s: string) => s.split(/\s+/).filter(Boolean).length);
+    const wordCounts = options.map((s: string) => getVisibleOptionText(s).split(/\s+/).filter(Boolean).length);
     const distWords = wordCounts.filter((_: number, i: number) => i !== cIdx);
     const cWords = wordCounts[cIdx];
     const maxDistWords = Math.max(...distWords);
 
-    const isNumericOpt = options.map(isNumericOption);
+    const isNumericOpt = options.map(isNumericOrMathOption);
     const distNums = isNumericOpt.filter((_: boolean, i: number) => i !== cIdx);
 
     const wordOutlier = cWords >= 6 && maxDistWords <= 2;
