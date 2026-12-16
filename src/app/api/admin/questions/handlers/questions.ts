@@ -392,7 +392,8 @@ export async function POST(req: NextRequest) {
 
     if (action === 'bulkSave' || (Array.isArray(body.questions) && body.questions.length > 0)) {
       const { questions } = body;
-      const allowPartial = Boolean(body.allowPartial);
+      const dryRun = Boolean(body.dryRun);
+      const allowPartial = dryRun || Boolean(body.allowPartial);
       if (!Array.isArray(questions) || questions.length === 0) {
         return NextResponse.json({ message: 'Invalid or empty questions array.' }, { status: 400 });
       }
@@ -771,6 +772,15 @@ export async function POST(req: NextRequest) {
           keptEntries.push(entry);
         }
         validEntries = keptEntries;
+      }
+
+      if (dryRun) {
+        return NextResponse.json({
+          dryRun: true,
+          validCount: validEntries.length,
+          skippedCount: skippedItems.length,
+          skippedItems
+        });
       }
 
       if (validEntries.length === 0) {

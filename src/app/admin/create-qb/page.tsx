@@ -155,6 +155,8 @@ function CreateQBContent() {
   const [segregateErrorsByType, setSegregateErrorsByType] = useState(false);
   const [selectedErrorCategory, setSelectedErrorCategory] = useState<string>('all');
   const [showExportIssuesMenu, setShowExportIssuesMenu] = useState(false);
+  const [dbPreFlightErrors, setDbPreFlightErrors] = useState<Record<number, string[]>>({});
+  const [dbPreFlightLoading, setDbPreFlightLoading] = useState(false);
   const [jumpToQInput, setJumpToQInput] = useState('');
   const [promptScope, setPromptScope] = useState<'all' | 'practice_only' | 'exam_only'>('all');
   const [outputFormat, setOutputFormat] = useState<'json_box' | 'json_file'>('json_box');
@@ -1691,6 +1693,103 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     };
   };
 
+  const buildBulkSavePayload = (questionsList: any[]) => {
+    return questionsList.map(q => {
+      const bCode = getCanonicalBoardCode(selectedBoard);
+      const sName = q.subject || getSelectedSubjectsList()[0] || '';
+      const cleanClass = getCanonicalClass(selectedClass);
+      const sCode = getCanonicalSubjectCode(bCode, cleanClass, sName);
+      const tNum = String(q.topicNumber || '1.1').trim();
+      const chNum = extractChapterFromTopic(tNum, q.chapterNumber);
+      const canonicalTopicCode = (q.topicCode && String(q.topicCode).split('-').length >= 5)
+        ? String(q.topicCode).trim()
+        : getCanonicalTopicCode(bCode, cleanClass, sCode, chNum, tNum);
+
+      return {
+        qtype: toCanonicalQuestionType(q.type || 'OSC'),
+        text: q.text,
+        options: q.options || [],
+        correctAnswer: (q.correctAnswer !== undefined && q.correctAnswer !== null) ? q.correctAnswer : '',
+        correctAnswers: q.correctAnswers || [],
+        assertion: q.assertion || '',
+        reason: q.reason || '',
+        solution: q.solution || '',
+        answerLines: q.answerLines || [],
+        pyqInfo: q.pyqInfo || '',
+        difficulty: q.difficulty || 'medium',
+        bloomLevel: q.bloomLevel || 'Remember',
+        board: getCanonicalBoardName(selectedBoard),
+        boardCode: bCode,
+        classNum: cleanClass,
+        subjectName: sName,
+        subjectCode: sCode,
+        chapterNumber: chNum,
+        topicNumber: tNum,
+        topicCode: canonicalTopicCode,
+        topic: q.topic || q.topicName || '',
+        topicName: q.topicName || q.topic || '',
+        keywords: q.keywords || [],
+        textbookPracticeSet: q.textbookPracticeSet || '',
+        marks: Number(q.marks) || 0,
+        vault: getCanonicalQuestionVault({ vault: q.vault || vault, examCategory: q.examCategory }),
+        conceptTag: q.conceptTag || q.topicName || q.topic || '',
+        requiresFigure: !!q.requiresFigure,
+        imageUrl: q.imageUrl || '',
+        isSolvedExample: !!q.isSolvedExample,
+        isTheorem: !!q.isTheorem,
+        ignoreValidation: !!q.ignoreValidation
+      };
+    });
+  };
+
+  const runDbPreFlightCheck = async (questionsList: any[]) => {
+    if (!firebaseUser || !questionsList.length) {
+      setDbPreFlightErrors({});
+      return;
+    }
+    setDbPreFlightLoading(true);
+    setDbPreFlightErrors({});
+    try {
+      const idToken = await firebaseUser.getIdToken();
+      const formatted = buildBulkSavePayload(questionsList);
+      const CHUNK_SIZE = 100;
+      const errMap: Record<number, string[]> = {};
+
+      for (let i = 0; i < formatted.length; i += CHUNK_SIZE) {
+        const chunk = formatted.slice(i, i + CHUNK_SIZE);
+        const res = await fetch('/api/admin/questions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${idToken}`
+          },
+          body: JSON.stringify({
+            action: 'bulkSave',
+            dryRun: true,
+            allowPartial: true,
+            questions: chunk
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const serverSkipped: { index: number; reason: string }[] = Array.isArray(data.skippedItems) ? data.skippedItems : [];
+          serverSkipped.forEach(s => {
+            const origIdx = i + s.index;
+            if (!errMap[origIdx]) errMap[origIdx] = [];
+            if (!errMap[origIdx].includes(s.reason)) {
+              errMap[origIdx].push(s.reason);
+            }
+          });
+        }
+      }
+      setDbPreFlightErrors(errMap);
+    } catch (err) {
+      console.warn('DB pre-flight dry-run check failed:', err);
+    } finally {
+      setDbPreFlightLoading(false);
+    }
+  };
+
   // Execute sequential bulk save
   const executeBulkSave = async (questionsList: any[]) => {
     setSavingProgress(true);
@@ -1703,52 +1802,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       let successfulCount = 0;
 
       // Build payload array for single atomic bulkSave request
-      const formattedQuestions = questionsList.map(q => {
-        const bCode = getCanonicalBoardCode(selectedBoard);
-        const sName = q.subject || getSelectedSubjectsList()[0] || '';
-        const cleanClass = getCanonicalClass(selectedClass);
-        const sCode = getCanonicalSubjectCode(bCode, cleanClass, sName);
-        const tNum = String(q.topicNumber || '1.1').trim();
-        const chNum = extractChapterFromTopic(tNum, q.chapterNumber);
-        const canonicalTopicCode = (q.topicCode && String(q.topicCode).split('-').length >= 5) 
-          ? String(q.topicCode).trim() 
-          : getCanonicalTopicCode(bCode, cleanClass, sCode, chNum, tNum);
-
-        return {
-          qtype: toCanonicalQuestionType(q.type || 'OSC'),
-          text: q.text,
-          options: q.options || [],
-          correctAnswer: (q.correctAnswer !== undefined && q.correctAnswer !== null) ? q.correctAnswer : '',
-          correctAnswers: q.correctAnswers || [],
-          assertion: q.assertion || '',
-          reason: q.reason || '',
-          solution: q.solution || '',
-          answerLines: q.answerLines || [],
-          pyqInfo: q.pyqInfo || '',
-          difficulty: q.difficulty || 'medium',
-          bloomLevel: q.bloomLevel || 'Remember',
-          board: getCanonicalBoardName(selectedBoard),
-          boardCode: bCode,
-          classNum: cleanClass,
-          subjectName: sName,
-          subjectCode: sCode,
-          chapterNumber: chNum,
-          topicNumber: tNum,
-          topicCode: canonicalTopicCode,
-          topic: q.topic || q.topicName || '',
-          topicName: q.topicName || q.topic || '',
-          keywords: q.keywords || [],
-          textbookPracticeSet: q.textbookPracticeSet || '',
-          marks: Number(q.marks) || 0,
-          vault: getCanonicalQuestionVault({ vault: q.vault || vault, examCategory: q.examCategory }),
-          conceptTag: q.conceptTag || q.topicName || q.topic || '',
-          requiresFigure: !!q.requiresFigure,
-          imageUrl: q.imageUrl || '',
-          isSolvedExample: !!q.isSolvedExample,
-          isTheorem: !!q.isTheorem,
-          ignoreValidation: !!q.ignoreValidation
-        };
-      });
+      const formattedQuestions = buildBulkSavePayload(questionsList);
 
 
       // Chunked atomic bulkSave (100 questions per request) for fast, resilient saving on large chapter files
@@ -1991,6 +2045,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
         setPinnedIssueIndices(null);
         setPreviewFilter('all');
         setPreviewPage(1);
+        runDbPreFlightCheck(combined);
         const pCount = combined.filter(q => q.vault === 'practice').length;
         const eCount = combined.filter(q => q.vault === 'exam').length;
         if (!validation.valid) {
@@ -2004,6 +2059,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
         setPinnedIssueIndices(null);
         setPreviewFilter('all');
         setPreviewPage(1);
+        runDbPreFlightCheck(transformed);
         const pCount = transformed.filter(q => q.vault === 'practice').length;
         const eCount = transformed.filter(q => q.vault === 'exam').length;
         if (!validation.valid) {
@@ -2080,6 +2136,18 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
         qErrors.push('Missing step-by-step solution/explanation.');
       }
 
+      // Merge backend dry-run DB/hierarchy issues so frontend & backend show zero gap
+      const dbErrs = dbPreFlightErrors[idx];
+      if (Array.isArray(dbErrs) && dbErrs.length > 0) {
+        dbErrs.forEach((dbErr) => {
+          const normDb = dbErr.replace(/^Question #\d+\s*/i, '').trim();
+          const alreadyListed = qErrors.some((existing) => existing.includes(normDb) || dbErr.includes(existing));
+          if (!alreadyListed) {
+            qErrors.push(dbErr);
+          }
+        });
+      }
+
       if (qErrors.length > 0) {
         questionErrorsMap[idx] = qErrors;
         if (!q.ignoreValidation) {
@@ -2146,6 +2214,15 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
 
   const handleDeletePreviewQuestion = (idx: number) => {
     setGeneratedQuestions(prev => prev.filter((_, i) => i !== idx));
+    setDbPreFlightErrors(prev => {
+      const next: Record<number, string[]> = {};
+      Object.entries(prev).forEach(([k, errs]) => {
+        const oldIdx = Number(k);
+        if (oldIdx < idx) next[oldIdx] = errs;
+        else if (oldIdx > idx) next[oldIdx - 1] = errs;
+      });
+      return next;
+    });
   };
 
   // Run render math helper
@@ -3115,11 +3192,20 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                   </div>
                 </div>
                 
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button className="btn btn-secondary" onClick={() => setGeneratedQuestions([])}>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => runDbPreFlightCheck(generatedQuestions)}
+                    disabled={dbPreFlightLoading || savingProgress}
+                    title="Run dry-run validation against Firestore (checks existing DB duplicates, >3 template cap, and topic hierarchy)"
+                  >
+                    {dbPreFlightLoading ? '⏳ Checking DB...' : '🔄 Verify vs DB'}
+                  </button>
+                  <button className="btn btn-secondary" onClick={() => { setGeneratedQuestions([]); setDbPreFlightErrors({}); }}>
                     Cancel
                   </button>
-                   <button className="btn btn-primary" onClick={handleBulkSave} disabled={savingProgress}>
+                   <button className="btn btn-primary" onClick={handleBulkSave} disabled={savingProgress || dbPreFlightLoading}>
                     💾 Save all to Question Bank
                   </button>
                 </div>

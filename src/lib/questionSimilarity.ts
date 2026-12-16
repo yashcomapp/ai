@@ -302,6 +302,36 @@ export function findBatchLoopAndDuplicateIssues(
     }
   });
 
+  // Per-topic pairwise fuzzy near-duplicate check (matches backend areQuestionsTooSimilar)
+  const byTopic = new Map<string, number[]>();
+  for (let i = 0; i < questions.length; i++) {
+    if (issues.has(i)) continue;
+    const tc = String(questions[i]?.topicCode || 'DEFAULT').trim();
+    let arr = byTopic.get(tc);
+    if (!arr) {
+      arr = [];
+      byTopic.set(tc, arr);
+    }
+    arr.push(i);
+  }
+
+  byTopic.forEach((indices) => {
+    // Cap pairwise scan per topic to avoid pathological O(N^2) on huge single-topic uploads
+    if (indices.length > 250) return;
+    const accepted: number[] = [];
+    for (const idx of indices) {
+      const matchIdx = accepted.find((prevIdx) => areQuestionsTooSimilar(questions[idx], questions[prevIdx]));
+      if (matchIdx !== undefined) {
+        issues.set(idx, {
+          type: 'duplicate',
+          reason: `Near-duplicate question detected: too similar to Q${matchIdx + 1}.`,
+        });
+      } else {
+        accepted.push(idx);
+      }
+    }
+  });
+
   return issues;
 }
 
