@@ -24,6 +24,11 @@ import {
 } from '@/lib/syllabusUtils';
 import { isTopicPurelyQualitative, validateQuestionCurriculum } from '@/lib/curriculumGuard';
 import { evaluateQuestionPsychometrics, validateBatchOarBalance } from '@/lib/psychometricGuard';
+import {
+  groupValidationErrorsByCategory,
+  buildIssueQuestionsExportPayload,
+  stripQuestionNumberPrefix
+} from '@/lib/validationExport';
 
 import Image from 'next/image';
 import dynamic from 'next/dynamic';
@@ -146,6 +151,9 @@ function CreateQBContent() {
   const [previewFilter, setPreviewFilter] = useState<'all' | 'issues'>('all');
   const [pinnedIssueIndices, setPinnedIssueIndices] = useState<number[] | null>(null);
   const [previewPage, setPreviewPage] = useState(1);
+  const [segregateErrorsByType, setSegregateErrorsByType] = useState(false);
+  const [selectedErrorCategory, setSelectedErrorCategory] = useState<string>('all');
+  const [showExportIssuesMenu, setShowExportIssuesMenu] = useState(false);
   const [jumpToQInput, setJumpToQInput] = useState('');
   const [promptScope, setPromptScope] = useState<'all' | 'practice_only' | 'exam_only'>('all');
   const [outputFormat, setOutputFormat] = useState<'json_box' | 'json_file'>('json_box');
@@ -1943,12 +1951,33 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       let transformed: any[] = [];
       const offset = isAppend ? generatedQuestions.length : 0;
 
+      const extractQuestionsArray = (raw: any): any[] => {
+        if (Array.isArray(raw)) return raw;
+        if (Array.isArray(raw?.questions)) return raw.questions;
+        if (raw?.segregatedByError && typeof raw.segregatedByError === 'object') {
+          const seen = new Set<string>();
+          const flat: any[] = [];
+          Object.values(raw.segregatedByError).forEach((groupArr: any) => {
+            if (!Array.isArray(groupArr)) return;
+            groupArr.forEach((item: any) => {
+              const dedupKey = item?._questionNumber ? `qnum:${item._questionNumber}` : JSON.stringify(item?.text || item);
+              if (!seen.has(dedupKey)) {
+                seen.add(dedupKey);
+                flat.push(item);
+              }
+            });
+          });
+          return flat;
+        }
+        return [];
+      };
+
       if (questionType === 'objective') {
-        const arr = Array.isArray(parsed) ? parsed : (parsed.questions || []);
+        const arr = extractQuestionsArray(parsed);
         if (!arr.length) throw new Error('No questions list found in JSON.');
         transformed = arr.map((q: any, i: number) => transformObjectiveQuestion(q, offset + i));
       } else {
-        const arr = parsed.questions || (Array.isArray(parsed) ? parsed : [parsed]);
+        const arr = parsed.questions ? parsed.questions : (Array.isArray(parsed) ? parsed : (parsed?.segregatedByError ? extractQuestionsArray(parsed) : [parsed]));
         if (!arr.length) throw new Error('No questions list found in JSON.');
         transformed = arr.map((q: any) => transformSubjectiveQuestion(q));
       }
@@ -3117,13 +3146,85 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
               })()}
 
               {/* TOP VALIDATION ISSUES ACTION BANNER */}
-              {!validation.valid && (
-                <div style={{ padding: '12px 16px', borderRadius: 'var(--radius-sm)', background: 'rgba(239, 68, 68, 0.12)', border: '1.5px solid var(--danger)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              {!validation.valid && (() => {
+                const errorGroups = groupValidationErrorsByCategory(validation.errorItems);
+                const dateStamp = new Date().toISOString().slice(0, 10);
+
+                const downloadJsonPayload = (filename: string, payload: unknown) => {
+                  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = filename;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                };
+
+                const jumpToQuestionIndex = (idx: number) => {
+                  setPreviewFilter('all');
+                  setPinnedIssueIndices(null);
+                  const targetPage = Math.floor(idx / PREVIEW_PAGE_SIZE) + 1;
+                  setPreviewPage(targetPage);
+                  setTimeout(() => {
+                    const el = document.getElementById(`preview-q-${idx}`);
+                    if (el) {
+                      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      el.style.boxShadow = '0 0 15px rgba(239, 68, 68, 0.6)';
+                      setTimeout(() => { el.style.boxShadow = ''; }, 2000);
+                    }
+                  }, 80);
+                };
+
+                const activeGroups = selectedErrorCategory === 'all'
+                  ? errorGroups
+                  : errorGroups.filter((g) => g.key === selectedErrorCategory);
+
+                return (
+                <div style={{ padding: '12px 16px', borderRadius: 'var(--radius-sm)', background: 'rgba(239, 68, 68, 0.12)', border: '1.5px solid var(--danger)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                     <div style={{ fontSize: '12px', fontWeight: 'bold', color: 'var(--danger)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <span>⚠️ {validation.errors.length} validation issue{validation.errors.length > 1 ? 's' : ''} require attention before saving:</span>
+                      <span>⚠️ {validation.errors.length} validation issue{validation.errors.length > 1 ? 's' : ''} ({validation.invalidIndices.size} question{validation.invalidIndices.size > 1 ? 's' : ''}) require attention before saving:</span>
                     </div>
-                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSegregateErrorsByType((prev) => !prev);
+                          setSelectedErrorCategory('all');
+                        }}
+                        style={{
+                          background: segregateErrorsByType ? 'var(--accent)' : 'var(--surface)',
+                          color: segregateErrorsByType ? 'var(--text-white)' : 'var(--text-secondary)',
+                          border: `1px solid ${segregateErrorsByType ? 'var(--accent)' : 'var(--border-light)'}`,
+                          borderRadius: '4px',
+                          padding: '3px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                        title="Group and filter validation errors by error type"
+                      >
+                        📊 {segregateErrorsByType ? 'Segregated by Error' : 'Segregate Errors'} ({errorGroups.length})
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowExportIssuesMenu((prev) => !prev)}
+                        style={{
+                          background: showExportIssuesMenu ? 'var(--primary)' : 'var(--surface)',
+                          color: showExportIssuesMenu ? 'var(--text-white)' : 'var(--text-secondary)',
+                          border: `1px solid ${showExportIssuesMenu ? 'var(--primary)' : 'var(--border-light)'}`,
+                          borderRadius: '4px',
+                          padding: '3px 8px',
+                          fontSize: '11px',
+                          fontWeight: 600,
+                          cursor: 'pointer'
+                        }}
+                        title="Export issue questions as JSON with _validationComments"
+                      >
+                        📥 Export Issues JSON {showExportIssuesMenu ? '▴' : '▾'}
+                      </button>
+
                       <button
                         type="button"
                         onClick={handleIgnoreAllValidationWarnings}
@@ -3147,50 +3248,192 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
                       )}
                     </div>
                   </div>
-                  
-                  {/* Clickable Quick Jump Pills */}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxHeight: '120px', overflowY: 'auto', paddingTop: '4px' }}>
-                    {validation.errorItems.map((item, errIdx) => (
+
+                  {/* Export Issues JSON Options Bar */}
+                  {showExportIssuesMenu && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', padding: '8px 10px', borderRadius: '4px', background: 'var(--surface)', border: '1px solid var(--border-light)' }}>
+                      <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-secondary)' }}>
+                        Export Issue Questions (includes <code>_validationComments</code>):
+                      </span>
                       <button
-                        key={errIdx}
                         type="button"
+                        className="btn btn-primary btn-sm"
+                        style={{ fontSize: '11px', padding: '4px 10px' }}
                         onClick={() => {
-                          setPreviewFilter('all');
-                          setPinnedIssueIndices(null);
-                          const targetPage = Math.floor(item.index / PREVIEW_PAGE_SIZE) + 1;
-                          setPreviewPage(targetPage);
-                          setTimeout(() => {
-                            const el = document.getElementById(`preview-q-${item.index}`);
-                            if (el) {
-                              el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                              el.style.boxShadow = '0 0 15px rgba(239, 68, 68, 0.6)';
-                              setTimeout(() => { el.style.boxShadow = ''; }, 2000);
-                            }
-                          }, 80);
+                          const payload = buildIssueQuestionsExportPayload(generatedQuestions, validation.errorItems);
+                          downloadJsonPayload(`issue_questions_all_${validation.invalidIndices.size}_${dateStamp}.json`, payload);
                         }}
-                        style={{
-                          background: 'var(--surface)',
-                          border: '1px solid var(--danger)',
-                          color: 'var(--danger)',
-                          padding: '4px 8px',
-                          borderRadius: '4px',
-                          fontSize: '11px',
-                          fontWeight: 600,
-                          cursor: 'pointer',
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: '4px',
-                          textAlign: 'left'
-                        }}
-                        title="Click to jump directly to this question and fix"
                       >
-                        <span>🎯 Fix <strong>Q{item.qNum}</strong>:</span>
-                        <span style={{ fontWeight: 'normal', color: 'var(--text)' }}>{item.error.replace(/^Q\d+:\s*/, '')}</span>
+                        📄 All Issues JSON ({validation.invalidIndices.size} Qs)
                       </button>
-                    ))}
-                  </div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ fontSize: '11px', padding: '4px 10px' }}
+                        onClick={() => {
+                          const payload = buildIssueQuestionsExportPayload(generatedQuestions, validation.errorItems, { segregated: true });
+                          downloadJsonPayload(`issue_questions_segregated_${validation.invalidIndices.size}_${dateStamp}.json`, payload);
+                        }}
+                      >
+                        📂 Segregated JSON (Grouped by Error)
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        style={{ fontSize: '11px', padding: '4px 10px' }}
+                        onClick={() => {
+                          errorGroups.forEach((grp, gIdx) => {
+                            const payload = buildIssueQuestionsExportPayload(generatedQuestions, validation.errorItems, { categoryKey: grp.key });
+                            setTimeout(() => {
+                              downloadJsonPayload(`issue_questions_${grp.slug}_${grp.questionIndices.length}_${dateStamp}.json`, payload);
+                            }, gIdx * 180);
+                          });
+                          triggerAlert('Exported Segregated Files', `📥 Exporting ${errorGroups.length} separate JSON file(s) — one for each error type, with _validationComments attached.`);
+                        }}
+                      >
+                        🗂️ Separate JSON per Error ({errorGroups.length} files)
+                      </button>
+                    </div>
+                  )}
+
+                  {/* Segregated Error View vs Flat Pill View */}
+                  {segregateErrorsByType ? (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      {/* Error Category Filter Pills */}
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedErrorCategory('all')}
+                          style={{
+                            background: selectedErrorCategory === 'all' ? 'var(--danger)' : 'var(--surface)',
+                            color: selectedErrorCategory === 'all' ? 'var(--text-white)' : 'var(--text-secondary)',
+                            border: `1px solid ${selectedErrorCategory === 'all' ? 'var(--danger)' : 'var(--border-light)'}`,
+                            borderRadius: '12px',
+                            padding: '3px 10px',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            cursor: 'pointer'
+                          }}
+                        >
+                          All Categories ({validation.errorItems.length})
+                        </button>
+                        {errorGroups.map((grp) => (
+                          <button
+                            key={grp.key}
+                            type="button"
+                            onClick={() => setSelectedErrorCategory(grp.key)}
+                            style={{
+                              background: selectedErrorCategory === grp.key ? 'var(--danger)' : 'var(--surface)',
+                              color: selectedErrorCategory === grp.key ? 'var(--text-white)' : 'var(--text)',
+                              border: `1px solid ${selectedErrorCategory === grp.key ? 'var(--danger)' : 'var(--border-light)'}`,
+                              borderRadius: '12px',
+                              padding: '3px 10px',
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              cursor: 'pointer'
+                            }}
+                          >
+                            {grp.label} ({grp.items.length})
+                          </button>
+                        ))}
+                      </div>
+
+                      {/* Grouped Error Sections */}
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '260px', overflowY: 'auto', paddingRight: '4px' }}>
+                        {activeGroups.map((grp) => (
+                          <div key={grp.key} style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: '6px', padding: '8px 10px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', borderBottom: '1px solid var(--border-light)', paddingBottom: '5px' }}>
+                              <div style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--danger)' }}>
+                                {grp.label} — {grp.items.length} issue{grp.items.length > 1 ? 's' : ''} across {grp.questionIndices.length} question{grp.questionIndices.length > 1 ? 's' : ''}
+                              </div>
+                              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPreviewFilter('issues');
+                                    setPinnedIssueIndices(grp.questionIndices);
+                                    setPreviewPage(1);
+                                  }}
+                                  style={{ background: 'var(--bg-soft)', color: 'var(--text)', border: '1px solid var(--border-light)', borderRadius: '4px', padding: '2px 7px', fontSize: '10.5px', fontWeight: 600, cursor: 'pointer' }}
+                                >
+                                  🔍 Preview ({grp.questionIndices.length} Qs)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const payload = buildIssueQuestionsExportPayload(generatedQuestions, validation.errorItems, { categoryKey: grp.key });
+                                    downloadJsonPayload(`issue_questions_${grp.slug}_${grp.questionIndices.length}_${dateStamp}.json`, payload);
+                                  }}
+                                  style={{ background: 'var(--primary)', color: 'var(--text-white)', border: 'none', borderRadius: '4px', padding: '2px 8px', fontSize: '10.5px', fontWeight: 600, cursor: 'pointer' }}
+                                >
+                                  📥 Export JSON ({grp.questionIndices.length})
+                                </button>
+                              </div>
+                            </div>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
+                              {grp.items.map((item, errIdx) => (
+                                <button
+                                  key={errIdx}
+                                  type="button"
+                                  onClick={() => jumpToQuestionIndex(item.index)}
+                                  style={{
+                                    background: 'var(--bg-soft)',
+                                    border: '1px solid var(--danger)',
+                                    color: 'var(--danger)',
+                                    padding: '3px 7px',
+                                    borderRadius: '4px',
+                                    fontSize: '11px',
+                                    fontWeight: 600,
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    alignItems: 'center',
+                                    gap: '4px',
+                                    textAlign: 'left'
+                                  }}
+                                  title="Click to jump directly to this question and fix"
+                                >
+                                  <span>🎯 Fix <strong>Q{item.qNum}</strong>:</span>
+                                  <span style={{ fontWeight: 'normal', color: 'var(--text)' }}>{stripQuestionNumberPrefix(item.error)}</span>
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    /* Clickable Quick Jump Pills */
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxHeight: '120px', overflowY: 'auto', paddingTop: '4px' }}>
+                      {validation.errorItems.map((item, errIdx) => (
+                        <button
+                          key={errIdx}
+                          type="button"
+                          onClick={() => jumpToQuestionIndex(item.index)}
+                          style={{
+                            background: 'var(--surface)',
+                            border: '1px solid var(--danger)',
+                            color: 'var(--danger)',
+                            padding: '4px 8px',
+                            borderRadius: '4px',
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            textAlign: 'left'
+                          }}
+                          title="Click to jump directly to this question and fix"
+                        >
+                          <span>🎯 Fix <strong>Q{item.qNum}</strong>:</span>
+                          <span style={{ fontWeight: 'normal', color: 'var(--text)' }}>{stripQuestionNumberPrefix(item.error)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-              )}
+                );
+              })()}
 
               {/* ALL RESOLVED BANNER IN ISSUES MODE */}
               {previewFilter === 'issues' && validation.valid && (
