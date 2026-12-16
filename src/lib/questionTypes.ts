@@ -1718,11 +1718,12 @@ export function validateQuestion(q: any, questionType: 'objective' | 'subjective
       const figureRegex = /(?:\\triangle|\\Delta|triangle|quadrilateral|parallelogram|rectangle|rhombus|trapezium)\s*(?:\{([A-Z]{3,4})\}|([A-Z]{3,4})\b)/gi;
       const stemPolygons: string[] = [];
       let match: RegExpExecArray | null;
-      const COMMON_NON_SHAPES = new Set(['WHEN', 'THEN', 'WHAT', 'EACH', 'FIND', 'TRUE', 'SIDE', 'AREA', 'EVER', 'TRIG', 'WITH', 'FROM', 'THAT', 'HAVE', 'HAS', 'MUST', 'WILL', 'SOME', 'SUCH', 'INTO', 'WHOSE', 'HAVING', 'WHERE', 'GIVEN', 'ARE', 'TEST', 'TESTS', 'FOR', 'SUM', 'PAIR', 'SETS', 'SAME', 'BOTH', 'ONLY', 'FOUR', 'LINE', 'RAYS', 'VIEW']);
+      const COMMON_NON_SHAPES = new Set(['WHEN', 'THEN', 'WHAT', 'EACH', 'FIND', 'TRUE', 'SIDE', 'AREA', 'EVER', 'TRIG', 'WITH', 'FROM', 'THAT', 'HAVE', 'HAS', 'MUST', 'WILL', 'SOME', 'SUCH', 'INTO', 'WHOSE', 'HAVING', 'WHERE', 'GIVEN', 'ARE', 'TEST', 'TESTS', 'FOR', 'SUM', 'PAIR', 'SETS', 'SAME', 'BOTH', 'ONLY', 'FOUR', 'LINE', 'RAYS', 'VIEW', 'AND', 'THE', 'NOT', 'BUT', 'CAN', 'OUT']);
       while ((match = figureRegex.exec(stemWithoutSvg)) !== null) {
-        const polyName = (match[1] || match[2] || '').toUpperCase();
-        if (polyName && !COMMON_NON_SHAPES.has(polyName)) {
-          stemPolygons.push(polyName);
+        const rawPoly = (match[1] || match[2] || '').trim();
+        // Only treat actual uppercase vertex sequences (e.g. ABC, PQRS) as polygon labels, never lowercase words like "and"
+        if (/^[A-Z]{3,4}$/.test(rawPoly) && !COMMON_NON_SHAPES.has(rawPoly)) {
+          stemPolygons.push(rawPoly);
         }
       }
 

@@ -210,6 +210,101 @@ export function filterDistinctCandidates<T>(
   return distinct;
 }
 
+const PRESERVE_UPPERCASE_WORDS = new Set([
+  'CM', 'MM', 'KM', 'KG', 'GM', 'MG', 'ML', 'PH', 'DNA', 'RNA', 'ATP',
+  'MCQ', 'OAR', 'OSC', 'OMC', 'OTF', 'OFB', 'ONE',
+  'RHS', 'SAS', 'SSS', 'ASA', 'AAS', 'HCF', 'LCM', 'LCM', 'MH', 'CBSE',
+  'TRUE', 'FALSE', 'BOTH', 'NONE', 'ONLY', 'ALWAYS', 'NEVER', 'NOT'
+]);
+
+/**
+ * Produces an invariant structural skeleton for detecting loop-generated /
+ * parameter-swapped questions (replaces numbers with '#' and geometric vertex
+ * or single-letter identifiers with '@').
+ */
+export function getLoopTemplateSkeleton(q: any): string {
+  const raw = getQuestionComparableText(q);
+  if (!raw) return '';
+
+  const stripped = raw
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\\(?:text|mathrm|mathbf|textbf|textit|displaystyle|left|right|quad|qquad|big|bigg|circ|square|triangle|Delta|angle|perp|cong|sim|neq|leq|geq|Rightarrow)\b/g, ' ')
+    .replace(/\b\d+(?:\.\d+)?\b/g, '#')
+    .replace(/\b([A-Z]{1,4})\b/g, (full, word) => {
+      if (PRESERVE_UPPERCASE_WORDS.has(word)) return full;
+      return '@';
+    });
+
+  return normalizeQuestionText(stripped)
+    .replace(/\b\d+(?:\.\d+)?\b/g, '#');
+}
+
+export interface BatchLoopIssue {
+  type: 'duplicate' | 'loop_template';
+  reason: string;
+}
+
+/**
+ * O(N) detector for exact duplicates and loop-generated template clones (> maxPerTemplate
+ * questions sharing the same structural skeleton within a topic in the same batch).
+ */
+export function findBatchLoopAndDuplicateIssues(
+  questions: any[],
+  maxPerTemplate = 3
+): Map<number, BatchLoopIssue> {
+  const issues = new Map<number, BatchLoopIssue>();
+  const exactMap = new Map<string, number>();
+  const templateBuckets = new Map<string, number[]>();
+
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    const tc = String(q?.topicCode || 'DEFAULT').trim();
+    const norm = normalizeQuestionText(getQuestionComparableText(q));
+    if (!norm) continue;
+
+    const exactKey = `${tc}::${norm}`;
+    const firstExactIdx = exactMap.get(exactKey);
+    if (firstExactIdx !== undefined) {
+      issues.set(i, {
+        type: 'duplicate',
+        reason: `Duplicate question detected: identical stem to Q${firstExactIdx + 1}.`,
+      });
+      continue;
+    }
+    exactMap.set(exactKey, i);
+
+    const skel = getLoopTemplateSkeleton(q);
+    const wordCount = skel.split(' ').filter(Boolean).length;
+    if (wordCount < 5) continue;
+
+    const tmplKey = `${tc}::${skel}`;
+    let bucket = templateBuckets.get(tmplKey);
+    if (!bucket) {
+      bucket = [];
+      templateBuckets.set(tmplKey, bucket);
+    }
+    bucket.push(i);
+  }
+
+  templateBuckets.forEach((indices) => {
+    if (indices.length > maxPerTemplate) {
+      const firstQNum = indices[0] + 1;
+      for (let k = maxPerTemplate; k < indices.length; k++) {
+        const idx = indices[k];
+        if (!issues.has(idx)) {
+          issues.set(idx, {
+            type: 'loop_template',
+            reason: `Loop/template variant (${k + 1} of ${indices.length} matching this exact pattern in batch; max ${maxPerTemplate} allowed, first at Q${firstQNum}).`,
+          });
+        }
+      }
+    }
+  });
+
+  return issues;
+}
+
 /**
  * Validates that all questions in a batch/set are mutually distinct and non-plagiarized.
  * Rejects exact normalized text duplicates and near-identical questions.

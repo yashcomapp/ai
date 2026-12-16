@@ -5,7 +5,7 @@ import { verifyRole } from '@/lib/auth';
 import { QuestionRepository } from '@/repositories/question.repository';
 import { ChunkedBatch } from '@/lib/firebase/batch';
 import { validateQuestion, normalizeBloomLevel, OBJECTIVE_QUESTION_TYPES, SUBJECTIVE_QUESTION_TYPES, QUESTION_TYPE_MAP, cleanStringForMatch, toCanonicalQuestionType, isObjectiveType, isSubjectiveType, stripCitations, canonicalizeQuestionAnswers, isQuestionInVault, isMultipleChoiceType, extractAssertionAndReason, DEFAULT_ASSERTION_REASON_OPTIONS } from '@/lib/questionTypes';
-import { validateBatchDistinctness, areQuestionsTooSimilar } from '@/lib/questionSimilarity';
+import { validateBatchDistinctness, areQuestionsTooSimilar, getLoopTemplateSkeleton } from '@/lib/questionSimilarity';
 import { validateQuestionCurriculum } from '@/lib/curriculumGuard';
 import { evaluateQuestionPsychometrics, validateBatchOarBalance } from '@/lib/psychometricGuard';
 import { getFromCache, setInCache, updateCachedEntriesByPrefix } from '@/lib/firebase/cache';
@@ -491,6 +491,19 @@ export async function POST(req: NextRequest) {
       const dbDuplicateErrors: string[] = [];
       const nonDuplicateItems: any[] = [];
       const acceptedBatchByTopic = new Map<string, any[]>();
+      const MAX_LOOP_TEMPLATE_PER_TOPIC = 3;
+      const templateCountsByTopic = new Map<string, number>();
+
+      // Seed template counts from existing Firestore questions in the same topicCodes
+      existingByTopic.forEach((exList, tc) => {
+        for (const ex of exList) {
+          const skel = getLoopTemplateSkeleton(ex);
+          if (skel && skel.split(' ').filter(Boolean).length >= 5) {
+            const key = `${tc}::${skel}`;
+            templateCountsByTopic.set(key, (templateCountsByTopic.get(key) || 0) + 1);
+          }
+        }
+      });
 
       for (let idx = 0; idx < processedItems.length; idx++) {
         const p = processedItems[idx];
@@ -511,6 +524,22 @@ export async function POST(req: NextRequest) {
           continue;
         }
 
+        const skel = getLoopTemplateSkeleton(p.item);
+        const skelKey = (skel && skel.split(' ').filter(Boolean).length >= 5) ? `${p.topicCode}::${skel}` : '';
+        if (skelKey) {
+          const currentCount = templateCountsByTopic.get(skelKey) || 0;
+          if (currentCount >= MAX_LOOP_TEMPLATE_PER_TOPIC) {
+            const msg = `Question #${p.origIdx + 1} exceeds the max ${MAX_LOOP_TEMPLATE_PER_TOPIC} same-template questions allowed per topic (loop/template variant).`;
+            if (!allowPartial) {
+              dbDuplicateErrors.push(msg);
+              if (dbDuplicateErrors.length >= 5) break;
+              continue;
+            }
+            skippedItems.push({ index: p.origIdx, reason: msg });
+            continue;
+          }
+        }
+
         if (allowPartial) {
           const batchList = acceptedBatchByTopic.get(p.topicCode) || [];
           const batchMatch = batchList.find(ex => areQuestionsTooSimilar(p.item, ex));
@@ -520,6 +549,10 @@ export async function POST(req: NextRequest) {
           }
           batchList.push(p.item);
           acceptedBatchByTopic.set(p.topicCode, batchList);
+        }
+
+        if (skelKey) {
+          templateCountsByTopic.set(skelKey, (templateCountsByTopic.get(skelKey) || 0) + 1);
         }
 
         nonDuplicateItems.push(p);

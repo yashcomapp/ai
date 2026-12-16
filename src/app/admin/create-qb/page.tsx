@@ -24,6 +24,7 @@ import {
 } from '@/lib/syllabusUtils';
 import { isTopicPurelyQualitative, validateQuestionCurriculum } from '@/lib/curriculumGuard';
 import { evaluateQuestionPsychometrics, validateBatchOarBalance } from '@/lib/psychometricGuard';
+import { findBatchLoopAndDuplicateIssues } from '@/lib/questionSimilarity';
 import {
   groupValidationErrorsByCategory,
   buildIssueQuestionsExportPayload,
@@ -2051,9 +2052,16 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
     const errorItems: { index: number; qNum: number; error: string; question: any }[] = [];
     const questionErrorsMap: Record<number, string[]> = {};
 
+    const batchLoopIssues = findBatchLoopAndDuplicateIssues(list, 3);
+
     list.forEach((q, idx) => {
       const qNum = idx + 1;
       const qErrors = [...validateQuestion(q, questionType)];
+
+      const loopIssue = batchLoopIssues.get(idx);
+      if (loopIssue) {
+        qErrors.push(loopIssue.reason);
+      }
 
       // Curriculum Guard (Zero-Invented-Numericals on Qualitative & School-Level Ceiling)
       const currResult = validateQuestionCurriculum(q);

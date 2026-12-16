@@ -18,6 +18,14 @@ export interface SegregatedErrorGroup extends ValidationErrorCategory {
 
 const ERROR_CATEGORY_RULES: { test: RegExp; category: ValidationErrorCategory }[] = [
   {
+    test: /loop\/template variant/i,
+    category: { key: 'loop_template', label: 'Loop / Repeated Template (>3)', slug: 'loop-template' },
+  },
+  {
+    test: /duplicate question detected|near-duplicate/i,
+    category: { key: 'duplicate_question', label: 'Duplicate Question', slug: 'duplicate-question' },
+  },
+  {
     test: /figure label mismatch/i,
     category: { key: 'figure_label_mismatch', label: 'Figure Label Mismatch', slug: 'figure-label-mismatch' },
   },
