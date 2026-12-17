@@ -336,6 +336,8 @@ export async function DELETE(request: Request) {
       topicMasterySnap.docs.forEach(doc => {
         batch.delete(doc.ref);
       });
+      batch.delete(adminDb.collection('studentSummaries').doc(studentCode));
+      batch.delete(adminDb.collection('studentMasterySummaries').doc(studentCode));
       
       // 3. Delete examAttempts / reviews matching studentCode
       const attemptsSnap = await adminDb.collection('examAttempts')

@@ -20,6 +20,7 @@ import { deduplicateAssignments, resolveIntegrityScore } from '@/lib/dashboardDb
 import { getAssignmentsForBatches, isAssignmentApplicableToStudent } from '@/services/exam.service';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { getOrBackfillStudentSummary, StudentSummaryDoc } from '@/lib/studentSummary';
+import { getOrBackfillMasterySummarySnapshot } from '@/lib/studentMasterySummary';
 
 export { getAssignmentsForBatches, isAssignmentApplicableToStudent };
 
@@ -302,9 +303,7 @@ export async function loadStudentCoreData(
           .where('status', '==', 'pending')
           .get(),
         fetchStudentRawAssignments(studentCode, batchIds, false),
-        adminDb.collection('studentTopicMastery')
-          .where('studentCode', '==', studentCode)
-          .get(),
+        getOrBackfillMasterySummarySnapshot(studentCode),
         adminDb.collection('subjectiveAttempts')
           .where('studentCode', '==', studentCode)
           .select('examId', 'status', 'submittedAt', 'completedAt', 'createdAt', 'totalMarks', 'finalScore', 'parentScore', 'peerScore', 'isFinalReviewed', 'examTitle', 'subject', 'title')
@@ -335,7 +334,15 @@ export async function loadStudentCoreData(
           ),
         adminDb.collection('integrityScores')
           .where('studentCode', '==', studentCode)
-          .get(),
+          .orderBy('year', 'desc')
+          .orderBy('week', 'desc')
+          .limit(3)
+          .get()
+          .catch(() =>
+            adminDb.collection('integrityScores')
+              .where('studentCode', '==', studentCode)
+              .get()
+          ),
         getOrBackfillStudentSummary(studentCode)
       ]);
 
@@ -441,9 +448,7 @@ export async function refreshStudentCorePartial(
         .where('studentCode', '==', studentCode)
         .select(...EXAM_ATTEMPT_SSOT_FIELDS)
         .get(),
-      adminDb.collection('studentTopicMastery')
-        .where('studentCode', '==', studentCode)
-        .get(),
+      getOrBackfillMasterySummarySnapshot(studentCode),
     ]);
     cached.reviewsSnapshot = reviewsSnapshot;
     cached.examAttemptsSnapshot = examAttemptsSnapshot;

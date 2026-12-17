@@ -14,6 +14,7 @@ import { getMidnightIST } from '@/lib/dateUtils';
 
 import { QuestionResolutionService } from './questionResolution.service';
 import { assertCanonicalStudentCode, assertCanonicalTopicCode } from '@/lib/canonicalValidation';
+import { patchMasterySummaryTopics } from '@/lib/studentMasterySummary';
 
 export class AttemptService {
   /**
@@ -184,6 +185,8 @@ export class AttemptService {
     const integrityRef = studentCode
       ? adminDb.collection('integrityScores').doc(`${studentCode}_${year}_${week}`)
       : null;
+
+    const updatedMasterySummaryMap: Record<string, any> = {};
 
     // Execute atomic transaction
     const result = await adminDb.runTransaction(async (tx) => {
@@ -469,6 +472,7 @@ export class AttemptService {
         );
 
         tx.set(m.ref, data, { merge: true });
+        updatedMasterySummaryMap[m.tCode] = data;
       });
 
       // Write 5. Update Proctoring Integrity Score (accumulate weekly totals across sessions)
@@ -538,6 +542,10 @@ export class AttemptService {
         status: (wrongAnswers.length === 0 && unattempted.length === 0) ? (isAutonomous ? 'approved' : 'pending') : 'student_review'
       };
     });
+
+    if (!result?.alreadySubmitted && Object.keys(updatedMasterySummaryMap).length > 0) {
+      await patchMasterySummaryTopics(studentCode, updatedMasterySummaryMap);
+    }
 
     // Incrementally refresh only exam-affected slices of student_core (also invalidates computed caches)
     try {

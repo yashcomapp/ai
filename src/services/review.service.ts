@@ -2,6 +2,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
 import { ReviewRepository } from '@/repositories/review.repository';
 import { MasteryService } from '@/services/mastery.service';
+import { patchMasterySummaryTopics } from '@/lib/studentMasterySummary';
 import { deriveTopicCodeFromQuestionCode } from '@/lib/questionTypes';
 
 export class ReviewService {
@@ -38,6 +39,8 @@ export class ReviewService {
       submittedAt: new Date(),
       createdAt: new Date()
     };
+
+    const updatedMasterySummaryMap: Record<string, any> = {};
 
     // 2. Perform atomic transaction
     await adminDb.runTransaction(async (tx) => {
@@ -162,9 +165,14 @@ export class ReviewService {
           );
 
           tx.set(m.ref, updatedData, { merge: true });
+          updatedMasterySummaryMap[m.tCode] = updatedData;
         });
       }
     });
+
+    if (Object.keys(updatedMasterySummaryMap).length > 0) {
+      await patchMasterySummaryTopics(revieweeCode, updatedMasterySummaryMap);
+    }
 
     return { success: true };
   }

@@ -13,6 +13,7 @@ import { getAssignmentsForBatches } from '@/services/exam.service';
 import { deriveScoreMetrics, deriveScorePercent } from '@/lib/scoreUtils';
 import { getStudentMode } from '@/types/user.types';
 import { getOrBackfillStudentSummary } from '@/lib/studentSummary';
+import { getOrBackfillMasterySummarySnapshot } from '@/lib/studentMasterySummary';
 
 export async function getParentDashboardData(
   parentEmail: string,
@@ -205,15 +206,21 @@ export async function getParentDashboardData(
           )
       : Promise.resolve({ docs: [] } as any),
 
-    // Integrity Scores
+    // Integrity Scores (only latest week record is used by resolveIntegrityScore)
     adminDb.collection('integrityScores')
       .where('studentCode', '==', targetStudentCode)
-      .get(),
+      .orderBy('year', 'desc')
+      .orderBy('week', 'desc')
+      .limit(3)
+      .get()
+      .catch(() =>
+        adminDb.collection('integrityScores')
+          .where('studentCode', '==', targetStudentCode)
+          .get()
+      ),
 
-    // Topics Mastery (full document required for retention, SRS schedule, and confidence calculations)
-    adminDb.collection('studentTopicMastery')
-      .where('studentCode', '==', targetStudentCode)
-      .get(),
+    // Topics Mastery (1-read studentMasterySummaries rollup)
+    getOrBackfillMasterySummarySnapshot(targetStudentCode),
 
     // Evaluations (all evaluations regardless of evaluatorType)
     adminDb.collection('evaluations')

@@ -14,6 +14,7 @@ import { evaluateSessionSincerity } from '@/lib/practiceTimeUtils';
 import { calculateSrsSchedule } from '@/lib/srsRotation';
 import { getRequiredConfidence, refreshStudentCorePartial } from '@/lib/studentDb';
 import { incrementStudentSummaryPractice } from '@/lib/studentSummary';
+import { patchMasterySummaryTopics } from '@/lib/studentMasterySummary';
 import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { assertCanonicalStudentCode, assertCanonicalTopicCode } from '@/lib/canonicalValidation';
@@ -483,6 +484,7 @@ export class PracticeService {
     let isAlreadySubmitted = false;
     let appliedHigherOrderCorrectDelta = 0;
     let appliedHigherOrderAttemptedDelta = 0;
+    let updatedTopicSummaryData: any = null;
 
     // Fetch student profile to determine SRS activation (default off) and autonomous mode
     let studentDocData: any = {};
@@ -941,7 +943,12 @@ export class PracticeService {
       // Atomic Writes in Single Transaction: SSOT parentReviews and studentTopicMastery
       tx.set(parentReviewsRef, unifiedSessionPayload);
       tx.set(docRef, updatedData, { merge: true });
+      updatedTopicSummaryData = updatedData;
     });
+
+    if (!isAlreadySubmitted && updatedTopicSummaryData) {
+      await patchMasterySummaryTopics(studentCode, { [topicCode]: updatedTopicSummaryData });
+    }
 
     if (!isAlreadySubmitted) {
       // Write masteryExamLog document for audit trail

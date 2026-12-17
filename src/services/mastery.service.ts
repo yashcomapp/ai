@@ -6,6 +6,7 @@ import { parseTopicCode, deriveTopicCodeFromQuestionCode } from '@/lib/questionT
 import { invalidateCache } from '@/lib/firebase/cache';
 import { getRequiredConfidence } from '@/lib/dashboardMetrics';
 import { assertCanonicalStudentCode, assertCanonicalTopicCode } from '@/lib/canonicalValidation';
+import { patchMasterySummaryTopics } from '@/lib/studentMasterySummary';
 
 export class MasteryService {
   /**
@@ -458,6 +459,7 @@ export class MasteryService {
       const snaps = docRefs.length > 0 ? await adminDb.getAll(...docRefs) : [];
       const batch = adminDb.batch();
 
+      const summaryUpdates: Record<string, any> = {};
       snaps.forEach((snap, idx) => {
         const tCode = topicCodes[idx];
         const ref = docRefs[idx];
@@ -471,8 +473,10 @@ export class MasteryService {
         );
 
         batch.set(ref, updatedData, { merge: true });
+        summaryUpdates[tCode] = updatedData;
       });
       await batch.commit();
+      await patchMasterySummaryTopics(studentCode, summaryUpdates);
     }
 
     return { updatedCount: topicCodes.length, isClass10: true };
@@ -548,6 +552,9 @@ export class MasteryService {
       const d = doc.data();
       if (d.topicCode) existingMasteryByTopic.set(d.topicCode, { ref: doc.ref, data: d });
     });
+
+    const summaryUpdates: Record<string, any> = {};
+    const summaryDeletes: string[] = [];
 
     // 3. For each candidate topic, replay surviving sessions chronologically
     for (const tCode of Array.from(targetTopics)) {
@@ -671,6 +678,7 @@ export class MasteryService {
         // Zero surviving records: DELETE the document so the topic completely disappears
         if (existingEntry) {
           await masteryRef.delete();
+          summaryDeletes.push(tCode);
           deletedCount++;
         }
       } else {
@@ -695,9 +703,12 @@ export class MasteryService {
           );
         }
         await masteryRef.set(currentState, { merge: false });
+        summaryUpdates[tCode] = currentState;
         updatedCount++;
       }
     }
+
+    await patchMasterySummaryTopics(studentCode, summaryUpdates, summaryDeletes);
 
     // Invalidate caches for this student
     try {
