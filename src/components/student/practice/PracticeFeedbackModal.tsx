@@ -101,37 +101,37 @@ export function PracticeFeedbackModal({
   return (
     <ModalShell
       isOpen={isOpen && !!question}
-      maxWidth="640px"
+      maxWidth="520px"
       zIndex={20000}
       cardStyle={{
         background: 'var(--surface-popover)',
         border: '1px solid var(--border-popover)',
         borderRadius: 'var(--radius-lg)',
-        padding: '32px 28px',
-        borderTop: `6px solid ${isCorrect ? 'var(--success)' : 'var(--danger)'}`,
+        padding: '18px 18px',
+        borderTop: `4px solid ${isCorrect ? 'var(--success)' : 'var(--danger)'}`,
         boxShadow: 'var(--shadow-lg)'
       }}
     >
-      <h2 style={{ color: isCorrect ? 'var(--success)' : 'var(--danger)', fontSize: '2rem', fontWeight: 800, margin: '0 0 16px 0' }}>
+      <h2 style={{ color: isCorrect ? 'var(--success)' : 'var(--danger)', fontSize: '1.25rem', fontWeight: 800, margin: '0 0 10px 0' }}>
         {isCorrect ? '🎉 Correct!' : '❌ Incorrect'}
       </h2>
-      <div style={{ margin: '16px 0 24px 0', fontSize: '15px', color: 'var(--text)', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+      <div style={{ margin: '0 0 12px 0', fontSize: '13.5px', color: 'var(--text)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
         {!isCorrect && (
-          <div style={{ background: 'rgba(239, 68, 68, 0.08)', padding: '14px 18px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
-            <strong style={{ color: 'var(--danger)', fontSize: '16px' }}>Correct Answer: </strong>
-            <RichMathText content={getCorrectOptionText(question)} inline style={{ fontWeight: 700, fontSize: '16px' }} />
+          <div style={{ background: 'rgba(239, 68, 68, 0.08)', padding: '9px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(239, 68, 68, 0.2)' }}>
+            <strong style={{ color: 'var(--danger)', fontSize: '13.5px' }}>Correct Answer: </strong>
+            <RichMathText content={getCorrectOptionText(question)} inline style={{ fontWeight: 700, fontSize: '13.5px' }} />
           </div>
         )}
         {!isCorrect && (
-          <div style={{ background: 'var(--bg-soft)', padding: '16px 18px', borderRadius: 'var(--radius-sm)', overflowY: 'auto', maxHeight: '240px', border: '1px solid var(--border-light)', textAlign: 'left' }}>
-            <strong style={{ color: 'var(--accent)', display: 'block', marginBottom: '8px', fontSize: '15px' }}>💡 Detailed Explanation &amp; Solution:</strong>
+          <div style={{ background: 'var(--bg-soft)', padding: '10px 12px', borderRadius: 'var(--radius-sm)', overflowY: 'auto', maxHeight: '165px', border: '1px solid var(--border-light)', textAlign: 'left' }}>
+            <strong style={{ color: 'var(--accent)', display: 'block', marginBottom: '4px', fontSize: '13px' }}>💡 Detailed Explanation &amp; Solution:</strong>
             {question.solution || question.explanation ? (
               <RichMathText 
                 content={question.solution || question.explanation}
-                style={{ lineHeight: '1.6', fontSize: '14.5px', color: 'var(--text)' }}
+                style={{ lineHeight: '1.45', fontSize: '13px', color: 'var(--text)' }}
               />
             ) : (
-              <div style={{ lineHeight: '1.6', fontSize: '14.5px', color: 'var(--text)' }}>
+              <div style={{ lineHeight: '1.45', fontSize: '13px', color: 'var(--text)' }}>
                 Analyze the key concepts: The correct choice is <strong>{getCorrectOptionText(question)}</strong>. Review topic definitions and core principles to reinforce this concept.
               </div>
             )}
@@ -140,15 +140,15 @@ export function PracticeFeedbackModal({
         {!isCorrect && (
           <div style={{ 
             background: 'var(--bg-soft)', 
-            padding: '14px 18px', 
+            padding: '10px 12px', 
             borderRadius: 'var(--radius-sm)', 
             border: '1px solid var(--border-light)',
             textAlign: 'left' 
           }}>
-            <strong style={{ fontSize: '13px', display: 'block', marginBottom: '8px', color: 'var(--text)' }}>
+            <strong style={{ fontSize: '12px', display: 'block', marginBottom: '6px', color: 'var(--text)' }}>
               Why did you miss this question? <span style={{ color: 'var(--danger)' }}>*</span>
             </strong>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px' }}>
               {['Reading Errors', 'Silly Mistake', 'Calculation Error', 'Over-Thinking', 'Concept Gap', 'Guessed / Fluke'].map(reason => {
                 const isSelected = selectedErrorReason === reason;
                 return (
@@ -158,13 +158,20 @@ export function PracticeFeedbackModal({
                     onClick={() => onSelectErrorReason && onSelectErrorReason(reason)}
                     className={`btn btn-sm ${isSelected ? 'btn-primary' : 'btn-secondary'}`}
                     style={{ 
-                      fontSize: '11px', 
-                      padding: '6px 12px',
+                      width: '100%',
+                      fontSize: '11.5px', 
+                      fontWeight: 600,
+                      padding: '7px 8px',
+                      lineHeight: 1.2,
                       borderRadius: 'var(--radius-sm)',
                       border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border)',
                       background: isSelected ? 'var(--accent-grad)' : 'var(--surface)',
                       color: isSelected ? 'var(--text-white)' : 'var(--text)',
-                      cursor: 'pointer'
+                      cursor: 'pointer',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                      justifyContent: 'center'
                     }}
                   >
                     {reason}
@@ -175,10 +182,10 @@ export function PracticeFeedbackModal({
           </div>
         )}
         {isCorrect && (
-          <div style={{ background: 'rgba(16, 185, 129, 0.08)', padding: '18px 20px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
-            <p style={{ margin: 0, fontWeight: 700, fontSize: '16px', color: 'var(--success)' }}>🎉 Well done! You evaluated this statement correctly.</p>
+          <div style={{ background: 'rgba(16, 185, 129, 0.08)', padding: '12px 14px', borderRadius: 'var(--radius-sm)', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
+            <p style={{ margin: 0, fontWeight: 700, fontSize: '14px', color: 'var(--success)' }}>🎉 Well done! You evaluated this statement correctly.</p>
             {(question.solution || question.explanation) && (
-              <div style={{ marginTop: '12px', fontSize: '14.5px', lineHeight: '1.6', color: 'var(--text)', textAlign: 'left' }}>
+              <div style={{ marginTop: '8px', fontSize: '13px', lineHeight: '1.45', color: 'var(--text)', textAlign: 'left' }}>
                 <strong style={{ color: 'var(--text-muted)' }}>Solution Note: </strong>
                 <RichMathText content={question.solution || question.explanation} inline />
               </div>
@@ -190,7 +197,7 @@ export function PracticeFeedbackModal({
         className="btn btn-primary" 
         onClick={onNext} 
         disabled={isSubmittingPractice || (!isCorrect && (explanationTimer > 0 || !selectedErrorReason))}
-        style={{ width: '100%', padding: '14px', fontSize: '16px', fontWeight: 800, borderRadius: 'var(--radius-sm)' }}
+        style={{ width: '100%', padding: '10px 14px', fontSize: '14px', fontWeight: 700, borderRadius: 'var(--radius-sm)' }}
       >
         {isSubmittingPractice
           ? 'Submitting Practice...'
