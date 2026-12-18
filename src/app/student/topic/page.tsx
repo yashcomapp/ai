@@ -85,7 +85,6 @@ function TopicPracticeContent() {
   const [submittedAnswers, setSubmittedAnswers] = useState<boolean[]>([]);
   const [questionResults, setQuestionResults] = useState<(boolean | null)[]>([]);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [feedbackCorrect, setFeedbackCorrect] = useState(false);
   const [explanationTimer, setExplanationTimer] = useState(0);
   const [errorReasons, setErrorReasons] = useState<{ [qIndex: number]: string }>({});
 
@@ -403,9 +402,6 @@ function TopicPracticeContent() {
         return { ...prev, questions: updatedQuestions };
       });
 
-      setFeedbackCorrect(isCorrect);
-      setFeedbackOpen(true);
-
       const submitted = [...submittedAnswers];
       submitted[currentQIndex] = true;
       setSubmittedAnswers(submitted);
@@ -413,6 +409,8 @@ function TopicPracticeContent() {
       const results = [...questionResults];
       results[currentQIndex] = isCorrect;
       setQuestionResults(results);
+
+      setFeedbackOpen(true);
 
       if (!isCorrect) {
         const qType = String(q.type || '').toLowerCase();
@@ -674,9 +672,7 @@ function TopicPracticeContent() {
   const q = data.questions[currentQIndex];
   const uAns = userAnswers[currentQIndex] || '';
   const isQSubmitted = submittedAnswers[currentQIndex];
-  const currentQuestionCorrect = typeof questionResults[currentQIndex] === 'boolean'
-    ? Boolean(questionResults[currentQIndex])
-    : feedbackCorrect;
+  const currentQuestionCorrect = Boolean(questionResults[currentQIndex]);
 
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>

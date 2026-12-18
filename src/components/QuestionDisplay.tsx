@@ -1058,7 +1058,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
           // Authoritative Failsafe:
           // If the question was already evaluated as correct by the practice engine,
           // the student's selected option MUST be marked correct and can NEVER be displayed as incorrect!
-          if (effectiveIsCorrect && isSelected) {
+          if (isSubmitted && effectiveIsCorrect && isSelected) {
             isThisCorrect = true;
           }
           if (isSubmitted && !effectiveIsCorrect && isSelected && !isMulti) {
@@ -1139,7 +1139,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
           const isUserOpt = isOptionSelectedByUser(qUserAnswer, optKey, oi, optText, resolvedOptions!);
 
           // Failsafe
-          if (effectiveIsCorrect && isUserOpt) {
+          if (isSubmitted && effectiveIsCorrect && isUserOpt) {
             isCorrectOpt = true;
           }
           if (isSubmitted && !effectiveIsCorrect && isUserOpt && !isMulti) {

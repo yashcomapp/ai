@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   preprocessMathText,
   stripOptionLabel,
@@ -55,6 +55,7 @@ export const PracticeQuestionCard = React.memo(function PracticeQuestionCard({
 }: PracticeQuestionCardProps) {
   const [readingTimer, setReadingTimer] = useState<number>(20);
   const [correctAssimilationTimer, setCorrectAssimilationTimer] = useState<number>(0);
+  const prevSubmittedStateRef = useRef<{ index: number; submitted: boolean }>({ index: currentQIndex, submitted: isQSubmitted });
 
   const handleSelectOption = useCallback((letter: string) => {
     if (isMultipleChoiceType(question?.type)) {
@@ -96,7 +97,11 @@ export const PracticeQuestionCard = React.memo(function PracticeQuestionCard({
   }, [currentQIndex, isQSubmitted, question]);
 
   useEffect(() => {
-    if (isQSubmitted && feedbackCorrect) {
+    const prev = prevSubmittedStateRef.current;
+    const justSubmittedCurrent = prev.index === currentQIndex && !prev.submitted && isQSubmitted;
+    prevSubmittedStateRef.current = { index: currentQIndex, submitted: isQSubmitted };
+
+    if (justSubmittedCurrent && feedbackCorrect) {
       setCorrectAssimilationTimer(4);
       const interval = setInterval(() => {
         setCorrectAssimilationTimer(prev => {
