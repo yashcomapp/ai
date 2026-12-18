@@ -1569,7 +1569,7 @@ Strictly output ONLY the \`\`\`json ... \`\`\` code block. Zero text before or a
       const normLetter = String(q.correctAnswer || '').trim().toUpperCase();
       finalCorrectAnswer = ['A', 'B', 'C', 'D'].includes(normLetter) ? normLetter : (normLetter.match(/[A-D]/i)?.[0]?.toUpperCase() || 'A');
       finalCorrectAnswers = [finalCorrectAnswer];
-      cleanOptions = cleanOptions.length === 4 ? cleanOptions : [...DEFAULT_ASSERTION_REASON_OPTIONS];
+      cleanOptions = [...DEFAULT_ASSERTION_REASON_OPTIONS];
       if (!resolvedAssertion || !resolvedReason) {
         const extractedOar = extractAssertionAndReason({
           text: stripCitations(q.text || ''),

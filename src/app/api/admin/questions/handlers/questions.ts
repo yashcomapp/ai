@@ -619,9 +619,7 @@ export async function POST(req: NextRequest) {
         let resolvedAssertion = stripCitations(item.assertion || '');
         let resolvedReason = stripCitations(item.reason || '');
         if (p.typeCode === 'OAR') {
-          if (cleanOptions.length === 0) {
-            cleanOptions = [...DEFAULT_ASSERTION_REASON_OPTIONS];
-          }
+          cleanOptions = [...DEFAULT_ASSERTION_REASON_OPTIONS];
           if (!resolvedAssertion || !resolvedReason) {
             const extractedOar = extractAssertionAndReason({
               text: stripCitations(item.text),
@@ -966,7 +964,7 @@ export async function POST(req: NextRequest) {
 
     const resolvedMarks = marksMap[normalizedQType] ?? (Number(body.marks) > 0 ? Number(body.marks) : 4);
     let cleanOptions = Array.isArray(options) ? options.map((opt: any) => stripCitations(opt)) : [];
-    if (typeCode === 'OAR' && cleanOptions.length === 0) {
+    if (typeCode === 'OAR') {
       cleanOptions = [...DEFAULT_ASSERTION_REASON_OPTIONS];
     }
 
