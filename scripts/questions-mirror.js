@@ -267,6 +267,18 @@ function showStats() {
   console.log(`Seeded from: ${meta.seededFrom}`);
 }
 
+/**
+ * Auto-syncs incrementally from Firestore (only docs changed since lastSyncedAt)
+ * and returns the up-to-date local Map<id, data>.
+ */
+async function loadSyncedMirror() {
+  if (!fs.existsSync(MIRROR_PATH) || !loadMeta()) {
+    initMirror();
+  }
+  await syncMirror();
+  return loadMirrorMap();
+}
+
 async function main() {
   const [cmd, arg] = process.argv.slice(2);
   if (cmd === 'init') {
@@ -283,7 +295,20 @@ async function main() {
   process.exit(0);
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  MIRROR_PATH,
+  META_PATH,
+  initMirror,
+  syncMirror,
+  applyPatches,
+  showStats,
+  loadMirrorMap,
+  loadSyncedMirror,
+};

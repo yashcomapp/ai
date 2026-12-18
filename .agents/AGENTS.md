@@ -283,3 +283,10 @@
      - Dispute/exclusion states must be stored as non-destructive metadata (`isDisputed: true`) alongside the preserved raw student answer so re-grading remains 100% lossless and reversible.
   3. **No Silent / Unrequested Bulk Data Patches**:
      - Do not write or execute ad-hoc scripts that mutate live `reviews`, `examAttempts`, `questions`, or `studentTopicMastery` unless explicitly requested by the user for a specific historical data cleanup, and always pair any such cleanup with a pre-mutation snapshot (`scripts/db-backup.js`) plus the permanent `src/` fix.
+
+### Z. Zero-Read Local Question Mirror Protocol (`scripts/questions-mirror.js`)
+- **Rule**: NEVER run full `adminDb.collection('questions').get()` or `createPreMutationSnapshot(['questions'])` scans (90,000–107,000+ reads per run) for question-bank audits, OAR/SVG/option inspections, or bulk fixes.
+- **Mandatory Workflow**:
+  1. **Auto-Sync Incrementally**: Call `await loadSyncedMirror()` (or run `node scripts/questions-mirror.js sync`) so `backups/questions_mirror.ndjson` pulls ONLY questions created or updated since `lastSyncedAt` (~0 reads when nothing changed).
+  2. **Audit Locally (0 Reads)**: Run all inspection, filtering, and dry-run logic in-memory against `backups/questions_mirror.ndjson` and output a `patches.json` array (`[{ id, updates }]`).
+  3. **Targeted Apply & Sync**: Run `node scripts/questions-mirror.js apply patches.json` (or `applyPatches(file)`), which backs up ONLY the affected `docId`s, writes updates to Firestore, and patches the local mirror in-place.

@@ -40,6 +40,7 @@ const getAdminPageTitle = (pathname: string): string => {
   if (pathname.startsWith('/admin/live-exam-monitor')) return 'Live Monitor';
   if (pathname.startsWith('/admin/exams')) return 'Manage Exams';
   if (pathname.startsWith('/admin/create-qb')) return 'Create Question Bank';
+  if (pathname.startsWith('/admin/question-mirror')) return 'Question Mirror';
   if (pathname.startsWith('/admin/question-bank')) return 'Question Bank';
   if (pathname.startsWith('/admin/syllabus')) return 'Syllabus Manager';
   if (pathname.startsWith('/admin/students')) return 'Students & Batches';
@@ -79,7 +80,8 @@ const ADMIN_SUBMENUS: { [key: string]: SubmenuItem[] } = {
   qb: [
     { icon: '📒', en: 'QB', url: '/admin/question-bank' },
     { icon: '🤖', en: 'Create QB (AI)', url: '/admin/create-qb' },
-    { icon: '📖', en: 'Syllabus Manager', url: '/admin/syllabus' }
+    { icon: '📖', en: 'Syllabus Manager', url: '/admin/syllabus' },
+    { icon: '🪞', en: 'Question Mirror', url: '/admin/question-mirror' }
   ],
   manage: [
     { icon: '📢', en: 'Notices Manager', url: '/admin/notices' },
