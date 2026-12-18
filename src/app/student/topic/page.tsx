@@ -674,6 +674,9 @@ function TopicPracticeContent() {
   const q = data.questions[currentQIndex];
   const uAns = userAnswers[currentQIndex] || '';
   const isQSubmitted = submittedAnswers[currentQIndex];
+  const currentQuestionCorrect = typeof questionResults[currentQIndex] === 'boolean'
+    ? Boolean(questionResults[currentQIndex])
+    : feedbackCorrect;
 
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
@@ -790,7 +793,7 @@ function TopicPracticeContent() {
             userAnswer={uAns}
             isQSubmitted={isQSubmitted}
             isSubmittingPractice={isSubmittingPractice || isCheckingAnswer}
-            feedbackCorrect={feedbackCorrect}
+            feedbackCorrect={currentQuestionCorrect}
             explanationTimer={explanationTimer}
             questionContainerRef={questionContainerRef}
             onCheckboxChange={handleCheckboxChange}
@@ -806,7 +809,7 @@ function TopicPracticeContent() {
       {/* Immediate Corrective Feedback Modal Dialog */}
       <PracticeFeedbackModal
         isOpen={feedbackOpen}
-        isCorrect={feedbackCorrect}
+        isCorrect={currentQuestionCorrect}
         question={q}
         explanationTimer={explanationTimer}
         isSubmittingPractice={isSubmittingPractice}
