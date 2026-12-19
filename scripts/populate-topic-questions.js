@@ -129,8 +129,51 @@ async function loadExistingForTopics(targetTopics) {
   return { existingIds, byTopic };
 }
 
+const DEFAULT_ASSERTION_REASON_OPTIONS = [
+  'Both Assertion (A) and Reason (R) are true, and Reason (R) is the correct explanation of Assertion (A).',
+  'Both Assertion (A) and Reason (R) are true, but Reason (R) is NOT the correct explanation of Assertion (A).',
+  'Assertion (A) is true, but Reason (R) is false.',
+  'Assertion (A) is false, but Reason (R) is true.',
+];
+
 const AI_DRAFT_LEAK_RX = /\b(wait,?\s+let'?s\s+(?:recalculate|check|re-?check|adjust|fix|make)|let'?s\s+(?:make|set|change)\s+(?:option|options|assertion|reason|the\s+answer|a|b|c|d)\b|wait:\s*that\s+makes|oops|my\s+mistake|i\s+made\s+an?\s+error)\b/i;
 const BOILERPLATE_RX = /\(variant\s+\d+\)|\*\*\s*(?:concept|derivation|explanation|answer|solution)\s*:\s*\*\*/i;
+const BOILERPLATE_OPTION_PATTERNS = [
+  { rx: /\bCentral\s+(?:biological|scientific)\s+element\s+in\s+Chapter\b/i, reason: 'chapter boilerplate' },
+  { rx: /^\s*(?:Supports|Associated with)\s*:/i, reason: 'template prefix' },
+  { rx: /\bdead metal\b/i, reason: 'non-academic filler' },
+  { rx: /\brandom guess\b/i, reason: 'non-academic filler' },
+  { rx: /\bgrowth-irrelevant\b/i, reason: 'non-standard filler' },
+  { rx: /\bcoaching franchise\b/i, reason: 'non-academic filler' },
+  { rx: /\bforeign-currency\b/i, reason: 'non-academic filler' },
+];
+const COST_FILLER_RX = /\b(cheaper|more expensive|less expensive|least expensive|too expensive|construction costs)\b/i;
+const FINANCIAL_STEM_RX = /\b(cost|price|rupee|₹|rs\.?|profit|loss|discount|tax|income|budget|interest|80c|salary|wage|buy|sell)\b/i;
+
+function getVisibleOptionText(s) {
+  return String(s || '')
+    .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\s*\{([^}]*)\}/g, '$1')
+    .replace(/\\frac\s*\{([^}]*)\}\s*\{([^}]*)\}/g, '$1/$2')
+    .replace(/\\sqrt\s*\{([^}]*)\}/g, '√$1')
+    .replace(/\\(?:left|right|displaystyle|quad|qquad)\b/g, '')
+    .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '')
+    .replace(/[{}\\^_]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function isNumericOrMathOption(s) {
+  const vis = getVisibleOptionText(s);
+  if (/^[-+]?\d+(?:\.\d+)?(?:\s*[a-zA-Z%°/²³^]+)?$/.test(vis)) return true;
+  const longWords = vis.match(/[a-zA-Z]{4,}/g) || [];
+  return longWords.length <= 1 && /[\d√π°/=<>±×÷:]/.test(vis);
+}
+
+function extractAssertionReason(text) {
+  const m = String(text || '').match(/assertion\s*\(a\)\s*:\s*([\s\S]*?)\s*reason\s*\(r\)\s*:\s*([\s\S]*)/i);
+  if (!m) return { assertion: '', reason: '' };
+  return { assertion: m[1].trim(), reason: m[2].trim() };
+}
 
 function normVal(s) {
   return String(s || '')
@@ -180,11 +223,37 @@ function validateQuestion(q, topicInfo, existingStems) {
     if (!Array.isArray(q.options) || q.options.length !== 4) {
       errs.push(`${q.type} must have 4 options`);
     } else {
-      const rawOpts = q.options.map((o) => String(o).trim());
+      const rawOpts = q.type === 'OAR'
+        ? [...DEFAULT_ASSERTION_REASON_OPTIONS]
+        : q.options.map((o) => String(o).trim());
       if (rawOpts.some((o) => !o)) errs.push('Empty option text');
       const norm = rawOpts.map(normVal);
       if (new Set(norm).size !== 4) errs.push('Duplicate options (normalized)');
       rawOpts.forEach((o, idx) => checkBalancedKatex(o, `option ${idx + 1}`, errs));
+
+      // Psychometric option-length imbalance check (OSC/OMC)
+      if ((q.type === 'OSC' || q.type === 'OMC') && !rawOpts.every(isNumericOrMathOption)) {
+        const lens = rawOpts.map((s) => getVisibleOptionText(s).length);
+        for (let i = 0; i < lens.length; i++) {
+          const otherAvg = lens.filter((_, j) => j !== i).reduce((a, b) => a + b, 0) / (lens.length - 1);
+          if (otherAvg > 0 && lens[i] / otherAvg >= 2.5 && lens[i] >= 75 && lens[i] - otherAvg >= 45) {
+            errs.push(`Option length imbalance: Option ${String.fromCharCode(65 + i)} (${lens[i]} chars) is ${(lens[i] / otherAvg).toFixed(2)}x longer than others (avg ${otherAvg.toFixed(1)})`);
+          }
+        }
+      }
+
+      // Non-academic / boilerplate / cost-filler option guard (OSC/OMC)
+      if (q.type !== 'OAR') {
+        const isFinancial = FINANCIAL_STEM_RX.test(text);
+        rawOpts.forEach((opt, i) => {
+          for (const { rx, reason } of BOILERPLATE_OPTION_PATTERNS) {
+            if (rx.test(opt)) errs.push(`Boilerplate option ${String.fromCharCode(65 + i)} (${reason})`);
+          }
+          if (!isFinancial && COST_FILLER_RX.test(opt)) {
+            errs.push(`Cost-filler option ${String.fromCharCode(65 + i)} on non-financial stem`);
+          }
+        });
+      }
     }
     const ans = String(q.correctAnswer || '').trim().toUpperCase();
     if (q.type === 'OMC') {
@@ -342,13 +411,37 @@ function initFirebase() {
           : String(q.correctAnswer).trim(),
       solution: sol,
       explanation: sol,
-      ...(Array.isArray(q.options) ? { options: q.options.map((o) => String(o).trim()) } : {}),
+      ...(q.type === 'OAR'
+        ? {
+            options: [...DEFAULT_ASSERTION_REASON_OPTIONS],
+            ...extractAssertionReason(q.text),
+            correctAnswers: [String(q.correctAnswer).trim().toUpperCase()],
+          }
+        : Array.isArray(q.options)
+          ? { options: q.options.map((o) => String(o).trim()) }
+          : {}),
       ...(q.type === 'OTF' && !Array.isArray(q.options) ? { options: ['True', 'False'] } : {}),
       createdAt: nowIso,
       updatedAt: nowIso,
     };
 
     prepared.push({ id: docId, data: docData });
+  }
+
+  // Batch-level OAR answer-key skew guard (<= 50% 'A' when >= 4 OARs per topic)
+  const oarDist = {};
+  for (const p of prepared) {
+    if (p.data.type !== 'OAR') continue;
+    const tc = p.data.topicCode;
+    if (!oarDist[tc]) oarDist[tc] = { A: 0, B: 0, C: 0, D: 0 };
+    if (oarDist[tc][p.data.correctAnswer] !== undefined) oarDist[tc][p.data.correctAnswer]++;
+  }
+  for (const [tc, dist] of Object.entries(oarDist)) {
+    const total = dist.A + dist.B + dist.C + dist.D;
+    if (total >= 4 && dist.A / total > 0.5) {
+      console.error(`OAR answer-key skew in ${tc}: ${dist.A}/${total} (${Math.round((dist.A / total) * 100)}%) are 'A'. Max allowed is 50%.`);
+      errorCount++;
+    }
   }
 
   if (errorCount > 0) {
