@@ -209,6 +209,12 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
     }
   }
 
+  // 4. Strict Answer-Key & Solution Consistency Gate (blocks shifted keys, flag drift, AI draft leaks)
+  const keyIntegrityErrors = validateAnswerKeyIntegrity(q);
+  if (keyIntegrityErrors.length > 0) {
+    errors.push(...keyIntegrityErrors);
+  }
+
   return {
     passed: errors.length === 0,
     errors,
@@ -219,6 +225,179 @@ export function evaluateQuestionPsychometrics(q: any): PsychometricResult {
     oarAnswer,
     lengthRatio,
   };
+}
+
+const AI_DRAFT_LEAK_RX = /\b(wait,?\s+let'?s\s+(?:recalculate|check|re-?check|adjust|fix|make)|let'?s\s+(?:make|set|change)\s+(?:option|options|assertion|reason|the\s+answer|a|b|c|d)\b|wait:\s*that\s+makes|oops|my\s+mistake|i\s+made\s+an?\s+error)\b/i;
+
+function normalizeCompareText(s: string): string {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '')
+    .replace(/\\text\{([^}]*)\}/g, '$1')
+    .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+    .replace(/\\,/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function parsePureNumeric(s: string): string | null {
+  const m = String(s || '')
+    .replace(/,/g, '')
+    .replace(/\\text\{[^}]*\}/g, '')
+    .replace(/\\mathrm\{[^}]*\}/g, '')
+    .replace(/\^\{\\circ\}|°/g, '')
+    .match(/^\s*\\?\(?\s*(-?\d+(?:\.\d+)?)\s*(?:[a-zA-Z°%²³/\s\\{}^]*)?$/);
+  return m ? m[1] : null;
+}
+
+/**
+ * Strict SSOT Answer-Key & Solution Consistency Validator.
+ * Blocks shifted/mismatched answer keys, options[].isCorrect drift, duplicate options,
+ * OMC single-answer keys, AI draft leaks, and solution-vs-key contradictions.
+ */
+export function validateAnswerKeyIntegrity(q: any): string[] {
+  const errors: string[] = [];
+  const cType = toCanonicalQuestionType(q.type || q.qtype || 'OSC');
+  const isSubjective = ['SDF', 'SLP', 'SSA', 'SSR', 'SSN', 'SLA', 'SLN'].includes(cType);
+  if (isSubjective) return errors;
+
+  const sol = String(q.solution || q.explanation || '').trim();
+  if (sol && AI_DRAFT_LEAK_RX.test(sol)) {
+    errors.push('AI draft-leak wording detected in solution (e.g. "let\'s make option", "wait, let\'s recalculate", "oops"). Rewrite a clean final solution.');
+  }
+
+  const rawOptions = Array.isArray(q.options) ? q.options : [];
+  const optTexts = rawOptions.map((o: any) => stripOptionPrefix(getOptionText(o)));
+  const normOpts = optTexts.map(normalizeCompareText);
+
+  const rawKey = q.correctAnswer ?? q.answer ?? null;
+  const keyStr = rawKey === null || rawKey === undefined
+    ? ''
+    : (Array.isArray(rawKey) ? rawKey.join(',') : String(rawKey).trim());
+  const keyUpper = keyStr.toUpperCase();
+  const hasPluralKey = Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0;
+
+  if (!keyStr && !hasPluralKey) {
+    errors.push('Missing answer key: neither correctAnswer nor correctAnswers is populated.');
+    return errors;
+  }
+
+  if (cType === 'OTF') {
+    if (!['TRUE', 'FALSE', 'T', 'F', 'A', 'B'].includes(keyUpper)) {
+      errors.push(`Invalid OTF answer key "${keyStr}". Must be TRUE, FALSE, A, or B.`);
+    }
+    return errors;
+  }
+
+  if (cType === 'OFB') {
+    return errors;
+  }
+
+  if (rawOptions.length < 2) {
+    errors.push(`Objective ${cType} question must have at least 2 options (found ${rawOptions.length}).`);
+    return errors;
+  }
+
+  if (optTexts.some((t: string) => !t)) {
+    errors.push('One or more options have empty text.');
+  }
+
+  if (normOpts.every(Boolean) && new Set(normOpts).size < normOpts.length) {
+    errors.push('Duplicate option texts detected. Every option must be distinct.');
+  }
+
+  if (cType === 'OMC') {
+    const parts = hasPluralKey
+      ? q.correctAnswers.map((x: any) => String(x || '').trim()).filter(Boolean)
+      : keyStr.split(',').map((x: string) => x.trim()).filter(Boolean);
+    if (new Set(parts).size < 2) {
+      errors.push(`OMC (multi-select) question must have at least 2 distinct correct answers (found ${parts.length}).`);
+    }
+    return errors;
+  }
+
+  // Resolve single-choice answer letter (OSC, OAR, ONE)
+  let keyLetter: string | null = null;
+  if (/^[A-E]$/.test(keyUpper)) {
+    const idx = keyUpper.charCodeAt(0) - 65;
+    if (idx >= rawOptions.length) {
+      errors.push(`Answer key "${keyUpper}" is out of bounds for ${rawOptions.length} options.`);
+    } else {
+      keyLetter = keyUpper;
+    }
+  } else {
+    const nk = normalizeCompareText(keyStr);
+    const matchIdx = normOpts.findIndex((x: string) => x === nk);
+    if (matchIdx >= 0) {
+      keyLetter = String.fromCharCode(65 + matchIdx);
+    } else {
+      const nKey = parsePureNumeric(keyStr);
+      const numIdx = nKey ? optTexts.findIndex((t: string) => parsePureNumeric(t) === nKey) : -1;
+      if (numIdx >= 0) {
+        keyLetter = String.fromCharCode(65 + numIdx);
+      }
+    }
+  }
+
+  // Verify options[].isCorrect parity if flags are present
+  const hasFlags = rawOptions.some((o: any) => o && typeof o === 'object' && typeof o.isCorrect === 'boolean');
+  if (hasFlags) {
+    const trueIdxs = rawOptions
+      .map((o: any, i: number) => (o && o.isCorrect === true ? i : -1))
+      .filter((i: number) => i >= 0);
+    if (trueIdxs.length === 0) {
+      errors.push('options[].isCorrect flags are present, but none is marked true.');
+    } else if (trueIdxs.length > 1) {
+      errors.push(`Single-choice ${cType} question has ${trueIdxs.length} options marked isCorrect: true.`);
+    } else if (keyLetter) {
+      const flagLetter = String.fromCharCode(65 + trueIdxs[0]);
+      if (flagLetter !== keyLetter) {
+        errors.push(`options[].isCorrect marks Option ${flagLetter} as true, but correctAnswer resolves to Option ${keyLetter}.`);
+      }
+    }
+  }
+
+  // Explicit Option-letter conclusion check in solution
+  if (keyLetter && sol) {
+    const optConclusionRx = /(?:correct\s+(?:answer|option|choice)\s+is|corresponding\s+to|this\s+aligns\s+with|matches|yields)\s*(?:\*\*)?\s*option\s*\(?([A-D])\)?(?:\*\*)?(?:\s*[.,):]|\s*$)/gi;
+    let lastLetter: string | null = null;
+    let m: RegExpExecArray | null;
+    while ((m = optConclusionRx.exec(sol)) !== null) {
+      lastLetter = m[1].toUpperCase();
+    }
+    if (lastLetter && lastLetter !== keyLetter) {
+      errors.push(`Solution concludes "Option ${lastLetter}", which contradicts correctAnswer "${keyLetter}".`);
+    }
+  }
+
+  // Unique numeric final-result check for ONE and purely-numeric 4-option OSC
+  if (keyLetter && sol && rawOptions.length === 4 && (cType === 'ONE' || cType === 'OSC')) {
+    const optNums = optTexts.map(parsePureNumeric);
+    if (optNums.every((n: string | null) => n !== null)) {
+      const cleanSol = sol
+        .replace(/\\text\{[^}]*\}/g, '')
+        .replace(/\\mathrm\{[^}]*\}/g, '')
+        .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, ' ')
+        .replace(/\\approx/g, '=')
+        .replace(/\\implies|\\Rightarrow/g, '=>')
+        .replace(/\\circ/g, '°')
+        .replace(/,/g, '');
+      const eqMatches = Array.from(
+        cleanSol.matchAll(/=\s*(-?\d+(?:\.\d+)?)\s*(?:cm|m|mm|km|sq\s*cm|cm\^2|m\^2|°|deg|degrees|%|kg|g|s|hr|hrs|L|mL|Pa|N|J|W|Ω|V|A|units)?(?:\s*\.|\s*$|\s*\)|\s*,)/gi)
+      );
+      if (eqMatches.length > 0 && cType === 'ONE') {
+        const val = eqMatches[eqMatches.length - 1][1];
+        const hits = optNums
+          .map((n: string | null, i: number) => (n === val ? String.fromCharCode(65 + i) : null))
+          .filter(Boolean) as string[];
+        if (hits.length === 1 && hits[0] !== keyLetter) {
+          errors.push(`Solution ends with "${val}" (Option ${hits[0]}), which contradicts correctAnswer "${keyLetter}" (${optTexts[keyLetter.charCodeAt(0) - 65]}).`);
+        }
+      }
+    }
+  }
+
+  return errors;
 }
 
 /**
