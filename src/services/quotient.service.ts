@@ -2,6 +2,8 @@ import { deriveScorePercent, deriveQuestionCount } from '@/lib/scoreUtils';
 import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
 import { getFromCache, setInCache } from '@/lib/firebase/cache';
+import { ReportCacheManager } from '@/lib/reportCache';
+import { getBulkMasterySummaries } from '@/lib/studentMasterySummary';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { deriveTopicCodeFromQuestionCode, normalizeTopicCode } from '@/lib/questionTypes';
 import { chunkArray } from '@/lib/firestoreUtils';
@@ -1310,6 +1312,11 @@ export class QuotientService {
     if (existingFlight) return existingFlight;
 
     const work = (async (): Promise<Record<string, QuotientResult>> => {
+    const fsCached = await ReportCacheManager.getReport<Record<string, QuotientResult>>(cacheKey);
+    if (fsCached) {
+      setInCache(cacheKey, fsCached, 5 * 60 * 1000);
+      return fsCached;
+    }
 
     // 1. Chunk student codes into batches of 30 for Firestore 'in' queries
     const studentChunks = chunkArray(uniqueStudentCodes, 30);
@@ -1383,10 +1390,11 @@ export class QuotientService {
     }
 
     // 5. Fetch all student-scoped operational collections in targeted chunked parallel queries
+    const windowStartDate = this.getStartDateForDuration(duration);
     const [
       attemptsSnaps,
       assignmentsSnaps,
-      practiceSnaps,
+      bulkMasteryMap,
       integritySnaps,
       reviewsSnaps,
       evaluationsSnaps,
@@ -1397,11 +1405,19 @@ export class QuotientService {
     ] = await Promise.all([
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('examAttempts').where('studentCode', 'in', chunk).select(...EXAM_ATTEMPT_SSOT_FIELDS).get().catch(() => null as any))),
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('assignments').where('studentCode', 'in', chunk).select(...ASSIGNMENT_SSOT_FIELDS).get().catch(() => null as any))),
-      // studentTopicMastery: Full document required per Query Integrity Contract (practiceQuestionsAttempted, dailyPracticeSessionsCount, examQuestionsAttempted, lastScore, questionsCorrect, SRS fields)
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('studentTopicMastery').where('studentCode', 'in', chunk).select(...STUDENT_TOPIC_MASTERY_SSOT_FIELDS).get().catch(() => null as any))),
+      // studentMasterySummaries: 1-read per student instead of ~138+ studentTopicMastery docs per student
+      getBulkMasterySummaries(Array.from(studentBatchesMap.keys())),
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('integrityScores').where('studentCode', 'in', chunk).select(...INTEGRITY_SSOT_FIELDS).get().catch(() => null as any))),
-      // parentReviews: Targeted fields for calculateUnifiedMetrics and PracticeQualityCalculator
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('parentReviews').where('studentCode', 'in', chunk).select(...PRACTICE_REVIEW_SSOT_FIELDS).get().catch(() => null as any))),
+      // parentReviews: Bounded by windowStartDate when duration is windowed (weekly/monthly/etc.)
+      Promise.all(activeStudentChunks.map(chunk => {
+        let q: FirebaseFirestore.Query = adminDb.collection('parentReviews').where('studentCode', 'in', chunk);
+        if (windowStartDate) {
+          q = q.where('createdAt', '>=', windowStartDate);
+        }
+        return q.select(...PRACTICE_REVIEW_SSOT_FIELDS).get().catch(() =>
+          adminDb.collection('parentReviews').where('studentCode', 'in', chunk).select(...PRACTICE_REVIEW_SSOT_FIELDS).get().catch(() => null as any)
+        );
+      })),
       Promise.all(activeStudentChunks.map(chunk => adminDb.collection('evaluations').where('studentCode', 'in', chunk).select(...EVALUATION_SSOT_FIELDS).get().catch(() => null as any))),
       objExamsPromise,
       subjExamsPromise,
@@ -1423,7 +1439,7 @@ export class QuotientService {
     const flattenDocs = (snaps: any[]) => snaps.filter(Boolean).flatMap(s => s.docs);
     const rawAttempts = filterNonEntranceRecords(flattenDocs(attemptsSnaps).map((d: any) => d.data()), true);
     const rawAssignments = filterNonEntranceRecords(flattenDocs(assignmentsSnaps).map((d: any) => d.data()), true);
-    const rawPractice = flattenDocs(practiceSnaps).map((d: any) => d.data()).filter((p: any) => !isDemoUser(p));
+    const rawPractice = Array.from(bulkMasteryMap.values()).flat().filter((p: any) => !isDemoUser(p));
     const rawIntegrity = flattenDocs(integritySnaps).map((d: any) => d.data()).filter((i: any) => !isDemoUser(i));
     const rawObservations: any[] = [];
     const rawReviews = flattenDocs(reviewsSnaps).map((d: any) => d.data()).filter((r: any) => !isDemoUser(r) && r.type === 'practice');
@@ -1563,6 +1579,7 @@ export class QuotientService {
     });
 
     setInCache(cacheKey, resultsMap, 5 * 60 * 1000);
+    await ReportCacheManager.setReport(cacheKey, resultsMap, 900);
     return resultsMap;
     })();
 

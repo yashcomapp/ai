@@ -14,7 +14,8 @@ import { chunkArray } from '@/lib/firestoreUtils';
 import { getCachedBatches } from '@/lib/firebase/cache';
 import { ChunkedBatch } from '@/lib/firebase/batch';
 import { getConductedTopicCodesForBatches, resolveLeafTopicCodes } from '@/lib/conductedTopicsServerUtils';
-import { calculateUnifiedMetrics, STUDENT_TOPIC_MASTERY_SSOT_FIELDS } from '@/lib/dashboardMetrics';
+import { calculateUnifiedMetrics } from '@/lib/dashboardMetrics';
+import { getBulkMasterySummaries } from '@/lib/studentMasterySummary';
 import { getCachedSyllabusTopicsMap, fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 
 export class ReportService {
@@ -407,40 +408,15 @@ export class ReportService {
 
     const locksByStudent: Record<string, string[]> = {};
     const studentMasteriesByCode: Record<string, any[]> = {};
-    const studentAllReviewsByCode: Record<string, any[]> = {};
 
-    const studentChunks = chunkArray(studentCodes, 30);
-    const [batchConductedTopicsMap, masterySnaps, allReviewsSnaps, syllabusTopicsMap] = await Promise.all([
+    const [batchConductedTopicsMap, bulkMasteryMap, syllabusTopicsMap] = await Promise.all([
       getConductedTopicCodesForBatches(activeBatchIds),
-      studentCodes.length > 0
-        ? Promise.all(
-            studentChunks.map(chunk =>
-              adminDb.collection('studentTopicMastery')
-                .where('studentCode', 'in', chunk)
-                .select(...STUDENT_TOPIC_MASTERY_SSOT_FIELDS)
-                .get()
-                .catch(() => null as any)
-            )
-          )
-        : Promise.resolve([]),
-      studentCodes.length > 0
-        ? Promise.all(
-            studentChunks.map(chunk =>
-              adminDb.collection('parentReviews')
-                .where('studentCode', 'in', chunk)
-                .select('studentCode', 'topicCode', 'totalQuestions', 'questionsCount', 'type')
-                .get()
-                .catch(() => null as any)
-            )
-          )
-        : Promise.resolve([]),
+      getBulkMasterySummaries(studentCodes),
       getCachedSyllabusTopicsMap(allClasses)
     ]);
 
-    masterySnaps.filter(Boolean).forEach((snap: any) => {
-      snap.docs.forEach((d: any) => {
-        const data = d.data();
-        const sc = data.studentCode;
+    bulkMasteryMap.forEach((masteryList, sc) => {
+      masteryList.forEach((data: any) => {
         if (!sc || isDemoUser(data)) return;
 
         if (!studentMasteriesByCode[sc]) studentMasteriesByCode[sc] = [];
@@ -464,16 +440,6 @@ export class ReportService {
           if (pCount >= maxPractices && masteryVal < 90) {
             locksByStudent[sc].push(`${topicCode}: Quota Locked (${pCount}/${maxPractices})`);
           }
-        }
-      });
-    });
-
-    allReviewsSnaps.filter(Boolean).forEach((snap: any) => {
-      snap.docs.forEach((d: any) => {
-        const data = d.data();
-        if (data.studentCode && data.type === 'practice' && !isDemoUser(data)) {
-          if (!studentAllReviewsByCode[data.studentCode]) studentAllReviewsByCode[data.studentCode] = [];
-          studentAllReviewsByCode[data.studentCode].push(data);
         }
       });
     });
@@ -525,7 +491,6 @@ export class ReportService {
       const resolvedAssigned = resolveLeafTopicCodes(batchTopics);
       const unified = calculateUnifiedMetrics({
         topicMasteries: studentMasteriesByCode[studentCode] || [],
-        practiceReviews: studentAllReviewsByCode[studentCode] || [],
         assignedTopicCodes: resolvedAssigned,
         syllabusTopicsMap,
         isTimeWindowed: false

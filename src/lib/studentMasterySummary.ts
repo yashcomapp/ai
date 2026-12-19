@@ -123,3 +123,43 @@ export async function patchMasterySummaryTopics(
     console.warn(`[studentMasterySummary] Failed to patch summary for ${studentCode}:`, err);
   }
 }
+
+/**
+ * Bulk-reads `studentMasterySummaries/{studentCode}` for a list of students using `getAll`
+ * (1 read per student instead of ~138+ `studentTopicMastery` docs per student).
+ * Automatically backfills any missing student summary once.
+ */
+export async function getBulkMasterySummaries(
+  studentCodes: string[]
+): Promise<Map<string, any[]>> {
+  const result = new Map<string, any[]>();
+  const uniqueCodes = Array.from(new Set((studentCodes || []).map((c) => String(c || '').trim()).filter(Boolean)));
+  if (uniqueCodes.length === 0) return result;
+
+  const missingCodes: string[] = [];
+  for (let i = 0; i < uniqueCodes.length; i += 400) {
+    const chunk = uniqueCodes.slice(i, i + 400);
+    const refs = chunk.map((sc) => adminDb.collection(STUDENT_MASTERY_SUMMARIES_COLLECTION).doc(sc));
+    const snaps = await adminDb.getAll(...refs);
+    snaps.forEach((snap, idx) => {
+      const sc = chunk[idx];
+      if (snap.exists) {
+        const data = snap.data() as StudentMasterySummaryDoc;
+        result.set(sc, Object.values(data?.topics || {}));
+      } else {
+        missingCodes.push(sc);
+      }
+    });
+  }
+
+  if (missingCodes.length > 0) {
+    await Promise.all(
+      missingCodes.map(async (sc) => {
+        const snap = await getOrBackfillMasterySummarySnapshot(sc);
+        result.set(sc, snap.docs.map((d) => d.data()));
+      })
+    );
+  }
+
+  return result;
+}
