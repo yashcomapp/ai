@@ -19,6 +19,7 @@ const {
   extractAssertionAndReasonText,
   evaluateCorePsychometrics,
   validateCoreBatchOarBalance,
+  validateCoreBatchLoopTemplates,
 } = require('../src/lib/questionGateCore.js');
 
 const BACKUPS_DIR = path.resolve(process.cwd(), 'backups');
@@ -313,9 +314,14 @@ function initFirebase() {
     prepared.push({ id: docId, data: docData });
   }
 
-  // Canonical batch-level OAR skew gate
+  // Canonical batch-level OAR skew gate & mechanical loop-template clone blocker
   const oarErrors = validateCoreBatchOarBalance(prepared.map((p) => p.data), (q) => q.type);
   for (const e of oarErrors) {
+    console.error(e);
+    errorCount++;
+  }
+  const loopErrors = validateCoreBatchLoopTemplates(prepared.map((p) => p.data), 2);
+  for (const e of loopErrors) {
     console.error(e);
     errorCount++;
   }

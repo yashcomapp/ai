@@ -446,12 +446,57 @@ function validateCoreBatchOarBalance(questions, getType) {
   return errors;
 }
 
+const PRESERVE_UPPER = new Set(['AND', 'OR', 'NOT', 'ALL', 'ANY', 'FOR', 'IF', 'IS', 'ARE', 'TRUE', 'FALSE', 'IN', 'ON', 'AT', 'TO', 'OF', 'BY', 'THE', 'WHO', 'WHY', 'HOW']);
+
+function getLoopTemplateSkeleton(q) {
+  const raw = String(q.text || '');
+  if (!raw) return '';
+  return raw
+    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\\(?:text|mathrm|mathbf|textbf|textit|displaystyle|left|right|quad|qquad|frac|sqrt|times|div|pm|circ|triangle|angle|neq|leq|geq)\b/g, ' ')
+    .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, ' ')
+    .replace(/\b\d+(?:\.\d+)?\b/g, '#')
+    .replace(/\b([A-Z]{1,4})\b/g, (full, word) => (PRESERVE_UPPER.has(word) ? full : '@'))
+    .toLowerCase()
+    .replace(/[^a-z0-9#@]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Mechanical loop-template clone blocker.
+ * Flags any batch where > maxPerTemplate questions share the same structural stem skeleton
+ * after masking numbers (#) and short variable symbols (@).
+ */
+function validateCoreBatchLoopTemplates(questions, maxPerTemplate = 2) {
+  const errors = [];
+  const byTopicSkel = new Map();
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    const tc = String(q.topicCode || 'UNKNOWN');
+    const skel = getLoopTemplateSkeleton(q);
+    if (!skel || skel.split(' ').length < 4) continue;
+    const key = `${tc}::${skel}`;
+    if (!byTopicSkel.has(key)) byTopicSkel.set(key, []);
+    byTopicSkel.get(key).push(i);
+  }
+  for (const [key, idxs] of byTopicSkel.entries()) {
+    if (idxs.length > maxPerTemplate) {
+      const [tc, skel] = key.split('::');
+      errors.push(`Loop-template clone detected in ${tc}: ${idxs.length} questions (indices ${idxs.join(', ')}) share skeleton "${skel.slice(0, 90)}..." (max allowed: ${maxPerTemplate}).`);
+    }
+  }
+  return errors;
+}
+
 module.exports = {
   DEFAULT_ASSERTION_REASON_OPTIONS,
   extractAssertionAndReasonText,
   checkBalancedKatex,
   normalizeCompareText,
+  getLoopTemplateSkeleton,
   evaluateCorePsychometrics,
   validateCoreAnswerKeyIntegrity,
   validateCoreBatchOarBalance,
+  validateCoreBatchLoopTemplates,
 };
