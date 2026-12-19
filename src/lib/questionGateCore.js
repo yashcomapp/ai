@@ -25,7 +25,8 @@ const BOILERPLATE_OPTION_PATTERNS = [
 
 const COST_FILLER_RX = /\b(cheaper|more expensive|less expensive|least expensive|too expensive|construction costs)\b/i;
 const FINANCIAL_STEM_RX = /\b(cost|price|rupee|₹|rs\.?|profit|loss|discount|tax|income|budget|interest|80c|salary|wage|buy|sell)\b/i;
-const AI_DRAFT_LEAK_RX = /\b(wait,?\s+let'?s\s+(?:recalculate|check|re-?check|adjust|fix|make)|let'?s\s+(?:make|set|change)\s+(?:option|options|assertion|reason|the\s+answer|a|b|c|d)\b|wait:\s*that\s+makes|oops|my\s+mistake|i\s+made\s+an?\s+error)\b/i;
+const AI_DRAFT_LEAK_RX = /\b(?:wait\s*[,:\-—–]+\s*(?:let'?s|let\s+us|no|actually|from|check|that|i\b|the\b)|wait\s+(?:let'?s|let\s+us)\b|let'?s\s+(?:recalculate|check|re-?check|adjust|fix|make|set|change)\s+(?:option|options|assertion|reason|the\s+answer|a|b|c|d|this|it|that)?|oops|my\s+mistake|i\s+made\s+an?\s+error)\b/i;
+const CORRUPTED_FRAC_RX = /\\frac\s*[^\{\d\s]/;
 const BOILERPLATE_STEM_RX = /\(variant\s+\d+\)|\*\*\s*(?:concept|derivation|explanation|answer|solution)\s*:\s*\*\*/i;
 const DANGLING_REF_PATTERNS = [
   { rx: /\b(?:in|from|using|of|for)\s+the\s+(?:problem|question|example|circuit|scenario|situation|case|calculation|exercise|experiment)\s+above\b/i, reason: 'references "the problem/question above"' },
@@ -138,6 +139,9 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
   if (textStr && AI_DRAFT_LEAK_RX.test(textStr)) {
     errors.push('AI draft-leak wording detected in question stem. Rewrite cleanly.');
   }
+  if (textStr && CORRUPTED_FRAC_RX.test(textStr)) {
+    errors.push('Corrupted \\frac syntax detected in question stem.');
+  }
   if (textStr && BOILERPLATE_STEM_RX.test(textStr)) {
     errors.push('Boilerplate heading or "(Variant N)" suffix detected in question stem.');
   }
@@ -168,7 +172,15 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
   const normOpts = optTexts.map(normalizeCompareText);
 
   optTexts.forEach((t, i) => {
-    if (t) checkBalancedKatex(t, `option ${String.fromCharCode(65 + i)}`, errors);
+    if (t) {
+      checkBalancedKatex(t, `option ${String.fromCharCode(65 + i)}`, errors);
+      if (AI_DRAFT_LEAK_RX.test(t)) {
+        errors.push(`AI draft-leak wording detected in option ${String.fromCharCode(65 + i)}.`);
+      }
+      if (CORRUPTED_FRAC_RX.test(t)) {
+        errors.push(`Corrupted \\frac syntax detected in option ${String.fromCharCode(65 + i)}.`);
+      }
+    }
   });
 
   const rawKey = q.correctAnswer ?? q.answer ?? null;
