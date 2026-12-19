@@ -1,6 +1,7 @@
 'use client';
 
 import DateInputDMY from '@/components/DateInputDMY';
+import dynamic from 'next/dynamic';
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
@@ -10,6 +11,31 @@ import { playNotificationSound } from '@/lib/audioUtils';
 import { getStudentMode } from '@/types/user.types';
 import { sortBatchesAscending } from '@/lib/batchUtils';
 import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/common/WhatsAppFieldSelectModal';
+import { useScorecard } from '@/hooks/useScorecard';
+
+const ScorecardModal = dynamic(() => import('@/components/ScorecardModal'), { ssr: false });
+
+interface PracticeSessionDetail {
+  id: string;
+  type: 'practice' | 'practice_voided';
+  topicCode: string;
+  topicTitle: string;
+  subjectName: string;
+  chapterName: string;
+  setNumber: number | null;
+  createdAt: string | null;
+  startedAt: string | null;
+  durationSpent: number;
+  scorePercent: number;
+  correctCount: number;
+  totalQuestions: number;
+  masteryBefore: number | null;
+  masteryAfter: number | null;
+  integrityScore: number;
+  sincerityPacingScore: number;
+  effectiveHonestyScore: number;
+  voidReason: string | null;
+}
 
 const DAILY_PRACTICE_WA_FIELDS: WhatsAppFieldOption[] = [
   { key: 'kpiSummary', label: 'KPI Summary Cards', description: 'Students Active, All Topics Done, Sessions Done, Avg Accuracy, Avg Efforts' },
@@ -372,6 +398,53 @@ export default function DailyPracticeSummaryPage() {
   const [availableClasses, setAvailableClasses] = useState<string[]>([]);
   const [copyingClass, setCopyingClass] = useState<string | null>(null);
   const [copiedClass, setCopiedClass] = useState<string | null>(null);
+
+  // Per-student Practice Details Drill-Down Modal & Scorecard integration
+  const [selectedDetailStudent, setSelectedDetailStudent] = useState<StudentSummary | null>(null);
+  const [practiceDetails, setPracticeDetails] = useState<PracticeSessionDetail[]>([]);
+  const [practiceDetailsLoading, setPracticeDetailsLoading] = useState(false);
+  const [practiceDetailsError, setPracticeDetailsError] = useState<string | null>(null);
+  const {
+    scorecard: scorecardData,
+    loading: scorecardLoading,
+    loadScorecard,
+    clearScorecard
+  } = useScorecard();
+
+  const openStudentPracticeDetails = async (student: StudentSummary) => {
+    if (!firebaseUser) return;
+    setSelectedDetailStudent(student);
+    setPracticeDetails([]);
+    setPracticeDetailsError(null);
+    setPracticeDetailsLoading(true);
+    try {
+      const idToken = await firebaseUser.getIdToken();
+      const res = await fetch(
+        `/api/admin/reports/daily-practice-details?studentCode=${encodeURIComponent(student.studentCode)}&startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`,
+        {
+          cache: 'no-store',
+          headers: { 'Authorization': `Bearer ${idToken}` }
+        }
+      );
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}));
+        throw new Error(errBody?.message || `Failed to load practice details (HTTP ${res.status})`);
+      }
+      const data = await res.json();
+      setPracticeDetails(Array.isArray(data.sessions) ? data.sessions : []);
+    } catch (err: any) {
+      console.error('Error loading student practice details:', err);
+      setPracticeDetailsError(err?.message || 'Could not load practice session details.');
+    } finally {
+      setPracticeDetailsLoading(false);
+    }
+  };
+
+  const closeStudentPracticeDetails = () => {
+    setSelectedDetailStudent(null);
+    setPracticeDetails([]);
+    setPracticeDetailsError(null);
+  };
 
   const requestIdRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -2011,7 +2084,30 @@ export default function DailyPracticeSummaryPage() {
                         >
                           <td style={{ padding: '10px 14px', fontWeight: 600 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                              <span>{row.name}</span>
+                              <button
+                                type="button"
+                                onClick={() => openStudentPracticeDetails(row)}
+                                title={`Click to view ${row.name}'s practice details for ${startDate === endDate ? formatDateDMY(startDate) : `${formatDateDMY(startDate)} – ${formatDateDMY(endDate)}`}`}
+                                style={{
+                                  background: 'none',
+                                  border: 'none',
+                                  padding: 0,
+                                  margin: 0,
+                                  color: 'var(--text)',
+                                  font: 'inherit',
+                                  fontWeight: 700,
+                                  cursor: 'pointer',
+                                  textAlign: 'left',
+                                  textDecoration: 'underline',
+                                  textDecorationColor: 'rgba(59, 130, 246, 0.45)',
+                                  textUnderlineOffset: '3px',
+                                  transition: 'color 0.15s ease'
+                                }}
+                                onMouseEnter={(e) => { (e.currentTarget as HTMLButtonElement).style.color = '#60a5fa'; }}
+                                onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.color = 'var(--text)'; }}
+                              >
+                                {row.name}
+                              </button>
                               {getLockTag(row)}
                             </div>
                           </td>
@@ -2046,7 +2142,23 @@ export default function DailyPracticeSummaryPage() {
                             )}
                           </td>
                           <td style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 700 }}>
-                            {row.sessionsCount}
+                            <button
+                              type="button"
+                              onClick={() => openStudentPracticeDetails(row)}
+                              title="View practice sessions"
+                              style={{
+                                background: 'none',
+                                border: 'none',
+                                color: 'inherit',
+                                font: 'inherit',
+                                fontWeight: 800,
+                                cursor: 'pointer',
+                                padding: '2px 8px',
+                                borderRadius: '6px'
+                              }}
+                            >
+                              {row.sessionsCount}
+                            </button>
                           </td>
                           <td style={{ padding: '10px 14px', textAlign: 'center', fontWeight: 700, color: 'var(--accent)' }}>
                             {row.totalQuestions}
@@ -2127,6 +2239,288 @@ export default function DailyPracticeSummaryPage() {
           setShowDpWaFieldModal(false);
           handleExportWhatsAppImage(fields);
         }}
+      />
+
+      {/* Practice Details Modal for Selected Student & Date/Period */}
+      {selectedDetailStudent && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Practice details for ${selectedDetailStudent.name}`}
+          onClick={closeStudentPracticeDetails}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(2, 6, 23, 0.78)',
+            backdropFilter: 'blur(4px)',
+            zIndex: 1100,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px'
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '920px',
+              maxHeight: '88vh',
+              background: 'var(--card-bg, #0f172a)',
+              border: '1px solid var(--border, #334155)',
+              borderRadius: '16px',
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+              boxShadow: '0 24px 64px rgba(0, 0, 0, 0.5)'
+            }}
+          >
+            {/* Header */}
+            <div style={{
+              padding: '16px 20px',
+              borderBottom: '1px solid var(--border-light, #1e293b)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: '12px'
+            }}>
+              <div>
+                <h2 style={{ margin: 0, fontSize: '18px', fontWeight: 800, color: 'var(--text)' }}>
+                  {selectedDetailStudent.name}
+                  {selectedDetailStudent.className ? (
+                    <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', marginLeft: '8px' }}>
+                      • {selectedDetailStudent.className}
+                    </span>
+                  ) : null}
+                </h2>
+                <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '3px' }}>
+                  Practice sessions for{' '}
+                  <strong style={{ color: 'var(--text)' }}>
+                    {startDate === endDate
+                      ? formatDateDMY(startDate)
+                      : `${formatDateDMY(startDate)} – ${formatDateDMY(endDate)}`}
+                  </strong>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={closeStudentPracticeDetails}
+                aria-label="Close practice details modal"
+                style={{
+                  background: 'var(--bg-soft, #1e293b)',
+                  border: '1px solid var(--border-light, #334155)',
+                  color: 'var(--text)',
+                  borderRadius: '8px',
+                  padding: '6px 12px',
+                  fontSize: '13px',
+                  fontWeight: 700,
+                  cursor: 'pointer'
+                }}
+              >
+                ✕ Close
+              </button>
+            </div>
+
+            {/* Summary KPI Strip */}
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+              gap: '10px',
+              padding: '12px 20px',
+              borderBottom: '1px solid var(--border-light, #1e293b)',
+              background: 'rgba(15, 23, 42, 0.5)'
+            }}>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Sessions</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text)' }}>{selectedDetailStudent.sessionsCount}</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Questions</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--accent, #a78bfa)' }}>{selectedDetailStudent.totalQuestions}</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Avg Accuracy</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--success, #34d399)' }}>{selectedDetailStudent.avgAccuracy}%</div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Honesty</div>
+                <div style={{
+                  fontSize: '17px',
+                  fontWeight: 800,
+                  color: Math.round(selectedDetailStudent.avgHonesty ?? 100) < 75 ? 'var(--error, #f87171)' : 'var(--success, #34d399)'
+                }}>
+                  {Math.round(selectedDetailStudent.avgHonesty ?? 100)}%
+                </div>
+              </div>
+              <div style={{ textAlign: 'center' }}>
+                <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Time Spent</div>
+                <div style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text)' }}>{formatTimeSpent(selectedDetailStudent.totalTimeSpent)}</div>
+              </div>
+            </div>
+
+            {/* Body */}
+            <div style={{ padding: '16px 20px', overflowY: 'auto', flex: 1 }}>
+              {practiceDetailsLoading ? (
+                <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13.5px' }}>
+                  ⏳ Loading practice sessions...
+                </div>
+              ) : practiceDetailsError ? (
+                <div style={{
+                  padding: '20px',
+                  borderRadius: '10px',
+                  background: 'rgba(239, 68, 68, 0.12)',
+                  border: '1px solid rgba(239, 68, 68, 0.35)',
+                  color: '#fca5a5',
+                  fontSize: '13px',
+                  textAlign: 'center'
+                }}>
+                  {practiceDetailsError}
+                </div>
+              ) : practiceDetails.length === 0 ? (
+                <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13.5px' }}>
+                  📭 No practice sessions found for this student in the selected period.
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {practiceDetails.map((sess) => {
+                    const isVoided = sess.type === 'practice_voided';
+                    const timeStr = sess.createdAt ? formatTimeIST(sess.createdAt) : '—';
+                    const dateStr = sess.createdAt ? formatDateDMY(sess.createdAt) : '';
+                    const accColor = sess.scorePercent >= 80 ? '#34d399' : sess.scorePercent >= 50 ? '#fbbf24' : '#f87171';
+                    const honestyColor = sess.effectiveHonestyScore < 75 ? '#f87171' : sess.effectiveHonestyScore < 88 ? '#fbbf24' : '#34d399';
+                    const masteryDelta = sess.masteryBefore !== null && sess.masteryAfter !== null
+                      ? parseFloat((sess.masteryAfter - sess.masteryBefore).toFixed(1))
+                      : null;
+
+                    return (
+                      <div
+                        key={sess.id}
+                        style={{
+                          padding: '12px 14px',
+                          borderRadius: '12px',
+                          border: isVoided ? '1px solid rgba(239, 68, 68, 0.45)' : '1px solid var(--border-light, #1e293b)',
+                          background: isVoided ? 'rgba(239, 68, 68, 0.08)' : 'rgba(30, 41, 59, 0.45)',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '14px',
+                          flexWrap: 'wrap'
+                        }}
+                      >
+                        <div style={{ minWidth: '220px', flex: 1 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                            <span style={{ fontWeight: 700, fontSize: '14px', color: 'var(--text)' }}>
+                              {sess.topicTitle}
+                            </span>
+                            {sess.setNumber ? (
+                              <span style={{
+                                fontSize: '10.5px',
+                                fontWeight: 700,
+                                padding: '1px 7px',
+                                borderRadius: '999px',
+                                background: 'rgba(59, 130, 246, 0.16)',
+                                color: '#93c5fd',
+                                border: '1px solid rgba(59, 130, 246, 0.35)'
+                              }}>
+                                Set {sess.setNumber}
+                              </span>
+                            ) : null}
+                            {isVoided ? (
+                              <span
+                                title={sess.voidReason || 'Session voided'}
+                                style={{
+                                  fontSize: '10.5px',
+                                  fontWeight: 700,
+                                  padding: '1px 7px',
+                                  borderRadius: '999px',
+                                  background: 'rgba(239, 68, 68, 0.2)',
+                                  color: '#fca5a5'
+                                }}
+                              >
+                                Voided
+                              </span>
+                            ) : null}
+                          </div>
+                          <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '3px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                            <span>{startDate !== endDate && dateStr ? `${dateStr} • ` : ''}{timeStr}</span>
+                            {sess.subjectName ? <span>• {sess.subjectName}</span> : null}
+                            {sess.chapterName ? <span>• {sess.chapterName}</span> : null}
+                            {sess.topicCode ? <span style={{ opacity: 0.7 }}>({sess.topicCode})</span> : null}
+                          </div>
+                        </div>
+
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+                          <div style={{ textAlign: 'center', minWidth: '66px' }}>
+                            <div style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 600 }}>Score</div>
+                            <div style={{ fontSize: '13.5px', fontWeight: 800, color: accColor }}>
+                              {sess.correctCount}/{sess.totalQuestions} ({sess.scorePercent}%)
+                            </div>
+                          </div>
+
+                          <div style={{ textAlign: 'center', minWidth: '86px' }}>
+                            <div style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 600 }}>Mastery</div>
+                            <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text)' }}>
+                              {sess.masteryBefore !== null && sess.masteryAfter !== null
+                                ? (
+                                  <>
+                                    {sess.masteryBefore}% → {sess.masteryAfter}%
+                                    {masteryDelta !== null && masteryDelta !== 0 ? (
+                                      <span style={{ marginLeft: '4px', fontSize: '11px', color: masteryDelta > 0 ? '#34d399' : '#f87171' }}>
+                                        ({masteryDelta > 0 ? '+' : ''}{masteryDelta})
+                                      </span>
+                                    ) : null}
+                                  </>
+                                )
+                                : (sess.masteryAfter !== null ? `${sess.masteryAfter}%` : '—')}
+                            </div>
+                          </div>
+
+                          <div style={{ textAlign: 'center', minWidth: '58px' }}>
+                            <div style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 600 }}>Honesty</div>
+                            <div style={{ fontSize: '13px', fontWeight: 800, color: honestyColor }}>
+                              {sess.effectiveHonestyScore}%
+                            </div>
+                          </div>
+
+                          <div style={{ textAlign: 'center', minWidth: '60px' }}>
+                            <div style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 600 }}>Time</div>
+                            <div style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text)' }}>
+                              {formatTimeSpent(sess.durationSpent)}
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => loadScorecard(sess.id, selectedDetailStudent.studentCode)}
+                            style={{
+                              padding: '6px 12px',
+                              borderRadius: '8px',
+                              border: '1px solid rgba(59, 130, 246, 0.45)',
+                              background: 'rgba(59, 130, 246, 0.16)',
+                              color: '#93c5fd',
+                              fontSize: '12px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              whiteSpace: 'nowrap'
+                            }}
+                          >
+                            View Scorecard
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <ScorecardModal
+        scorecard={scorecardData as any}
+        loading={scorecardLoading}
+        onClose={clearScorecard}
       />
     </div>
   );

@@ -92,6 +92,30 @@ async function handleDailyPractice(req: NextRequest) {
   return NextResponse.json(report, { headers: NO_CACHE_HEADERS });
 }
 
+// ── 1b. Daily Practice Student Details Handler ────────────────────────
+async function handleDailyPracticeDetails(req: NextRequest) {
+  const adminUser = await verifyRole(req, 'admin');
+  if (!adminUser) {
+    return NextResponse.json({ message: 'Unauthorized. Admin role required.' }, { status: 403 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const studentCode = (searchParams.get('studentCode') || '').trim();
+  const dateParam = searchParams.get('date') || '';
+  const startDateParam = searchParams.get('startDate') || '';
+  const endDateParam = searchParams.get('endDate') || '';
+
+  if (!studentCode) {
+    return NextResponse.json({ message: 'Missing required parameter: studentCode.' }, { status: 400 });
+  }
+
+  const startDate = startDateParam || dateParam || getDateKeyIST();
+  const endDate = endDateParam || startDate;
+
+  const details = await ReportService.getDailyPracticeStudentDetails(studentCode, startDate, endDate);
+  return NextResponse.json(details, { headers: NO_CACHE_HEADERS });
+}
+
 // ── 2. Learning Quotient Report Handler (GET & POST) ──────────────────
 async function handleLearningQuotientGet(req: NextRequest) {
   const adminUser = await verifyRole(req, 'admin');
@@ -249,6 +273,8 @@ export async function GET(req: NextRequest, { params }: { params: { slug: string
         return await handleInterventions(req);
       case 'daily-practice':
         return await handleDailyPractice(req);
+      case 'daily-practice-details':
+        return await handleDailyPracticeDetails(req);
       case 'learning-quotient':
         return await handleLearningQuotientGet(req);
       case 'login-register':

@@ -15,7 +15,7 @@ import { getCachedBatches } from '@/lib/firebase/cache';
 import { ChunkedBatch } from '@/lib/firebase/batch';
 import { getConductedTopicCodesForBatches, resolveLeafTopicCodes } from '@/lib/conductedTopicsServerUtils';
 import { calculateUnifiedMetrics, STUDENT_TOPIC_MASTERY_SSOT_FIELDS } from '@/lib/dashboardMetrics';
-import { getCachedSyllabusTopicsMap } from '@/lib/syllabusServerUtils';
+import { getCachedSyllabusTopicsMap, fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 
 export class ReportService {
 
@@ -622,6 +622,144 @@ export class ReportService {
     const cacheTtlSeconds = slot === 'live' ? 180 : 43200;
     await ReportCacheManager.setReport(cacheKey, result, cacheTtlSeconds);
     return result;
+  }
+
+  /**
+   * On-demand per-student practice session details for the selected date range (IST).
+   * Keeps cached daily practice summary documents lightweight while letting admins drill
+   * into every session and open its full ScorecardModal.
+   */
+  static async getDailyPracticeStudentDetails(
+    studentCode: string,
+    startDateStr: string,
+    endDateStr: string
+  ) {
+    const startOfRange = new Date(`${startDateStr}T00:00:00+05:30`);
+    const endOfRange = new Date(`${endDateStr}T23:59:59.999+05:30`);
+
+    const DETAIL_FIELDS = [
+      'studentCode',
+      'type',
+      'topicCode',
+      'topicName',
+      'subjectName',
+      'chapterName',
+      'setNumber',
+      'practiceSetNumber',
+      'createdAt',
+      'startedAt',
+      'durationSpent',
+      'scorePercent',
+      'correctCount',
+      'totalQuestions',
+      'questionsCount',
+      'masteryBefore',
+      'masteryAfter',
+      'integrityScore',
+      'sincerityPacingScore',
+      'effectiveHonestyScore',
+      'voidReason',
+      'status',
+      'examTitle'
+    ] as const;
+
+    let docs: admin.firestore.QueryDocumentSnapshot[] = [];
+    try {
+      const snap = await adminDb.collection('parentReviews')
+        .where('studentCode', '==', studentCode)
+        .where('type', 'in', ['practice', 'practice_voided'])
+        .where('createdAt', '>=', startOfRange)
+        .where('createdAt', '<=', endOfRange)
+        .select(...DETAIL_FIELDS)
+        .get();
+      docs = snap.docs;
+    } catch (err: any) {
+      const msg = String(err?.message || err || '');
+      if (err?.code === 9 || msg.includes('index') || msg.includes('FAILED_PRECONDITION')) {
+        console.warn('[INDEX MISSING] parentReviews(studentCode, type, createdAt) fallback to studentCode query:', msg);
+        const snap = await adminDb.collection('parentReviews')
+          .where('studentCode', '==', studentCode)
+          .select(...DETAIL_FIELDS)
+          .get();
+        docs = snap.docs.filter(d => {
+          const data = d.data();
+          if (data.type !== 'practice' && data.type !== 'practice_voided') return false;
+          const dt = data.createdAt?.toDate ? data.createdAt.toDate() : (data.createdAt ? new Date(data.createdAt) : null);
+          if (!dt || isNaN(dt.getTime())) return false;
+          return dt >= startOfRange && dt <= endOfRange;
+        });
+      } else {
+        throw err;
+      }
+    }
+
+    const topicCodes = Array.from(new Set(
+      docs.map(d => String(d.data().topicCode || '').trim()).filter(Boolean)
+    ));
+    const topicMetaMap = topicCodes.length > 0
+      ? await fetchTopicIndexByCodes(topicCodes)
+      : new Map<string, any>();
+
+    const sessions = docs.map(doc => {
+      const data = doc.data();
+      const createdAt = data.createdAt?.toDate ? data.createdAt.toDate() : (data.createdAt ? new Date(data.createdAt) : null);
+      const startedAt = data.startedAt?.toDate ? data.startedAt.toDate() : (data.startedAt ? new Date(data.startedAt) : null);
+
+      let durationSpent = 0;
+      if (data.durationSpent && Number(data.durationSpent) > 0) {
+        durationSpent = Math.round(Number(data.durationSpent));
+      } else if (createdAt && startedAt) {
+        durationSpent = Math.max(0, Math.floor((createdAt.getTime() - startedAt.getTime()) / 1000));
+      }
+
+      const { score: derivedScore, totalQuestions, scorePercent } = deriveScoreMetrics(data);
+      const correctCount = data.correctCount !== undefined ? Number(data.correctCount) : Number(derivedScore || 0);
+      const integrityScore = data.integrityScore !== undefined ? Number(data.integrityScore) : 100;
+      const sincerityPacingScore = data.sincerityPacingScore !== undefined ? Number(data.sincerityPacingScore) : 100;
+      const effectiveHonestyScore = data.effectiveHonestyScore !== undefined
+        ? Number(data.effectiveHonestyScore)
+        : Math.min(integrityScore, sincerityPacingScore);
+
+      const topicCode = String(data.topicCode || '').trim();
+      const meta = topicCode ? topicMetaMap.get(topicCode) : null;
+
+      return {
+        id: doc.id,
+        type: data.type === 'practice_voided' ? 'practice_voided' : 'practice',
+        topicCode,
+        topicTitle: meta?.topicName || meta?.title || data.topicName || data.examTitle || topicCode || 'Practice Session',
+        subjectName: meta?.subjectName || meta?.subject || data.subjectName || '',
+        chapterName: meta?.chapterName || meta?.chapterTitle || data.chapterName || '',
+        setNumber: Number(data.setNumber || data.practiceSetNumber || 0) || null,
+        createdAt: createdAt && !isNaN(createdAt.getTime()) ? createdAt.toISOString() : null,
+        startedAt: startedAt && !isNaN(startedAt.getTime()) ? startedAt.toISOString() : null,
+        durationSpent,
+        scorePercent: parseFloat(Number(scorePercent || 0).toFixed(1)),
+        correctCount: Number(correctCount || 0),
+        totalQuestions: Number(totalQuestions || 0),
+        masteryBefore: data.masteryBefore !== undefined ? parseFloat(Number(data.masteryBefore).toFixed(1)) : null,
+        masteryAfter: data.masteryAfter !== undefined ? parseFloat(Number(data.masteryAfter).toFixed(1)) : null,
+        integrityScore: Math.round(integrityScore),
+        sincerityPacingScore: Math.round(sincerityPacingScore),
+        effectiveHonestyScore: Math.round(effectiveHonestyScore),
+        voidReason: data.voidReason || null,
+      };
+    });
+
+    // Newest first
+    sessions.sort((a, b) => {
+      const aMs = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const bMs = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return bMs - aMs;
+    });
+
+    return {
+      success: true,
+      studentCode,
+      startDate: startDateStr,
+      endDate: endDateStr,
+      sessions
+    };
   }
 
   /**
