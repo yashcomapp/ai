@@ -129,31 +129,79 @@ async function loadExistingForTopics(targetTopics) {
   return { existingIds, byTopic };
 }
 
+const AI_DRAFT_LEAK_RX = /\b(wait,?\s+let'?s\s+(?:recalculate|check|re-?check|adjust|fix|make)|let'?s\s+(?:make|set|change)\s+(?:option|options|assertion|reason|the\s+answer|a|b|c|d)\b|wait:\s*that\s+makes|oops|my\s+mistake|i\s+made\s+an?\s+error)\b/i;
+const BOILERPLATE_RX = /\(variant\s+\d+\)|\*\*\s*(?:concept|derivation|explanation|answer|solution)\s*:\s*\*\*/i;
+
+function normVal(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '')
+    .replace(/\\text\{([^}]*)\}/g, '$1')
+    .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+    .replace(/\\,/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function checkBalancedKatex(str, label, errs) {
+  const s = String(str || '');
+  const openInline = (s.match(/\\\(/g) || []).length;
+  const closeInline = (s.match(/\\\)/g) || []).length;
+  if (openInline !== closeInline) errs.push(`Unbalanced inline KaTeX \\( \\) in ${label}`);
+  const openDisp = (s.match(/\\\[/g) || []).length;
+  const closeDisp = (s.match(/\\\]/g) || []).length;
+  if (openDisp !== closeDisp) errs.push(`Unbalanced display KaTeX \\[ \\] in ${label}`);
+  const unescapedDollar = (s.match(/(?<!\\)\$/g) || []).length;
+  if (unescapedDollar > 0) errs.push(`Raw $ delimiter found in ${label} (use \\( \\))`);
+}
+
 function validateQuestion(q, topicInfo, existingStems) {
   const errs = [];
   if (!VALID_TYPES.has(q.type)) errs.push(`Invalid type: ${q.type}`);
   if (!VALID_VAULTS.has(q.vault)) errs.push(`Invalid vault: ${q.vault}`);
+
   const text = String(q.text || '').trim();
   if (text.length < 15) errs.push('Question text too short');
+  if (BOILERPLATE_RX.test(text)) errs.push('Boilerplate heading or (Variant N) in stem');
+  if (AI_DRAFT_LEAK_RX.test(text)) errs.push('AI draft leak text in stem');
+  checkBalancedKatex(text, 'stem', errs);
+
   const sol = String(q.solution || q.explanation || '').trim();
-  if (sol.length < 35) errs.push(`Solution too short (${sol.length} chars)`);
+  if (sol.length < 50) errs.push(`Solution too short (${sol.length} chars; min 50)`);
+  if (AI_DRAFT_LEAK_RX.test(sol)) errs.push('AI draft leak text in solution');
+  if (BOILERPLATE_RX.test(sol)) errs.push('Boilerplate heading in solution');
+  checkBalancedKatex(sol, 'solution', errs);
+
+  if (q.type === 'OAR' && (!/assertion\s*\(a\)\s*:/i.test(text) || !/reason\s*\(r\)\s*:/i.test(text))) {
+    errs.push('OAR stem must contain both "Assertion (A):" and "Reason (R):"');
+  }
 
   if (q.type === 'OSC' || q.type === 'OMC' || q.type === 'OAR') {
     if (!Array.isArray(q.options) || q.options.length !== 4) {
       errs.push(`${q.type} must have 4 options`);
     } else {
-      const norm = q.options.map((o) => String(o).trim().toLowerCase());
-      if (norm.some((o) => !o)) errs.push('Empty option text');
-      if (new Set(norm).size !== 4) errs.push('Duplicate options');
+      const rawOpts = q.options.map((o) => String(o).trim());
+      if (rawOpts.some((o) => !o)) errs.push('Empty option text');
+      const norm = rawOpts.map(normVal);
+      if (new Set(norm).size !== 4) errs.push('Duplicate options (normalized)');
+      rawOpts.forEach((o, idx) => checkBalancedKatex(o, `option ${idx + 1}`, errs));
     }
     const ans = String(q.correctAnswer || '').trim().toUpperCase();
     if (q.type === 'OMC') {
       const parts = ans.split(',').map((s) => s.trim()).filter(Boolean);
-      if (parts.length < 2 || parts.some((p) => !['A', 'B', 'C', 'D'].includes(p))) {
+      if (new Set(parts).size < 2 || parts.some((p) => !['A', 'B', 'C', 'D'].includes(p))) {
         errs.push(`Invalid OMC correctAnswer: ${q.correctAnswer}`);
       }
     } else if (!['A', 'B', 'C', 'D'].includes(ans)) {
       errs.push(`Invalid ${q.type} correctAnswer: ${q.correctAnswer}`);
+    } else {
+      const rx = /(?:correct\s+(?:answer|option|choice)\s+is|corresponding\s+to|this\s+aligns\s+with|matches|yields)\s*(?:\*\*)?\s*option\s*\(?([A-D])\)?(?:\*\*)?(?:\s*[.,):]|\s*$)/gi;
+      let lastLetter = null;
+      let m;
+      while ((m = rx.exec(sol)) !== null) lastLetter = m[1].toUpperCase();
+      if (lastLetter && lastLetter !== ans) {
+        errs.push(`Solution references option ${lastLetter} but correctAnswer is ${ans}`);
+      }
     }
   } else if (q.type === 'OTF') {
     const ans = String(q.correctAnswer || '').trim().toLowerCase();
@@ -167,8 +215,8 @@ function validateQuestion(q, topicInfo, existingStems) {
 
   const toks = tokenize(text);
   for (const prev of existingStems) {
-    if (jaccard(toks, prev) >= 0.85) {
-      errs.push(`Near-duplicate stem detected: "${text.slice(0, 70)}..."`);
+    if (jaccard(toks, prev) >= 0.75) {
+      errs.push(`Near-duplicate stem detected (Jaccard >= 0.75): "${text.slice(0, 70)}..."`);
       break;
     }
   }
