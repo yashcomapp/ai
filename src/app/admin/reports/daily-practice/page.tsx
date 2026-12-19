@@ -104,10 +104,48 @@ function computeBatchPracticeMeans(activeStudents: StudentSummary[]): BatchPract
   };
 }
 
+function resolveClassLeaderStudentCode(
+  activeStudents: StudentSummary[],
+  durationDays: number
+): string | null {
+  if (durationDays < 2 || activeStudents.length === 0) return null;
+  const eligible = activeStudents.filter((s) => {
+    const totalTopics = s.totalAssignedTopics || 0;
+    const attemptedTopics = s.topicsAttemptedCount || 0;
+    const pendingTopics = Math.max(0, totalTopics - attemptedTopics);
+    const isFullyCovered = totalTopics > 0 && attemptedTopics >= totalTopics;
+    const coveragePercent = totalTopics > 0
+      ? Math.round((attemptedTopics / totalTopics) * 100)
+      : 100;
+    const honestyScore = Math.round(s.avgHonesty ?? 100);
+    if (s.sessionsCount > 0 && honestyScore < 75) return false;
+    if (isFullyCovered) return false;
+    if (s.sessionsCount < durationDays) return false;
+    if (coveragePercent >= 85 || pendingTopics <= 8) return false;
+    return coveragePercent >= 60 && s.avgAccuracy >= 85;
+  });
+  if (eligible.length === 0) return null;
+  eligible.sort((a, b) => {
+    const covDiff = (b.topicsAttemptedCount || 0) - (a.topicsAttemptedCount || 0);
+    if (covDiff !== 0) return covDiff;
+    const mastDiff = (b.masteredTopicsCount || 0) - (a.masteredTopicsCount || 0);
+    if (mastDiff !== 0) return mastDiff;
+    const accDiff = (b.avgAccuracy || 0) - (a.avgAccuracy || 0);
+    if (accDiff !== 0) return accDiff;
+    const qDiff = (b.totalQuestions || 0) - (a.totalQuestions || 0);
+    if (qDiff !== 0) return qDiff;
+    const tDiff = (b.totalTimeSpent || 0) - (a.totalTimeSpent || 0);
+    if (tDiff !== 0) return tDiff;
+    return (a.studentCode || '').localeCompare(b.studentCode || '');
+  });
+  return eligible[0].studentCode || null;
+}
+
 function evaluateStudentPracticeRemark(
   s: StudentSummary,
   durationDays: number,
-  batchMeans?: BatchPracticeMeans
+  batchMeans?: BatchPracticeMeans,
+  isClassLeader: boolean = false
 ): StudentRemarkEvaluation {
   const totalTopics = s.totalAssignedTopics || 0;
   const attemptedTopics = s.topicsAttemptedCount || 0;
@@ -204,15 +242,24 @@ function evaluateStudentPracticeRemark(
       };
     }
 
-    // Tier 2: Class Leaders in Volume & Coverage (>= 60% coverage AND high accuracy >= 85%)
-    // Riya (77 topics, 88%), Vedant (81 topics, 88%)
+    // Tier 2: Class Leader in Volume & Coverage (>= 60% coverage AND high accuracy >= 85%)
+    // Strictly ONE student receives the "क्लास में सबसे आगे" remark.
     if (coveragePercent >= 60 && s.avgAccuracy >= 85) {
+      if (isClassLeader) {
+        return {
+          text: '🌟 क्लास में सबसे आगे, पूरा सिलेबस लक्ष्य',
+          badgeType: 'outstanding',
+          bg: '#dcfce7',
+          color: '#14532d',
+          border: '1.5px solid #86efac'
+        };
+      }
       return {
-        text: '🌟 क्लास में सबसे आगे, पूरा सिलेबस लक्ष्य',
-        badgeType: 'outstanding',
-        bg: '#dcfce7',
-        color: '#14532d',
-        border: '1.5px solid #86efac'
+        text: '✅ अच्छी रफ्तार व Accuracy, सिलेबस पूरा करें',
+        badgeType: 'strong',
+        bg: '#e0f2fe',
+        color: '#0369a1',
+        border: '1.5px solid #7dd3fc'
       };
     }
 
@@ -1017,11 +1064,17 @@ export default function DailyPracticeSummaryPage() {
 
     const isPerformanceRanked = sortField !== 'name' && sortDirection === 'desc';
     const exportBatchMeans = computeBatchPracticeMeans(targetActive);
+    const exportClassLeaderCode = resolveClassLeaderStudentCode(targetActive, durationDays);
 
     const activeRowsHtml = targetSortedActive.map((s, idx) => {
       const rank = idx + 1;
       const displayName = formatReportStudentName(s.name);
-      const evalResult = evaluateStudentPracticeRemark(s, durationDays, exportBatchMeans);
+      const evalResult = evaluateStudentPracticeRemark(
+        s,
+        durationDays,
+        exportBatchMeans,
+        exportClassLeaderCode !== null && s.studentCode === exportClassLeaderCode
+      );
       const isRedRemark = evalResult.badgeType === 'negligent' || evalResult.badgeType === 'careless' || evalResult.badgeType === 'backlog' || evalResult.badgeType === 'needs_practice' || evalResult.color === '#991b1b' || evalResult.bg === '#fee2e2';
 
       const rankBadge = isPerformanceRanked
@@ -2064,8 +2117,14 @@ export default function DailyPracticeSummaryPage() {
                   ) : (
                     (() => {
                       const tableBatchMeans = computeBatchPracticeMeans(activeList);
+                      const tableClassLeaderCode = resolveClassLeaderStudentCode(activeList, durationDays);
                       return sortedActiveStudents.map((row, idx) => {
-                      const evalResult = evaluateStudentPracticeRemark(row, durationDays, tableBatchMeans);
+                      const evalResult = evaluateStudentPracticeRemark(
+                        row,
+                        durationDays,
+                        tableBatchMeans,
+                        tableClassLeaderCode !== null && row.studentCode === tableClassLeaderCode
+                      );
                       const pendingTopics = row.totalAssignedTopics ? Math.max(0, row.totalAssignedTopics - (row.topicsAttemptedCount || 0)) : 0;
                       const isRedRemark = evalResult.badgeType === 'negligent' || evalResult.badgeType === 'careless' || evalResult.badgeType === 'backlog' || evalResult.badgeType === 'needs_practice' || evalResult.color === '#991b1b' || evalResult.bg === '#fee2e2';
 

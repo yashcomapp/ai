@@ -214,7 +214,7 @@ export class PracticeEngagementCalculator implements ParameterCalculator {
 
     const volumeEffortPercent = Math.min(100, Math.round((parentReviews.length / totalAssignedTopics) * 100));
 
-    const score = Math.min(100, Math.round(0.60 * coveragePercent + 0.40 * volumeEffortPercent));
+    const score = coveragePercent;
 
     const averageQuestionsPerTopic = topicPracticeMap.size > 0
       ? Math.round((totalQuestionsAttempted / topicPracticeMap.size) * 10) / 10

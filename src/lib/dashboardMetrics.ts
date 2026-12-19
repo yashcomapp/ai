@@ -19,7 +19,8 @@
  *    - NEVER confuse or substitute `integrityScore` (proctoring score) for `lqScore`.
  * 
  * 3. Efforts % (`effortsPercent`):
- *    - 60% Topic Breadth (assigned-topic coverage) + 40% Session Volume (assigned-topic practice depth).
+ *    - Strictly unique assigned topics practiced / total assigned topics (0 - 100%).
+ *    - Repeating sets on the same subset of topics never inflates Effort % above actual syllabus coverage.
  *    - Strictly 0% when totalAssignedCount === 0.
  * 
  * 4. Integrity Score (`integrityScore`):
@@ -855,9 +856,10 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
     ? Math.min(100, Math.round((assignedPracticesCount / totalAssignedTopics) * 100))
     : 0;
 
-  // True Practice Effort: 60% Topic Breadth (Coverage) + 40% Session Volume (Depth)
+  // True Practice Effort: Strictly unique assigned topics practiced / total assigned topics (0-100%).
+  // Avoids volume inflation where repeated sets on a subset of topics grant a +40% bonus despite untouched topics.
   const effortsPercent = totalAssignedTopics > 0 && assignedPracticesCount > 0
-    ? Math.min(100, Math.round(0.60 * coveragePercent + 0.40 * volumePercent))
+    ? coveragePercent
     : 0;
 
   return {
@@ -905,7 +907,7 @@ export function getScoreColor(score: number): string {
  * (practicesCompletedCount / conductedTopicsCount) * 100, capped at 100%.
  */
 /**
- * @deprecated Use `calculateUnifiedMetrics(...).effortsPercent` (60% coverage + 40% volume).
+ * @deprecated Use `calculateUnifiedMetrics(...).effortsPercent` (unique topics practiced / total assigned topics).
  * Kept for backward compatibility; redirects to bounded percentage.
  */
 export function calculateEffortsPercentage(practicesCompletedCount: number, conductedTopicsCount: number): number {
