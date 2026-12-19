@@ -1,5 +1,7 @@
 // scripts/populate-topic-questions.js
 // Validates and uploads individually authored questions for a topic using local mirrors.
+// Delegates 100% of validation to the ONE canonical gate: src/lib/questionGateCore.js.
+//
 // Usage:
 //   node scripts/populate-topic-questions.js <batch.json> [--dry-run]
 //
@@ -11,6 +13,13 @@ const path = require('path');
 const readline = require('readline');
 const dns = require('dns');
 dns.setDefaultResultOrder('ipv4first');
+
+const {
+  DEFAULT_ASSERTION_REASON_OPTIONS,
+  extractAssertionAndReasonText,
+  evaluateCorePsychometrics,
+  validateCoreBatchOarBalance,
+} = require('../src/lib/questionGateCore.js');
 
 const BACKUPS_DIR = path.resolve(process.cwd(), 'backups');
 const QUESTIONS_MIRROR = path.join(BACKUPS_DIR, 'questions_mirror.ndjson');
@@ -96,7 +105,7 @@ function buildTopicLookup() {
 
 async function loadExistingForTopics(targetTopics) {
   const existingIds = new Set();
-  const byTopic = new Map(); // topicCode -> { counts, maxSeq: {type->num}, stems: Set[] }
+  const byTopic = new Map();
   for (const tc of targetTopics) {
     byTopic.set(tc, { total: 0, byVault: {}, maxSeq: {}, stems: [] });
   }
@@ -127,170 +136,6 @@ async function loadExistingForTopics(targetTopics) {
   }
 
   return { existingIds, byTopic };
-}
-
-const DEFAULT_ASSERTION_REASON_OPTIONS = [
-  'Both Assertion (A) and Reason (R) are true, and Reason (R) is the correct explanation of Assertion (A).',
-  'Both Assertion (A) and Reason (R) are true, but Reason (R) is NOT the correct explanation of Assertion (A).',
-  'Assertion (A) is true, but Reason (R) is false.',
-  'Assertion (A) is false, but Reason (R) is true.',
-];
-
-const AI_DRAFT_LEAK_RX = /\b(wait,?\s+let'?s\s+(?:recalculate|check|re-?check|adjust|fix|make)|let'?s\s+(?:make|set|change)\s+(?:option|options|assertion|reason|the\s+answer|a|b|c|d)\b|wait:\s*that\s+makes|oops|my\s+mistake|i\s+made\s+an?\s+error)\b/i;
-const BOILERPLATE_RX = /\(variant\s+\d+\)|\*\*\s*(?:concept|derivation|explanation|answer|solution)\s*:\s*\*\*/i;
-const BOILERPLATE_OPTION_PATTERNS = [
-  { rx: /\bCentral\s+(?:biological|scientific)\s+element\s+in\s+Chapter\b/i, reason: 'chapter boilerplate' },
-  { rx: /^\s*(?:Supports|Associated with)\s*:/i, reason: 'template prefix' },
-  { rx: /\bdead metal\b/i, reason: 'non-academic filler' },
-  { rx: /\brandom guess\b/i, reason: 'non-academic filler' },
-  { rx: /\bgrowth-irrelevant\b/i, reason: 'non-standard filler' },
-  { rx: /\bcoaching franchise\b/i, reason: 'non-academic filler' },
-  { rx: /\bforeign-currency\b/i, reason: 'non-academic filler' },
-];
-const COST_FILLER_RX = /\b(cheaper|more expensive|less expensive|least expensive|too expensive|construction costs)\b/i;
-const FINANCIAL_STEM_RX = /\b(cost|price|rupee|₹|rs\.?|profit|loss|discount|tax|income|budget|interest|80c|salary|wage|buy|sell)\b/i;
-
-function getVisibleOptionText(s) {
-  return String(s || '')
-    .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\s*\{([^}]*)\}/g, '$1')
-    .replace(/\\frac\s*\{([^}]*)\}\s*\{([^}]*)\}/g, '$1/$2')
-    .replace(/\\sqrt\s*\{([^}]*)\}/g, '√$1')
-    .replace(/\\(?:left|right|displaystyle|quad|qquad)\b/g, '')
-    .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '')
-    .replace(/[{}\\^_]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function isNumericOrMathOption(s) {
-  const vis = getVisibleOptionText(s);
-  if (/^[-+]?\d+(?:\.\d+)?(?:\s*[a-zA-Z%°/²³^]+)?$/.test(vis)) return true;
-  const longWords = vis.match(/[a-zA-Z]{4,}/g) || [];
-  return longWords.length <= 1 && /[\d√π°/=<>±×÷:]/.test(vis);
-}
-
-function extractAssertionReason(text) {
-  const m = String(text || '').match(/assertion\s*\(a\)\s*:\s*([\s\S]*?)\s*reason\s*\(r\)\s*:\s*([\s\S]*)/i);
-  if (!m) return { assertion: '', reason: '' };
-  return { assertion: m[1].trim(), reason: m[2].trim() };
-}
-
-function normVal(s) {
-  return String(s || '')
-    .toLowerCase()
-    .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '')
-    .replace(/\\text\{([^}]*)\}/g, '$1')
-    .replace(/\\mathrm\{([^}]*)\}/g, '$1')
-    .replace(/\\,/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function checkBalancedKatex(str, label, errs) {
-  const s = String(str || '');
-  const openInline = (s.match(/\\\(/g) || []).length;
-  const closeInline = (s.match(/\\\)/g) || []).length;
-  if (openInline !== closeInline) errs.push(`Unbalanced inline KaTeX \\( \\) in ${label}`);
-  const openDisp = (s.match(/\\\[/g) || []).length;
-  const closeDisp = (s.match(/\\\]/g) || []).length;
-  if (openDisp !== closeDisp) errs.push(`Unbalanced display KaTeX \\[ \\] in ${label}`);
-  const unescapedDollar = (s.match(/(?<!\\)\$/g) || []).length;
-  if (unescapedDollar > 0) errs.push(`Raw $ delimiter found in ${label} (use \\( \\))`);
-}
-
-function validateQuestion(q, topicInfo, existingStems) {
-  const errs = [];
-  if (!VALID_TYPES.has(q.type)) errs.push(`Invalid type: ${q.type}`);
-  if (!VALID_VAULTS.has(q.vault)) errs.push(`Invalid vault: ${q.vault}`);
-
-  const text = String(q.text || '').trim();
-  if (text.length < 15) errs.push('Question text too short');
-  if (BOILERPLATE_RX.test(text)) errs.push('Boilerplate heading or (Variant N) in stem');
-  if (AI_DRAFT_LEAK_RX.test(text)) errs.push('AI draft leak text in stem');
-  checkBalancedKatex(text, 'stem', errs);
-
-  const sol = String(q.solution || q.explanation || '').trim();
-  if (sol.length < 50) errs.push(`Solution too short (${sol.length} chars; min 50)`);
-  if (AI_DRAFT_LEAK_RX.test(sol)) errs.push('AI draft leak text in solution');
-  if (BOILERPLATE_RX.test(sol)) errs.push('Boilerplate heading in solution');
-  checkBalancedKatex(sol, 'solution', errs);
-
-  if (q.type === 'OAR' && (!/assertion\s*\(a\)\s*:/i.test(text) || !/reason\s*\(r\)\s*:/i.test(text))) {
-    errs.push('OAR stem must contain both "Assertion (A):" and "Reason (R):"');
-  }
-
-  if (q.type === 'OSC' || q.type === 'OMC' || q.type === 'OAR') {
-    if (!Array.isArray(q.options) || q.options.length !== 4) {
-      errs.push(`${q.type} must have 4 options`);
-    } else {
-      const rawOpts = q.type === 'OAR'
-        ? [...DEFAULT_ASSERTION_REASON_OPTIONS]
-        : q.options.map((o) => String(o).trim());
-      if (rawOpts.some((o) => !o)) errs.push('Empty option text');
-      const norm = rawOpts.map(normVal);
-      if (new Set(norm).size !== 4) errs.push('Duplicate options (normalized)');
-      rawOpts.forEach((o, idx) => checkBalancedKatex(o, `option ${idx + 1}`, errs));
-
-      // Psychometric option-length imbalance check (OSC/OMC)
-      if ((q.type === 'OSC' || q.type === 'OMC') && !rawOpts.every(isNumericOrMathOption)) {
-        const lens = rawOpts.map((s) => getVisibleOptionText(s).length);
-        for (let i = 0; i < lens.length; i++) {
-          const otherAvg = lens.filter((_, j) => j !== i).reduce((a, b) => a + b, 0) / (lens.length - 1);
-          if (otherAvg > 0 && lens[i] / otherAvg >= 2.5 && lens[i] >= 75 && lens[i] - otherAvg >= 45) {
-            errs.push(`Option length imbalance: Option ${String.fromCharCode(65 + i)} (${lens[i]} chars) is ${(lens[i] / otherAvg).toFixed(2)}x longer than others (avg ${otherAvg.toFixed(1)})`);
-          }
-        }
-      }
-
-      // Non-academic / boilerplate / cost-filler option guard (OSC/OMC)
-      if (q.type !== 'OAR') {
-        const isFinancial = FINANCIAL_STEM_RX.test(text);
-        rawOpts.forEach((opt, i) => {
-          for (const { rx, reason } of BOILERPLATE_OPTION_PATTERNS) {
-            if (rx.test(opt)) errs.push(`Boilerplate option ${String.fromCharCode(65 + i)} (${reason})`);
-          }
-          if (!isFinancial && COST_FILLER_RX.test(opt)) {
-            errs.push(`Cost-filler option ${String.fromCharCode(65 + i)} on non-financial stem`);
-          }
-        });
-      }
-    }
-    const ans = String(q.correctAnswer || '').trim().toUpperCase();
-    if (q.type === 'OMC') {
-      const parts = ans.split(',').map((s) => s.trim()).filter(Boolean);
-      if (new Set(parts).size < 2 || parts.some((p) => !['A', 'B', 'C', 'D'].includes(p))) {
-        errs.push(`Invalid OMC correctAnswer: ${q.correctAnswer}`);
-      }
-    } else if (!['A', 'B', 'C', 'D'].includes(ans)) {
-      errs.push(`Invalid ${q.type} correctAnswer: ${q.correctAnswer}`);
-    } else {
-      const rx = /(?:correct\s+(?:answer|option|choice)\s+is|corresponding\s+to|this\s+aligns\s+with|matches|yields)\s*(?:\*\*)?\s*option\s*\(?([A-D])\)?(?:\*\*)?(?:\s*[.,):]|\s*$)/gi;
-      let lastLetter = null;
-      let m;
-      while ((m = rx.exec(sol)) !== null) lastLetter = m[1].toUpperCase();
-      if (lastLetter && lastLetter !== ans) {
-        errs.push(`Solution references option ${lastLetter} but correctAnswer is ${ans}`);
-      }
-    }
-  } else if (q.type === 'OTF') {
-    const ans = String(q.correctAnswer || '').trim().toLowerCase();
-    if (!['true', 'false'].includes(ans)) errs.push(`Invalid OTF answer: ${q.correctAnswer}`);
-  } else if (q.type === 'ONE') {
-    const ans = String(q.correctAnswer || '').trim();
-    if (!/^-?\d+(\.\d+)?$/.test(ans)) errs.push(`Invalid ONE numeric answer: ${q.correctAnswer}`);
-  } else if (q.type === 'OFB') {
-    if (!String(q.correctAnswer || '').trim()) errs.push('Empty OFB answer');
-  }
-
-  const toks = tokenize(text);
-  for (const prev of existingStems) {
-    if (jaccard(toks, prev) >= 0.75) {
-      errs.push(`Near-duplicate stem detected (Jaccard >= 0.75): "${text.slice(0, 70)}..."`);
-      break;
-    }
-  }
-
-  return { errs, toks };
 }
 
 function initFirebase() {
@@ -353,7 +198,62 @@ function initFirebase() {
     const q = items[i];
     const info = topicLookup.get(q.topicCode);
     const rec = byTopic.get(q.topicCode);
-    const { errs, toks } = validateQuestion(q, info, rec.stems);
+    const errs = [];
+
+    if (!VALID_TYPES.has(q.type)) errs.push(`Invalid type: ${q.type}`);
+    if (!VALID_VAULTS.has(q.vault)) errs.push(`Invalid vault: ${q.vault}`);
+
+    const text = String(q.text || '').trim();
+    if (text.length < 15) errs.push('Question text too short');
+
+    // Canonicalize OAR options & extract assertion/reason before passing to the single canonical gate
+    const sol = String(q.solution || q.explanation || '').trim();
+    const oarExtra = q.type === 'OAR'
+      ? {
+          options: [...DEFAULT_ASSERTION_REASON_OPTIONS],
+          ...(q.assertion && q.reason ? { assertion: String(q.assertion).trim(), reason: String(q.reason).trim() } : extractAssertionAndReasonText(text)),
+          correctAnswers: [String(q.correctAnswer || '').trim().toUpperCase()],
+        }
+      : {};
+
+    const normalizedOptions = q.type === 'OAR'
+      ? [...DEFAULT_ASSERTION_REASON_OPTIONS]
+      : q.type === 'OTF'
+        ? (Array.isArray(q.options) ? q.options.map((o) => String(o).trim()) : ['True', 'False'])
+        : (Array.isArray(q.options) ? q.options.map((o) => String(o).trim()) : []);
+
+    // Block type-in objective questions (matches API handler line 705)
+    if (q.type !== 'OAR' && q.type !== 'OFB' && normalizedOptions.length < 2) {
+      errs.push(`${q.type} must have at least 2 options (type-in objective questions are disabled; use 4 options).`);
+    }
+
+    const candidate = {
+      ...q,
+      text,
+      solution: sol,
+      explanation: sol,
+      options: normalizedOptions,
+      correctAnswer: q.type === 'OTF'
+        ? String(q.correctAnswer || '').trim().toLowerCase()
+        : (q.type === 'OSC' || q.type === 'OMC' || q.type === 'OAR')
+          ? String(q.correctAnswer || '').trim().toUpperCase()
+          : String(q.correctAnswer || '').trim(),
+      ...oarExtra,
+    };
+
+    // Single Canonical Gate (same core as Create QB AI / JSON / API)
+    const gate = evaluateCorePsychometrics(candidate, q.type, { minSolutionLength: 50 });
+    if (!gate.passed) errs.push(...gate.errors);
+
+    // Near-duplicate check against local mirror + current batch
+    const toks = tokenize(text);
+    for (const prev of rec.stems) {
+      if (jaccard(toks, prev) >= 0.75) {
+        errs.push(`Near-duplicate stem detected (Jaccard >= 0.75): "${text.slice(0, 70)}..."`);
+        break;
+      }
+    }
+
     if (errs.length) {
       console.error(`[#${i}] ${q.topicCode} ${q.type}: ${errs.join(' | ')}`);
       errorCount++;
@@ -362,9 +262,7 @@ function initFirebase() {
 
     const nextSeq = (rec.maxSeq[q.type] || 0) + 1;
     rec.maxSeq[q.type] = nextSeq;
-    const seqStr = String(nextSeq).padStart(3, '0');
-    const questionCode = `${q.topicCode}-${q.type}-${seqStr}`;
-    let docId = questionCode;
+    let docId = `${q.topicCode}-${q.type}-${String(nextSeq).padStart(3, '0')}`;
     if (existingIds.has(docId)) {
       let k = nextSeq + 1;
       while (existingIds.has(`${q.topicCode}-${q.type}-${String(k).padStart(3, '0')}`)) k++;
@@ -376,7 +274,6 @@ function initFirebase() {
     rec.total++;
     rec.byVault[q.vault] = (rec.byVault[q.vault] || 0) + 1;
 
-    const sol = String(q.solution || q.explanation).trim();
     const docData = {
       questionCode: docId,
       board: info.board,
@@ -403,24 +300,12 @@ function initFirebase() {
       marks: q.marks || 4,
       status: 'active',
       isLegacy: false,
-      text: String(q.text).trim(),
-      correctAnswer: q.type === 'OTF'
-        ? String(q.correctAnswer).trim().toLowerCase()
-        : (q.type === 'OSC' || q.type === 'OMC' || q.type === 'OAR')
-          ? String(q.correctAnswer).trim().toUpperCase()
-          : String(q.correctAnswer).trim(),
+      text,
+      correctAnswer: candidate.correctAnswer,
       solution: sol,
       explanation: sol,
-      ...(q.type === 'OAR'
-        ? {
-            options: [...DEFAULT_ASSERTION_REASON_OPTIONS],
-            ...extractAssertionReason(q.text),
-            correctAnswers: [String(q.correctAnswer).trim().toUpperCase()],
-          }
-        : Array.isArray(q.options)
-          ? { options: q.options.map((o) => String(o).trim()) }
-          : {}),
-      ...(q.type === 'OTF' && !Array.isArray(q.options) ? { options: ['True', 'False'] } : {}),
+      options: normalizedOptions,
+      ...(q.type === 'OAR' ? { assertion: candidate.assertion, reason: candidate.reason, correctAnswers: candidate.correctAnswers } : {}),
       createdAt: nowIso,
       updatedAt: nowIso,
     };
@@ -428,28 +313,19 @@ function initFirebase() {
     prepared.push({ id: docId, data: docData });
   }
 
-  // Batch-level OAR answer-key skew guard (<= 50% 'A' when >= 4 OARs per topic)
-  const oarDist = {};
-  for (const p of prepared) {
-    if (p.data.type !== 'OAR') continue;
-    const tc = p.data.topicCode;
-    if (!oarDist[tc]) oarDist[tc] = { A: 0, B: 0, C: 0, D: 0 };
-    if (oarDist[tc][p.data.correctAnswer] !== undefined) oarDist[tc][p.data.correctAnswer]++;
-  }
-  for (const [tc, dist] of Object.entries(oarDist)) {
-    const total = dist.A + dist.B + dist.C + dist.D;
-    if (total >= 4 && dist.A / total > 0.5) {
-      console.error(`OAR answer-key skew in ${tc}: ${dist.A}/${total} (${Math.round((dist.A / total) * 100)}%) are 'A'. Max allowed is 50%.`);
-      errorCount++;
-    }
+  // Canonical batch-level OAR skew gate
+  const oarErrors = validateCoreBatchOarBalance(prepared.map((p) => p.data), (q) => q.type);
+  for (const e of oarErrors) {
+    console.error(e);
+    errorCount++;
   }
 
   if (errorCount > 0) {
-    console.error(`\nValidation failed with ${errorCount} error(s). Aborting upload (0 Firestore writes).`);
+    console.error(`\nCanonical gate failed with ${errorCount} error(s). Aborting upload (0 Firestore writes).`);
     process.exit(1);
   }
 
-  console.log(`Validated ${prepared.length} new question(s) (0 Firestore reads).`);
+  console.log(`Validated ${prepared.length} new question(s) via questionGateCore.js (0 Firestore reads).`);
   for (const [tc, rec] of byTopic.entries()) {
     console.log(`  ${tc} -> projected total: ${rec.total} ${JSON.stringify(rec.byVault)}`);
   }
@@ -462,13 +338,11 @@ function initFirebase() {
   const { admin, db } = initFirebase();
   const ts = admin.firestore.Timestamp.now();
 
-  // Save rollback manifest (ids added)
   const slug = [...targetTopics].join('_').slice(0, 40).replace(/[^a-zA-Z0-9_-]/g, '-');
   const snapDir = path.join(SNAPSHOTS_DIR, `populate_${slug}_${new Date().toISOString().replace(/[:.]/g, '-')}`);
   fs.mkdirSync(snapDir, { recursive: true });
   fs.writeFileSync(path.join(snapDir, 'added_ids.json'), JSON.stringify(prepared.map((p) => p.id), null, 2));
 
-  // Write in batches of 400
   let written = 0;
   for (let i = 0; i < prepared.length; i += 400) {
     const chunk = prepared.slice(i, i + 400);
@@ -484,7 +358,6 @@ function initFirebase() {
     written += chunk.length;
   }
 
-  // Append to local questions mirror + update meta
   const appendLines = prepared.map((p) => JSON.stringify(p)).join('\n') + '\n';
   fs.appendFileSync(QUESTIONS_MIRROR, appendLines);
   const meta = JSON.parse(fs.readFileSync(QUESTIONS_META, 'utf8'));
