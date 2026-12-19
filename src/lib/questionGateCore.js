@@ -27,6 +27,13 @@ const COST_FILLER_RX = /\b(cheaper|more expensive|less expensive|least expensive
 const FINANCIAL_STEM_RX = /\b(cost|price|rupee|₹|rs\.?|profit|loss|discount|tax|income|budget|interest|80c|salary|wage|buy|sell)\b/i;
 const AI_DRAFT_LEAK_RX = /\b(wait,?\s+let'?s\s+(?:recalculate|check|re-?check|adjust|fix|make)|let'?s\s+(?:make|set|change)\s+(?:option|options|assertion|reason|the\s+answer|a|b|c|d)\b|wait:\s*that\s+makes|oops|my\s+mistake|i\s+made\s+an?\s+error)\b/i;
 const BOILERPLATE_STEM_RX = /\(variant\s+\d+\)|\*\*\s*(?:concept|derivation|explanation|answer|solution)\s*:\s*\*\*/i;
+const DANGLING_REF_PATTERNS = [
+  { rx: /\b(?:in|from|using|of|for)\s+the\s+(?:problem|question|example|circuit|scenario|situation|case|calculation|exercise|experiment)\s+above\b/i, reason: 'references "the problem/question above"' },
+  { rx: /\b(?:in|from|using|of|for|refer(?:ring)?\s+to)\s+the\s+(?:previous|preceding|earlier|prior|last)\s+(?:question|problem|example|part|item|step|exercise|circuit|experiment)\b/i, reason: 'references "the previous/preceding question"' },
+  { rx: /\b(?:from|using|based\s+on)\s+the\s+(?:above|previous|preceding)\s+(?:answer|result|value|data|information|solution|equation|formula|setup)\b/i, reason: 'depends on a previous/above result' },
+  { rx: /\b(?:in|for|using)\s+the\s+same\s+(?:circuit|problem|question|example|setup|experiment|scenario|battery|pentagon|hexagon|triangle|polygon|quadrilateral)\b/i, reason: 'depends on "the same <object/problem>" from another question' },
+  { rx: /\b(?:in|from|refer\s+to|using)\s+(?:question\s+\d+|Q\.\s*\d+)\b/i, reason: 'references another question by number' },
+];
 const SUBJECTIVE_TYPES = new Set(['SDF', 'SLP', 'SSA', 'SSR', 'SSN', 'SLA', 'SLN']);
 
 function getOptionText(opt) {
@@ -133,6 +140,14 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
   }
   if (textStr && BOILERPLATE_STEM_RX.test(textStr)) {
     errors.push('Boilerplate heading or "(Variant N)" suffix detected in question stem.');
+  }
+  if (textStr) {
+    for (const { rx, reason } of DANGLING_REF_PATTERNS) {
+      if (rx.test(textStr)) {
+        errors.push(`Dangling cross-question reference detected (${reason}). Every question must be 100% self-contained.`);
+        break;
+      }
+    }
   }
   if (textStr) checkBalancedKatex(textStr, 'stem', errors);
 
