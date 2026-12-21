@@ -1,6 +1,7 @@
 import { adminDb } from '@/lib/firebase/admin';
 import { QuestionItem } from '@/types/question.types';
 import { deriveTopicCodeFromQuestionCode, isQuestionQuarantined, normalizeTopicCode } from '@/lib/questionTypes';
+import { getCachedSyllabusTopicsMap } from '@/lib/syllabusServerUtils';
 import { getCanonicalBoardCode, getCanonicalSubjectCode } from '@/lib/syllabusUtils';
 
 export class QuestionRepository {
@@ -162,27 +163,68 @@ export class QuestionRepository {
   }
 
   private static async resolveQuestionsByTopic(topicCode: string): Promise<QuestionItem[]> {
-    // Path 1: canonical — questions saved with topicCode field
+    // Load cached syllabus metadata (0 Firestore reads) so grouped parent Mastery Units
+    // combine direct + grouped-child questions while EXCLUDING standalone child subtopics.
+    let standaloneChildCodes = new Set<string>();
+    let isStandaloneUnit = false;
+    try {
+      const sylMap = await getCachedSyllabusTopicsMap();
+      const selfMeta = sylMap.get(topicCode);
+      isStandaloneUnit = selfMeta?.isStandaloneMastery === true;
+      if (!isStandaloneUnit && selfMeta && Array.isArray(selfMeta.subtopics)) {
+        for (const st of selfMeta.subtopics) {
+          if (st && typeof st === 'object' && st.isStandaloneMastery === true) {
+            const stCode = st.subtopicCode || st.topicCode || (
+              selfMeta.boardCode && selfMeta.class && selfMeta.subjectCode && selfMeta.chapterNumber && (st.number || st.topicNumber)
+                ? `${selfMeta.boardCode}-${selfMeta.class}-${selfMeta.subjectCode}-${selfMeta.chapterNumber}-${st.number || st.topicNumber}`
+                : ''
+            );
+            if (stCode) standaloneChildCodes.add(String(stCode).trim());
+          }
+        }
+      }
+    } catch {
+      // Non-fatal fallback: keep default hierarchy matching
+    }
+
+    const combinedMap = new Map<string, QuestionItem>();
+
+    // Path 1: canonical — questions saved directly on topicCode
     try {
       const exact = await this.collection
         .where('topicCode', '==', topicCode)
         .limit(500)
         .get();
-      if (!exact.empty) return exact.docs.map(d => ({ id: d.id, ...d.data() } as QuestionItem));
+      if (!exact.empty) {
+        exact.docs.forEach(d => combinedMap.set(d.id, { id: d.id, ...d.data() } as QuestionItem));
+      }
     } catch (e) {
       console.warn('getQuestionsByTopic: topicCode query failed', e);
     }
 
-    // Path 1.2: subtopics indexed with topicCode field (e.g. parent 5.1 -> subtopics 5.1.1, 5.1.2)
-    try {
-      const subtopicRange = await this.collection
-        .where('topicCode', '>=', topicCode + '.')
-        .where('topicCode', '<=', topicCode + '.\uf8ff')
-        .limit(500)
-        .get();
-      if (!subtopicRange.empty) return subtopicRange.docs.map(d => ({ id: d.id, ...d.data() } as QuestionItem));
-    } catch (e) {
-      console.warn('getQuestionsByTopic: topicCode subtopic range query failed', e);
+    // Path 1.2: grouped child subtopics (skip when querying a standalone subtopic unit)
+    if (!isStandaloneUnit) {
+      try {
+        const subtopicRange = await this.collection
+          .where('topicCode', '>=', topicCode + '.')
+          .where('topicCode', '<=', topicCode + '.\uf8ff')
+          .limit(500)
+          .get();
+        if (!subtopicRange.empty) {
+          subtopicRange.docs.forEach(d => {
+            const data = d.data();
+            const qTc = String(data.topicCode || '').trim();
+            if (standaloneChildCodes.has(qTc)) return; // Strictly keep standalone subtopics in their own pool
+            combinedMap.set(d.id, { id: d.id, ...data } as QuestionItem);
+          });
+        }
+      } catch (e) {
+        console.warn('getQuestionsByTopic: topicCode subtopic range query failed', e);
+      }
+    }
+
+    if (combinedMap.size > 0) {
+      return Array.from(combinedMap.values());
     }
 
     // Path 1.5: query by prefix scan (for questions stored with topic code as prefix)
