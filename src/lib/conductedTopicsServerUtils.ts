@@ -28,6 +28,36 @@ export function resolveLeafTopicCodes(codes: Iterable<string>): Set<string> {
 }
 
 /**
+ * SSOT Mastery Unit Resolver:
+ * Maps each conducted topic/subtopic code to its canonical `masteryUnitCode`
+ * (parent Topic code when grouped; own subtopic code when `isStandaloneMastery === true`).
+ * Falls back cleanly to `resolveLeafTopicCodes` when no syllabus map is supplied.
+ */
+export function resolveMasteryUnitCodes(
+  codes: Iterable<string>,
+  syllabusTopicsMap?: Map<string, any>
+): Set<string> {
+  const leaves = resolveLeafTopicCodes(codes);
+  if (!syllabusTopicsMap || syllabusTopicsMap.size === 0) {
+    return leaves;
+  }
+  const units = new Set<string>();
+  leaves.forEach(code => {
+    const meta = syllabusTopicsMap.get(code);
+    if (meta && meta.masteryUnitCode) {
+      units.add(String(meta.masteryUnitCode).trim());
+    } else if (meta && meta.isStandaloneMastery === true) {
+      units.add(code);
+    } else if (meta && meta.parentTopicCode) {
+      units.add(String(meta.parentTopicCode).trim());
+    } else {
+      units.add(code);
+    }
+  });
+  return new Set(Array.from(units).sort());
+}
+
+/**
  * SINGLE SOURCE OF TRUTH (SSOT): Batch Conducted Topics Resolver.
  * Resolves the canonical set of unique curriculum leaf topic codes released through conducted exams
  * for each given batch ID. Results are cached in-memory for 60 seconds (Rule W).
@@ -42,7 +72,7 @@ export async function getConductedTopicCodesForBatches(
 
   const memMissBatchIds: string[] = [];
   cleanBatchIds.forEach(bId => {
-    const cacheKey = `batch_conducted_topics_v3_${bId}`;
+    const cacheKey = `batch_conducted_topics_v4_${bId}`;
     if (!options.bypassCache) {
       const cached = getFromCache<string[]>(cacheKey);
       if (cached && Array.isArray(cached)) {
@@ -61,7 +91,7 @@ export async function getConductedTopicCodesForBatches(
   if (!options.bypassCache) {
     await Promise.all(
       memMissBatchIds.map(async bId => {
-        const cacheKey = `batch_conducted_topics_v3_${bId}`;
+        const cacheKey = `batch_conducted_topics_v4_${bId}`;
         const persisted = await ReportCacheManager.getReport<string[]>(cacheKey);
         if (persisted && Array.isArray(persisted)) {
           setInCache(cacheKey, persisted, 60000);
