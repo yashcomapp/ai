@@ -290,3 +290,12 @@
   1. **Auto-Sync Incrementally**: Call `await loadSyncedMirror()` (or run `node scripts/questions-mirror.js sync`) so `backups/questions_mirror.ndjson` pulls ONLY questions created or updated since `lastSyncedAt` (~0 reads when nothing changed).
   2. **Audit Locally (0 Reads)**: Run all inspection, filtering, and dry-run logic in-memory against `backups/questions_mirror.ndjson` and output a `patches.json` array (`[{ id, updates }]`).
   3. **Targeted Apply & Sync**: Run `node scripts/questions-mirror.js apply patches.json` (or `applyPatches(file)`), which backs up ONLY the affected `docId`s, writes updates to Firestore, and patches the local mirror in-place.
+
+### AB. Single Canonical Question Schema & Mandatory Full-Bank Audit Gate (`src/lib/canonicalQuestion.js` & `scripts/audit-bank.js`)
+- **Rule**: Every question created or mutated MUST pass through `canonicalizeQuestion()` in [`src/lib/canonicalQuestion.js`](file:///c:/Users/Admin/.gemini/antigravity/scratch/los-next/src/lib/canonicalQuestion.js), eliminating duplicate contradictory fields permanently:
+  - `options`: flat `string[]` in exact `A, B, C, D` positional order (`OTF`: `["True", "False"]`; `OAR`: `DEFAULT_ASSERTION_REASON_OPTIONS`).
+  - `correctAnswer`: `"A"|"B"|"C"|"D"` (`OTF`: `"A"|"B"`; `OMC`: sorted `"A, B, C"`).
+  - `correctAnswers`: present **ONLY** on `OMC` (sorted letter array); omitted on single-choice types (`OSC`, `OAR`, `OTF`).
+  - `numericalValue`: omitted on non-type-in questions (all 4-option `ONE`/`OFB` convert to `OSC`).
+  - `solution`: single canonical solution text; `explanation` is omitted after KaTeX-preserving reconciliation.
+- **Mandatory Verification**: After ANY Question Bank mutation or batch upload, run `node scripts/audit-bank.js` (0 Firestore reads, checks all ~117k mirror docs). Never report a batch or cleanup as done unless `totalCritical === 0`, and always report advisory counts honestly.
