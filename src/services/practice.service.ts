@@ -52,6 +52,7 @@ export class PracticeService {
     mastery: number;
     completedPractices: number;
     hasNumericalFocus?: boolean;
+    weakSubtopicCodes?: string[];
   }): {
     selected: any[];
     missingRequirements: any[];
@@ -63,7 +64,9 @@ export class PracticeService {
       mastery,
       completedPractices,
       hasNumericalFocus = false,
+      weakSubtopicCodes = [],
     } = params;
+    const weakSubtopicSet = new Set(weakSubtopicCodes.map(c => String(c || '').trim()).filter(Boolean));
 
     if (!allQuestions || allQuestions.length === 0 || targetSize <= 0) {
       return { selected: [], missingRequirements: [] };
@@ -141,6 +144,7 @@ export class PracticeService {
     const selected: any[] = [];
     const selectedIds = new Set<string>();
     const typeCounts: Record<string, number> = {};
+    const subtopicCounts: Record<string, number> = {};
     const oarAnswerCounts: Record<string, number> = { A: 0, B: 0, C: 0, D: 0 };
 
     const annotatedPool = allQuestions.map((q: any) => {
@@ -224,6 +228,23 @@ export class PracticeService {
           }
         }
 
+        // 7. Subtopic Stratification & Weak-Subtopic Targeting
+        // For grouped Mastery Units containing multiple subtopic tags, ensure broad coverage
+        // in Set 1 and boost missed subtopics in Set 2 (no-op when all questions share 1 tag).
+        const itemSubCode = String(item.q.subtopicCode || item.q.topicCode || '').trim();
+        if (itemSubCode) {
+          const seenSubCount = subtopicCounts[itemSubCode] || 0;
+          if (completedPractices === 0) {
+            // Set 1 baseline: favor uncovered subtopics first
+            if (seenSubCount === 0) score += 28;
+            else if (seenSubCount >= 2) score -= 18;
+          } else if (weakSubtopicSet.size > 0) {
+            // Set 2 adaptive: prioritize subtopics missed previously
+            if (weakSubtopicSet.has(itemSubCode)) score += seenSubCount < 2 ? 32 : 8;
+            else if (seenSubCount >= 1) score -= 14;
+          }
+        }
+
         // Small jitter for variety across students
         score += Math.random() * 6;
         return { item, score };
@@ -234,6 +255,10 @@ export class PracticeService {
       selected.push(chosen.q);
       selectedIds.add(chosen.q.id);
       typeCounts[chosen.qType] = (typeCounts[chosen.qType] || 0) + 1;
+      const chosenSubCode = String(chosen.q.subtopicCode || chosen.q.topicCode || '').trim();
+      if (chosenSubCode) {
+        subtopicCounts[chosenSubCode] = (subtopicCounts[chosenSubCode] || 0) + 1;
+      }
       if (chosen.qType === 'OAR' && chosen.psych.oarAnswer) {
         oarAnswerCounts[chosen.psych.oarAnswer] = (oarAnswerCounts[chosen.psych.oarAnswer] || 0) + 1;
       }
@@ -533,7 +558,7 @@ export class PracticeService {
     const resolvedTopicName = topicName;
 
     const fallbackClassification = 'standard';
-    const fallbackTargetQuestions = sData?.targetQuestions || 90;
+    const fallbackTargetQuestions = sData?.targetQuestions || 65;
     const fallbackRequiredConfidence = sData?.requiredConfidence || getRequiredConfidence(fallbackClassification, fallbackTargetQuestions);
 
     const totalDuration = Number(durationSpent) || 0;

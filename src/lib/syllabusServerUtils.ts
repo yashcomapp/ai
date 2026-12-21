@@ -2,6 +2,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { getCachedSyllabus, getFromCache, setInCache } from '@/lib/firebase/cache';
 import { getCanonicalClass, buildSyllabusHierarchyFromDocs, getCanonicalBoardName, getCanonicalBoardCode } from './syllabusUtils';
 import { cleanStringForMatch } from './questionTypes';
+import { getMasteryUnitQuota } from './syllabusStats';
 
 /**
  * Cached SSOT helper to group syllabus documents by canonical class (or fetch for a single class).
@@ -89,10 +90,13 @@ export async function getCachedSyllabusTopicsMap(classCodes: string[] = []): Pro
         const tCode = t.topicCode || `${boardCode}-${classNum}-${subjectCode}-${chNum}-${tNum}`;
         const subtopics = Array.isArray(t.subtopics) ? t.subtopics : [];
         const hasSubs = subtopics.length > 0;
-        const subtopicsSum = hasSubs
-          ? subtopics.reduce((acc: number, s: any) => acc + (Number(s?.targetQuestions) || 65), 0)
-          : 0;
-        const topicTarget = hasSubs ? subtopicsSum : (Number(t.targetQuestions) || 65);
+        const groupedCount = subtopics.filter(
+          (s: any) => !(s && typeof s === 'object' && s.isStandaloneMastery === true)
+        ).length;
+        const unitQuota = getMasteryUnitQuota(groupedCount || 1);
+        const topicTarget = hasSubs
+          ? (groupedCount > 0 ? unitQuota.total : 0)
+          : (Number(t.targetQuestions) || unitQuota.total);
         const topicClassification = 'standard';
 
         const tObj = {
@@ -114,6 +118,9 @@ export async function getCachedSyllabusTopicsMap(classCodes: string[] = []): Pro
           subject: subjectName,
           targetQuestions: topicTarget,
           totalQuestions: topicTarget,
+          examQuota: hasSubs && groupedCount === 0 ? 0 : unitQuota.exam,
+          practiceQuota: hasSubs && groupedCount === 0 ? 0 : unitQuota.practice,
+          groupedSubtopicCount: groupedCount,
           topicClassification,
           hasSubtopics: hasSubs,
           subtopics
@@ -125,18 +132,22 @@ export async function getCachedSyllabusTopicsMap(classCodes: string[] = []): Pro
           const st = subtopics[sIdx];
           let subNum = '';
           let subName = '';
-          let subTarget = 80;
+          let isStandaloneMastery = false;
+          let subTarget = 65;
           let subClassification = 'standard';
 
           if (typeof st === 'string') {
             subNum = `${tNum}.${sIdx + 1}`;
             subName = st.trim();
-            subTarget = 80;
+            subTarget = 65;
             subClassification = 'standard';
           } else if (st && typeof st === 'object') {
             subNum = st.topicNumber ? String(st.topicNumber) : (st.number ? String(st.number) : `${tNum}.${sIdx + 1}`);
             subName = st.name || st.title || '';
-            subTarget = Number(st.targetQuestions) || 65;
+            isStandaloneMastery = st.isStandaloneMastery === true;
+            subTarget = isStandaloneMastery
+              ? (Number(st.targetQuestions) || 65)
+              : 0; // Grouped subtopics roll into parent Topic's scaled quota
             subClassification = 'standard';
           }
 
@@ -146,6 +157,8 @@ export async function getCachedSyllabusTopicsMap(classCodes: string[] = []): Pro
           const subObj = {
             topicCode: subCode,
             parentTopicCode: tCode,
+            masteryUnitCode: isStandaloneMastery ? subCode : tCode,
+            isStandaloneMastery,
             topicNumber: subNum,
             topicName: subName,
             name: subName,

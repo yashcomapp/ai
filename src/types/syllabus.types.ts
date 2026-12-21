@@ -12,6 +12,12 @@ export interface Subtopic {
   tests?: any[];
   targetQuestions?: number;
   topicClassification?: string;
+  /**
+   * When true, this subtopic acts as its own independent Mastery Unit
+   * (own quota, own mastery dot, own 2x6 practice sets).
+   * When false/omitted (default), it groups under its parent Topic.
+   */
+  isStandaloneMastery?: boolean;
   [key: string]: any;
 }
 

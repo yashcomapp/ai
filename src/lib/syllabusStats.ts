@@ -12,6 +12,90 @@ export const SSOT_VAULT_QUOTAS = {
   practice: 30,
 } as const;
 
+/**
+ * Canonical scaled two-vault quota for a Mastery Unit based on how many
+ * grouped subtopics (n) roll up into it. Capped at n = 4 to prevent bloat.
+ *   n = 1 (or Standalone): 35E / 30P =  65
+ *   n = 2:                 50E / 40P =  90
+ *   n = 3:                 65E / 50P = 115
+ *   n >= 4:                80E / 60P = 140
+ */
+export function getMasteryUnitQuota(groupedSubtopicCount: number = 1): {
+  exam: number;
+  practice: number;
+  total: number;
+} {
+  const n = Math.min(4, Math.max(1, Math.floor(groupedSubtopicCount || 1)));
+  const exam = SSOT_VAULT_QUOTAS.exam + (n - 1) * 15;
+  const practice = SSOT_VAULT_QUOTAS.practice + (n - 1) * 10;
+  return { exam, practice, total: exam + practice };
+}
+
+export interface MasteryUnitDescriptor {
+  unitCode: string;
+  kind: 'topic_grouped' | 'subtopic_standalone';
+  parentTopicCode: string;
+  groupedSubtopicCodes: string[];
+  quota: { exam: number; practice: number; total: number };
+}
+
+/**
+ * Splits a Topic into its canonical Mastery Units:
+ *  - Any subtopic with `isStandaloneMastery === true` becomes its own standalone unit (65 Qs).
+ *  - Remaining grouped subtopics (or a topic with no subtopics) roll into the parent Topic unit
+ *    with a scaled quota (`65 / 90 / 115 / 140`).
+ */
+export function resolveTopicMasteryUnits(
+  topic: any,
+  canonicalTopicPrefix: string,
+  chapterNumber: string | number
+): MasteryUnitDescriptor[] {
+  const chapNumStr = String(chapterNumber ?? '').trim();
+  const topNumStr = String(topic?.topicNumber ?? topic?.number ?? '').trim();
+  const parentTopicCode = String(
+    topic?.topicCode || `${canonicalTopicPrefix}-${chapNumStr}-${topNumStr}`
+  ).trim();
+
+  const rawSubs = Array.isArray(topic?.subtopics) ? topic.subtopics : [];
+  const groupedCodes: string[] = [];
+  const standaloneUnits: MasteryUnitDescriptor[] = [];
+
+  rawSubs.forEach((sub: any, idx: number) => {
+    const isObj = sub && typeof sub === 'object';
+    const subNum = isObj
+      ? String(sub.topicNumber ?? sub.number ?? `${topNumStr}.${idx + 1}`).trim()
+      : `${topNumStr}.${idx + 1}`;
+    const subCode = isObj
+      ? String(sub.subtopicCode || sub.topicCode || `${canonicalTopicPrefix}-${chapNumStr}-${subNum}`).trim()
+      : `${canonicalTopicPrefix}-${chapNumStr}-${subNum}`;
+
+    if (isObj && sub.isStandaloneMastery === true) {
+      standaloneUnits.push({
+        unitCode: subCode,
+        kind: 'subtopic_standalone',
+        parentTopicCode,
+        groupedSubtopicCodes: [],
+        quota: getMasteryUnitQuota(1),
+      });
+    } else {
+      groupedCodes.push(subCode);
+    }
+  });
+
+  const units: MasteryUnitDescriptor[] = [];
+  if (rawSubs.length === 0 || groupedCodes.length > 0) {
+    units.push({
+      unitCode: parentTopicCode,
+      kind: 'topic_grouped',
+      parentTopicCode,
+      groupedSubtopicCodes: groupedCodes,
+      quota: getMasteryUnitQuota(groupedCodes.length || 1),
+    });
+  }
+
+  return [...units, ...standaloneUnits];
+}
+
 export interface VaultCounts {
   exam: { objective: number; subjective: number };
   practice: { objective: number; subjective: number };
@@ -55,20 +139,28 @@ export interface SyllabusStatsDoc {
 }
 
 /**
- * Returns true if a topic's vaultCounts satisfy the unified 35 Exam / 30 Practice SSOT quota (65 total).
+ * Returns true if a Mastery Unit's rolled-up vaultCounts satisfy its scaled two-vault SSOT quota.
  */
-export function isTopicQtyCompliant(vc?: VaultCounts): boolean {
+export function isMasteryUnitQtyCompliant(
+  vc?: VaultCounts,
+  groupedSubtopicCount: number = 1
+): boolean {
   if (!vc) return false;
+  const quota = getMasteryUnitQuota(groupedSubtopicCount);
   const exam = (vc.exam?.objective || 0) + (vc.exam?.subjective || 0);
   const practice =
     (vc.practice?.objective || 0) +
     (vc.practice?.subjective || 0) +
     (vc.foundation?.objective || 0) +
     (vc.foundation?.subjective || 0);
-  return (
-    exam >= SSOT_VAULT_QUOTAS.exam &&
-    practice >= SSOT_VAULT_QUOTAS.practice
-  );
+  return exam >= quota.exam && practice >= quota.practice;
+}
+
+/**
+ * Returns true if a topic's vaultCounts satisfy the unified 35 Exam / 30 Practice SSOT quota (65 total).
+ */
+export function isTopicQtyCompliant(vc?: VaultCounts): boolean {
+  return isMasteryUnitQtyCompliant(vc, 1);
 }
 
 const SKIP_OPT_MATCH_TYPES = new Set([
