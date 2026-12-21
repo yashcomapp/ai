@@ -30,7 +30,7 @@ import {
 } from '@/lib/dashboardMetrics';
 import { getCachedSyllabusTopicsMap } from '@/lib/syllabusServerUtils';
 import { getAssignmentsForBatches } from '@/services/exam.service';
-import { getConductedTopicCodesForBatches, getConductedTopicCodesForStudent, resolveLeafTopicCodes } from '@/lib/conductedTopicsServerUtils';
+import { getConductedTopicCodesForBatches, getConductedTopicCodesForStudent, resolveLeafTopicCodes, resolveMasteryUnitCodes } from '@/lib/conductedTopicsServerUtils';
 
 export { MASTERY_THRESHOLDS };
 
@@ -1554,7 +1554,7 @@ export class QuotientService {
       if (directTopics) {
         directTopics.forEach(t => rawAssignedSet.add(t));
       }
-      const assignedTopicsSet = resolveLeafTopicCodes(rawAssignedSet);
+      const assignedTopicsSet = resolveMasteryUnitCodes(rawAssignedSet, batchSyllabusTopicsMap);
 
       resultsMap[code] = this.computeStudentQuotientScore(
         code,

@@ -13,7 +13,7 @@ import { QuotientResult } from '@/types/quotient.types';
 import { chunkArray } from '@/lib/firestoreUtils';
 import { getCachedBatches } from '@/lib/firebase/cache';
 import { ChunkedBatch } from '@/lib/firebase/batch';
-import { getConductedTopicCodesForBatches, resolveLeafTopicCodes, resolveMasteryUnitCodes } from '@/lib/conductedTopicsServerUtils';
+import { getConductedTopicCodesForBatches, resolveMasteryUnitCodes } from '@/lib/conductedTopicsServerUtils';
 import { calculateUnifiedMetrics } from '@/lib/dashboardMetrics';
 import { getBulkMasterySummaries } from '@/lib/studentMasterySummary';
 import { getCachedSyllabusTopicsMap, fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';

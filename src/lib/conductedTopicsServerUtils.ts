@@ -4,6 +4,7 @@ import { ReportCacheManager } from '@/lib/reportCache';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { normalizeTopicCode, deriveTopicCodeFromQuestionCode } from '@/lib/questionTypes';
 import { isExamConductedOrPast } from '@/lib/dashboardMetrics';
+import { getCachedSyllabusTopicsMap } from '@/lib/syllabusServerUtils';
 
 /**
  * Validates whether a topic code is in canonical standard format:
@@ -253,13 +254,14 @@ export async function getConductedTopicCodesForBatches(
         }
       });
 
-      const leafTopics = resolveLeafTopicCodes(rawTopicCodes);
+      const syllabusTopicsMap = await getCachedSyllabusTopicsMap();
+      const leafTopics = resolveMasteryUnitCodes(rawTopicCodes, syllabusTopicsMap);
       result.set(bId, leafTopics);
 
       // Cache for 60s in-memory + 10m persistent Firestore cache across instances
       const leafArr = Array.from(leafTopics);
-      setInCache(`batch_conducted_topics_v3_${bId}`, leafArr, 60000);
-      await ReportCacheManager.setReport(`batch_conducted_topics_v3_${bId}`, leafArr, 600);
+      setInCache(`batch_conducted_topics_v4_${bId}`, leafArr, 60000);
+      await ReportCacheManager.setReport(`batch_conducted_topics_v4_${bId}`, leafArr, 600);
     })
   );
 
@@ -397,7 +399,8 @@ export async function getConductedTopicCodesForStudent(params: {
     }
   }
 
-  const finalLeafTopics = resolveLeafTopicCodes(combinedTopics);
+  const syllabusTopicsMap = await getCachedSyllabusTopicsMap();
+  const finalLeafTopics = resolveMasteryUnitCodes(combinedTopics, syllabusTopicsMap);
   setInCache(cacheKey, Array.from(finalLeafTopics), 60000);
   return finalLeafTopics;
 }
