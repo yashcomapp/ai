@@ -230,6 +230,29 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
     errors.push('One or more options have empty text.');
   }
 
+  // Literal placeholder options ("Option 1", "Option 2", "Option A", etc.)
+  const placeholderIdx = optTexts.findIndex((t) => /^\s*Option\s+[1-4A-D]\s*$/i.test(t));
+  if (placeholderIdx >= 0) {
+    errors.push(`Placeholder option detected at Option ${String.fromCharCode(65 + placeholderIdx)}: "${optTexts[placeholderIdx]}". Replace with a real distractor.`);
+  }
+
+  // questionCode type-token must agree with stored type
+  const qCodeStr = String(q.questionCode || q.id || '').trim();
+  const qCodeTypeMatch = qCodeStr.match(/-([A-Z]{3})-\d+$/);
+  if (qCodeTypeMatch && ['OMC', 'OAR', 'OTF', 'OFB', 'ONE'].includes(qCodeTypeMatch[1]) && qCodeTypeMatch[1] !== cType) {
+    errors.push(`Type mismatch: questionCode encodes "${qCodeTypeMatch[1]}" but question type is "${cType}".`);
+  }
+
+  // Multi-select wording cannot be stored as non-OMC
+  if (cType !== 'OMC' && /\b(select all that apply|choose all that apply|mark all that apply|tick all that apply|more than one option|multiple correct)\b/i.test(textStr)) {
+    errors.push(`Multi-select wording detected in stem, but question type is "${cType}" instead of "OMC".`);
+  }
+
+  // Single-choice questions must never store multiple entries in correctAnswers[]
+  if (cType !== 'OMC' && hasPluralKey && new Set(q.correctAnswers.map((x) => String(x || '').trim()).filter(Boolean)).size >= 2) {
+    errors.push(`Single-choice ${cType} question has multiple entries in correctAnswers[]: ${JSON.stringify(q.correctAnswers)}.`);
+  }
+
   if (normOpts.every(Boolean) && new Set(normOpts).size < normOpts.length) {
     errors.push('Duplicate option texts detected. Every option must be distinct.');
   }
@@ -287,7 +310,7 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
 
   // Explicit Option-letter conclusion check in solution
   if (keyLetter && sol) {
-    const optConclusionRx = /(?:correct\s+(?:answer|option|choice)\s+is|corresponding\s+to|this\s+aligns\s+with|matches|yields)\s*(?:\*\*)?\s*option\s*\(?([A-D])\)?(?:\*\*)?(?:\s*[.,):]|\s*$)/gi;
+    const optConclusionRx = /(?:correct\s+(?:answer|option|choice)\s+is|corresponding\s+to|this\s+aligns\s+with|matches|matching|which\s+is|yields)\s*(?:\*\*)?\s*[Oo]ption\s*\(?([A-D])\)?(?:\*\*)?(?:\s*[.,):]|\s*$)/g;
     let lastLetter = null;
     let m;
     while ((m = optConclusionRx.exec(sol)) !== null) {
