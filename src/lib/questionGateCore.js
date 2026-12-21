@@ -343,16 +343,22 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
         .replace(/\\implies|\\Rightarrow/g, '=>')
         .replace(/\^\{\\circ\}|\^\\circ|\\circ/g, '°')
         .replace(/\\%/g, '%')
-        .replace(/,/g, '');
+        .replace(/,/g, '')
+        .replace(/\([^)]*\)\s*\.?\s*$/, '');
+      const lastSentence = cleanSol.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean).pop() || '';
       const eqMatches = Array.from(
-        cleanSol.matchAll(/=\s*(-?\d+(?:\.\d+)?)\s*(?:cm|m|mm|km|sq\s*cm|cm\^2|m\^2|°|deg|degrees|%|kg|g|s|hr|hrs|L|mL|Pa|N|J|W|Ω|V|A|units)?(?:\s*\.|\s*$|\s*\)|\s*,|\s*;|\s*\n)/gi)
+        lastSentence.matchAll(/=\s*(-?\d+(?:\.\d+)?)\s*(?:cm|m|mm|km|meters|metres|sq\s*cm|sq\s*m|cm\^2|m\^2|cm²|m²|°|deg|degrees|%|kg|g|s|hr|hrs|L|mL|Pa|N|J|W|Ω|V|A|units)?(?:\s*\.|\s*$|\s*\)|\s*,|\s*;)/gi)
       );
       if (eqMatches.length > 0) {
         const val = eqMatches[eqMatches.length - 1][1];
         const hits = optNums
           .map((n, i) => (numsEqual(n, val) ? String.fromCharCode(65 + i) : null))
           .filter(Boolean);
-        if (hits.length === 1 && hits[0] !== keyLetter) {
+        // Guard against "leaves 177 m" / "which ends in 2" / "giving 900 = 30^2" when the '=' is not the final number
+        const tailAfterEq = lastSentence.slice(eqMatches[eqMatches.length - 1].index + eqMatches[eqMatches.length - 1][0].length);
+        const keyNum = optNums[keyLetter.charCodeAt(0) - 65];
+        const lastSentenceHasKey = keyNum !== null && Array.from(lastSentence.matchAll(/-?\d+(?:\.\d+)?/g)).some((m) => numsEqual(m[0], keyNum));
+        if (hits.length === 1 && hits[0] !== keyLetter && !lastSentenceHasKey && !/\d/.test(tailAfterEq)) {
           errors.push(`Solution ends with "${val}" (Option ${hits[0]}), which contradicts correctAnswer "${keyLetter}" (${optTexts[keyLetter.charCodeAt(0) - 65]}).`);
         }
       }
