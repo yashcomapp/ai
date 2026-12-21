@@ -1198,17 +1198,24 @@ function ExamReportContent() {
           ? `<span style="display:inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4px; background: #fee2e2; color: #991b1b; font-weight: 800; font-size: 12px; border: 1px solid #fca5a5;">${rank}</span>`
           : (rank === 1 ? '🥇 1' : rank === 2 ? '🥈 2' : rank === 3 ? '🥉 3' : `<span style="display:inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4px; background: #e2e8f0; color: #1e293b; font-weight: 800; font-size: 12px;">${rank}</span>`);
 
+        const scorePct = Number(a.percentage) || 0;
+        const attemptRate = stats.totalCount > 0 ? (stats.attemptedCount / stats.totalCount) * 100 : 0;
+
         let remarkHtml = '';
         if (isGamble) {
           remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #fee2e2; color: #991b1b; border: 1.5px solid #fca5a5; white-space: nowrap;">🚨 ${stats.errorRatio >= 2 ? stats.errorRatio.toFixed(1) + 'x Errors' : 'Blind Guessing'} (-${stats.penaltyLost}m)</span>`;
-        } else if (stats.accuracy >= 90) {
+        } else if (stats.accuracy < 50) {
+          remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #fee2e2; color: #991b1b; border: 1.5px solid #fca5a5; white-space: nowrap;">🚨 Penalty Trap</span>`;
+        } else if (scorePct >= 85 && stats.accuracy >= 90 && attemptRate >= 75) {
           remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #dcfce7; color: #14532d; border: 1.5px solid #86efac; white-space: nowrap;">🌟 Outstanding</span>`;
-        } else if (stats.accuracy >= 75) {
+        } else if (scorePct >= 70 && stats.accuracy >= 75 && attemptRate >= 65) {
           remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #e0f2fe; color: #0369a1; border: 1.5px solid #7dd3fc; white-space: nowrap;">✅ Strong</span>`;
-        } else if (stats.accuracy >= 50) {
+        } else if (attemptRate < 65 && stats.accuracy >= 75) {
+          remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #ffedd5; color: #9a3412; border: 1.5px solid #fdba74; white-space: nowrap;">⚠️ Selective (${stats.unattemptedCount} skipped)</span>`;
+        } else if (scorePct >= 50 && stats.accuracy >= 50) {
           remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #fef9c3; color: #854d0e; border: 1.5px solid #fde047; white-space: nowrap;">🟡 Moderate</span>`;
         } else {
-          remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #fee2e2; color: #991b1b; border: 1.5px solid #fca5a5; white-space: nowrap;">🚨 Penalty Trap</span>`;
+          remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #ffedd5; color: #9a3412; border: 1.5px solid #fdba74; white-space: nowrap;">🟠 Needs Work</span>`;
         }
 
         const paceColorHex = stats.avgPaceSec > 0 && stats.avgPaceSec < 20 && stats.wrongCount > 5 ? '#b45309' : '#1e293b';
