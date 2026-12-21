@@ -20,6 +20,7 @@ import {
 } from '@/lib/syllabusUtils';
 import { syncTopicCountsToSyllabus } from '@/lib/syllabusSync';
 import { assertCanonicalQuestionPayload } from '@/lib/canonicalValidation';
+import { canonicalizeQuestion } from '@/lib/canonicalQuestion';
 import { AttemptService } from '@/services/attempt.service';
 
 function matchesQbCacheKey(key: string, q: any): boolean {
@@ -833,8 +834,13 @@ export async function POST(req: NextRequest) {
         }
 
         const docRef = adminDb.collection('questions').doc(finalCode);
-        batch.set(docRef, questionDoc, { merge: true });
-        savedCacheItems.push({ ...questionDoc, id: finalCode, updatedAt: new Date().toISOString() });
+        const { doc: canonDoc, deletes: canonDeletes } = canonicalizeQuestion(questionDoc);
+        const writePayload: Record<string, any> = { ...canonDoc };
+        for (const k of canonDeletes) {
+          writePayload[k] = admin.firestore.FieldValue.delete();
+        }
+        batch.set(docRef, writePayload, { merge: true });
+        savedCacheItems.push({ ...canonDoc, id: finalCode, updatedAt: new Date().toISOString() });
         savedTopicCodes.add(p.topicCode);
       }
 
@@ -1063,9 +1069,15 @@ export async function POST(req: NextRequest) {
       await adminDb.collection('questions').doc(id).delete();
     }
 
-    await adminDb.collection('questions').doc(finalCode).set(questionDoc, { merge: true });
+    // Enforce single canonical schema before write (flat string[] options, single solution, OMC-only correctAnswers)
+    const { doc: canonSingleDoc, deletes: canonSingleDeletes } = canonicalizeQuestion(questionDoc);
+    const singleWritePayload: Record<string, any> = { ...canonSingleDoc };
+    for (const k of canonSingleDeletes) {
+      singleWritePayload[k] = admin.firestore.FieldValue.delete();
+    }
+    await adminDb.collection('questions').doc(finalCode).set(singleWritePayload, { merge: true });
     patchQuestionBankCache({
-      upsertItems: [{ ...questionDoc, id: finalCode, updatedAt: new Date().toISOString() }],
+      upsertItems: [{ ...canonSingleDoc, id: finalCode, updatedAt: new Date().toISOString() }],
       removeIds: id && id !== finalCode ? [id] : []
     });
     QuestionRepository.clearTopicCache(topicCode);

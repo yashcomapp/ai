@@ -21,6 +21,7 @@ const {
   validateCoreBatchOarBalance,
   validateCoreBatchLoopTemplates,
 } = require('../src/lib/questionGateCore.js');
+const { canonicalizeQuestion } = require('../src/lib/canonicalQuestion.js');
 
 const BACKUPS_DIR = path.resolve(process.cwd(), 'backups');
 const QUESTIONS_MIRROR = path.join(BACKUPS_DIR, 'questions_mirror.ndjson');
@@ -311,7 +312,8 @@ function initFirebase() {
       updatedAt: nowIso,
     };
 
-    prepared.push({ id: docId, data: docData });
+    const { doc: canonicalDoc } = canonicalizeQuestion(docData);
+    prepared.push({ id: docId, data: canonicalDoc });
   }
 
   // Canonical batch-level OAR skew gate & mechanical loop-template clone blocker
