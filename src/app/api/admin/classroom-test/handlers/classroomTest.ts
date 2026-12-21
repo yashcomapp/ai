@@ -5,7 +5,7 @@ import { NextRequest } from 'next/server';
 import { ChunkedBatch } from '@/lib/firebase/batch';
 import { shuffleArray, isQuestionQuarantined } from '@/lib/questionTypes';
 import { getDateKeyIST } from '@/lib/dateUtils';
-import { getCachedBatches } from '@/lib/firebase/cache';
+import { getCachedBatches, invalidateCache } from '@/lib/firebase/cache';
 import { assertCanonicalExamPayload } from '@/lib/canonicalValidation';
 
 export async function GET(request: NextRequest) {
@@ -168,6 +168,7 @@ export async function POST(request: Request) {
     };
 
     await adminDb.collection('subjectiveAssignments').add(assignmentData);
+    invalidateCache('assignments_batches_');
 
     // 4. Mark questions as used in classroom test
     const writeBatch = new ChunkedBatch(adminDb);

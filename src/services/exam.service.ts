@@ -6,7 +6,7 @@ import { ChunkedBatch } from '@/lib/firebase/batch';
 import { deriveTopicCodeFromQuestionCode } from '@/lib/questionTypes';
 import { MasteryService } from './mastery.service';
 import { IntegrityService } from './integrity.service';
-import { invalidateCache } from '@/lib/firebase/cache';
+import { invalidateCache, getFromCache, setInCache } from '@/lib/firebase/cache';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { chunkArray } from '@/lib/firestoreUtils';
 
@@ -109,6 +109,10 @@ export async function getAssignmentsForBatches(
   }
 
   const queryCollection = async (collName: string) => {
+    const cacheKey = `assignments_batches_${collName}_${status || 'all'}_b${[...batchList].sort().join(',')}_s${[...targetStudentList].sort().join(',')}_lim${Boolean(isLimited)}`;
+    const cached = getFromCache<admin.firestore.QueryDocumentSnapshot[]>(cacheKey);
+    if (cached) return cached;
+
     const promises: Promise<admin.firestore.QuerySnapshot>[] = [];
 
     // 1. By targetBatches (chunked by 10) - Limited students NEVER inherit batch assignments, skip this query completely
@@ -159,6 +163,7 @@ export async function getAssignmentsForBatches(
         }
       });
     });
+    setInCache(cacheKey, docs, 5 * 60 * 1000);
     return docs;
   };
 
@@ -806,6 +811,7 @@ export class ExamService {
     }
 
     await batch.commit();
+    invalidateCache('assignments_batches_');
 
     // Step 5: Recalculate or Purge Topic Mastery for All Affected Students
     let totalMasteryDeleted = 0;
@@ -1009,6 +1015,7 @@ export class ExamService {
     });
 
     await batch.commit();
+    invalidateCache('assignments_batches_');
   }
 
   /**
@@ -1222,6 +1229,7 @@ export class ExamService {
     }
 
     await batch.commit();
+    invalidateCache('assignments_batches_');
 
     // 3. Recalculate or purge topic mastery for affected students
     let masteryRecalculated = 0;

@@ -1049,6 +1049,7 @@ export async function POST(req: NextRequest) {
         const docRef = await adminDb.collection('batchAssignments').add(payload);
         assignmentDocId = docRef.id;
       }
+      invalidateCache('assignments_batches_');
 
       // Reassigned exam or target students: wipe previous attempts & recalculate mastery
       if (!existingSnap.empty || body.resetAttempts || targetType === 'student' || body.action === 'reassign') {
@@ -1114,6 +1115,7 @@ export async function POST(req: NextRequest) {
         const docRef = await adminDb.collection('subjectiveAssignments').add(payload);
         assignmentDocId = docRef.id;
       }
+      invalidateCache('assignments_batches_');
 
       // Reassigned exam or target students: wipe previous attempts & recalculate mastery
       if (!existingSnap.empty || body.resetAttempts || targetType === 'student' || body.action === 'reassign') {
