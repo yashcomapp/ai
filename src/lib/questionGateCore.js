@@ -92,13 +92,24 @@ function normalizeCompareText(s) {
 }
 
 function parsePureNumeric(s) {
-  const m = String(s || '')
+  const cleaned = String(s || '')
     .replace(/,/g, '')
-    .replace(/\\text\{[^}]*\}/g, '')
-    .replace(/\\mathrm\{[^}]*\}/g, '')
-    .replace(/\^\{\\circ\}|°/g, '')
-    .match(/^\s*\\?\(?\s*(-?\d+(?:\.\d+)?)\s*(?:[a-zA-Z°%²³/\s\\{}^]*)?$/);
+    .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\s*\{[^}]*\}/g, '')
+    .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '')
+    .replace(/\^\{\\circ\}|\^\\circ|\\circ|°/g, '')
+    .replace(/\\%/g, '%')
+    .replace(/\\approx|≈/g, '')
+    .trim();
+  const m = cleaned.match(/^\s*(-?\d+(?:\.\d+)?)\s*(?:[a-zA-Z°%²³/\s\\{}^]*)?$/);
   return m ? m[1] : null;
+}
+
+function numsEqual(a, b) {
+  if (a === null || b === null) return false;
+  const na = Number(a);
+  const nb = Number(b);
+  if (!Number.isFinite(na) || !Number.isFinite(nb)) return false;
+  return Math.abs(na - nb) <= 1e-5;
 }
 
 function extractAssertionAndReasonText(text) {
@@ -217,7 +228,7 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
     return errors;
   }
 
-  if (cType === 'OFB') {
+  if (cType === 'OFB' && rawOptions.length < 2) {
     return errors;
   }
 
@@ -283,7 +294,7 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
       keyLetter = String.fromCharCode(65 + matchIdx);
     } else {
       const nKey = parsePureNumeric(keyStr);
-      const numIdx = nKey ? optTexts.findIndex((t) => parsePureNumeric(t) === nKey) : -1;
+      const numIdx = nKey ? optTexts.findIndex((t) => numsEqual(parsePureNumeric(t), nKey)) : -1;
       if (numIdx >= 0) {
         keyLetter = String.fromCharCode(65 + numIdx);
       }
@@ -321,25 +332,25 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
     }
   }
 
-  // Unique numeric final-result check for ONE
-  if (keyLetter && sol && rawOptions.length === 4 && cType === 'ONE') {
+  // Unique numeric final-result check for OSC, ONE, and OFB (whenever options[] are present)
+  if (keyLetter && sol && rawOptions.length >= 2 && (cType === 'ONE' || cType === 'OSC' || cType === 'OFB')) {
     const optNums = optTexts.map(parsePureNumeric);
     if (optNums.every((n) => n !== null)) {
       const cleanSol = sol
-        .replace(/\\text\{[^}]*\}/g, '')
-        .replace(/\\mathrm\{[^}]*\}/g, '')
+        .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\s*\{[^}]*\}/g, '')
         .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, ' ')
-        .replace(/\\approx/g, '=')
+        .replace(/\\approx|≈|\\simeq/g, '=')
         .replace(/\\implies|\\Rightarrow/g, '=>')
-        .replace(/\\circ/g, '°')
+        .replace(/\^\{\\circ\}|\^\\circ|\\circ/g, '°')
+        .replace(/\\%/g, '%')
         .replace(/,/g, '');
       const eqMatches = Array.from(
-        cleanSol.matchAll(/=\s*(-?\d+(?:\.\d+)?)\s*(?:cm|m|mm|km|sq\s*cm|cm\^2|m\^2|°|deg|degrees|%|kg|g|s|hr|hrs|L|mL|Pa|N|J|W|Ω|V|A|units)?(?:\s*\.|\s*$|\s*\)|\s*,)/gi)
+        cleanSol.matchAll(/=\s*(-?\d+(?:\.\d+)?)\s*(?:cm|m|mm|km|sq\s*cm|cm\^2|m\^2|°|deg|degrees|%|kg|g|s|hr|hrs|L|mL|Pa|N|J|W|Ω|V|A|units)?(?:\s*\.|\s*$|\s*\)|\s*,|\s*;|\s*\n)/gi)
       );
       if (eqMatches.length > 0) {
         const val = eqMatches[eqMatches.length - 1][1];
         const hits = optNums
-          .map((n, i) => (n === val ? String.fromCharCode(65 + i) : null))
+          .map((n, i) => (numsEqual(n, val) ? String.fromCharCode(65 + i) : null))
           .filter(Boolean);
         if (hits.length === 1 && hits[0] !== keyLetter) {
           errors.push(`Solution ends with "${val}" (Option ${hits[0]}), which contradicts correctAnswer "${keyLetter}" (${optTexts[keyLetter.charCodeAt(0) - 65]}).`);
