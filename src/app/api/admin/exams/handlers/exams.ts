@@ -191,22 +191,23 @@ export async function GET(req: NextRequest) {
         const isMastered = state === 'mastered';
         const isPracticing = state === 'practicing' || state === 'continuePractice' || state === 'revision';
         const practiceCount = Number(t.practiceCount || 0);
+        const setsReq = Number(t.setsRequired || Math.round(Number(t.requiredConfidence || 12) / 6) || 2);
         const mastery = Number(t.mastery || 0);
         const attempts = Number(t.attempts || 0);
         let expIcon = '🚨';
         let expColor = 'var(--danger)';
-        let expText = `${practiceCount}/2 practices done (${mastery}% accuracy).`;
+        let expText = `${practiceCount}/${setsReq} practices done (${mastery}% accuracy).`;
 
         if (isMastered) {
           expIcon = '⭐';
           expColor = 'var(--success)';
           expText = `Mastered (${mastery}% accuracy across ${attempts} verified questions).`;
         } else if (isPracticing) {
-          expIcon = practiceCount >= 2 ? '🔒' : '📈';
-          expColor = practiceCount >= 2 ? 'var(--text-muted)' : 'var(--warning)';
-          expText = practiceCount >= 2
-            ? `2/2 practices done (${mastery}% accuracy). Practice limit reached.`
-            : `${practiceCount}/2 practices done (${mastery}% accuracy). Complete 1 practice set (6 Qs) to aim for ${MASTERY_THRESHOLDS.MASTERED_MIN}%+ Mastered.`;
+          expIcon = practiceCount >= setsReq ? '🔒' : '📈';
+          expColor = practiceCount >= setsReq ? 'var(--text-muted)' : 'var(--warning)';
+          expText = practiceCount >= setsReq
+            ? `${setsReq}/${setsReq} practices done (${mastery}% accuracy). Practice limit reached.`
+            : `${practiceCount}/${setsReq} practices done (${mastery}% accuracy). Complete 1 practice set (6 Qs) to aim for ${MASTERY_THRESHOLDS.MASTERED_MIN}%+ Mastered.`;
         } else if (t.isUnattempted || attempts === 0) {
           expIcon = '⚪';
           expColor = 'var(--text-muted)';

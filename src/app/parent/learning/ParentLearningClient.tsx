@@ -514,15 +514,17 @@ export default function ParentLearningClient() {
                                     masteryBarColor = 'var(--danger)';
                                   }
 
+                                  const reqConf = Number((topic as any).requiredConfidence || 12);
+                                  const setsReq = Number((topic as any).setsRequired || Math.round(reqConf / 6) || 2);
                                   let expIcon = '⚪';
                                   let expColor = 'var(--text-muted)';
                                   let expText = '';
 
                                   if (state === 'needsAttention') {
-                                    if (practiceCount >= 2) {
+                                    if (practiceCount >= setsReq) {
                                       expIcon = '🔒';
                                       expColor = 'var(--text-muted)';
-                                      expText = `${practiceCount}/2 practices done (${mastery}% accuracy). Quota reached.`;
+                                      expText = `${practiceCount}/${setsReq} practices done (${mastery}% accuracy). Quota reached.`;
                                     } else if (isAbsent) {
                                       expIcon = '⚠️';
                                       expColor = 'var(--danger)';
@@ -530,11 +532,11 @@ export default function ParentLearningClient() {
                                     } else if (attempts === 0) {
                                       expIcon = '⚪';
                                       expColor = 'var(--text-muted)';
-                                      expText = 'Never practiced yet (0/2 sets). Pending 1st practice.';
+                                      expText = `Never practiced yet (0/${setsReq} sets). Pending 1st practice.`;
                                     } else {
                                       expIcon = '🚨';
                                       expColor = 'var(--danger)';
-                                      expText = `${practiceCount}/2 practices done (${mastery}% accuracy). Needs attention in weak concepts.`;
+                                      expText = `${practiceCount}/${setsReq} practices done (${mastery}% accuracy). Needs attention in weak concepts.`;
                                     }
                                   } else if (state === 'practicing' || state === 'continuePractice' || state === 'revision') {
                                     const isSprintEligible = Boolean((topic as any).isSprintEligible);
@@ -542,25 +544,25 @@ export default function ParentLearningClient() {
                                       expIcon = '🎯';
                                       expColor = '#8b5cf6';
                                       expText = `🌟 Bonus 3-Question Precision Sprint unlocked (${mastery}% accuracy) — needs 3/3 (100%) to clinch Mastered.`;
-                                    } else if (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && attempts < 12) {
-                                      const needed = Math.max(1, 12 - attempts);
+                                    } else if (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && attempts < reqConf) {
+                                      const needed = Math.max(1, reqConf - attempts);
                                       expIcon = '📖';
                                       expColor = 'var(--accent)';
-                                      expText = `High accuracy (${mastery}%), but needs ${needed} more verified question(s) across 2 sets for Certified Mastered.`;
-                                    } else if (practiceCount === 1) {
+                                      expText = `High accuracy (${mastery}%), but needs ${needed} more verified question(s) across ${setsReq} sets for Certified Mastered.`;
+                                    } else if (practiceCount >= 1 && practiceCount < setsReq) {
                                       expIcon = '📈';
                                       expColor = 'var(--warning)';
-                                      expText = `Set 1 complete (${mastery}% calibrated). Complete Set 2 (6 Qs) with higher-order (Hard / Apply–Create) depth to reach Mastered (90%+).`;
-                                    } else if (practiceCount >= 2) {
+                                      expText = `Set ${practiceCount} complete (${mastery}% calibrated). Complete next set (6 Qs) to reach Mastered (90%+).`;
+                                    } else if (practiceCount >= setsReq) {
                                       expIcon = '🔒';
                                       expColor = 'var(--text-muted)';
                                       expText = mastery >= 80
-                                        ? `2/2 practices done (${mastery}% accuracy). Mastered (90%+) requires higher-order (Hard / Apply–Create) depth or a 3/3 Precision Sprint.`
-                                        : `2/2 practices done (${mastery}% accuracy). Practice quota completed.`;
+                                        ? `${setsReq}/${setsReq} practices done (${mastery}% accuracy). Mastered (90%+) requires higher-order (Hard / Apply–Create) depth or a 3/3 Precision Sprint.`
+                                        : `${setsReq}/${setsReq} practices done (${mastery}% accuracy). Practice quota completed.`;
                                     } else {
                                       expIcon = '📈';
                                       expColor = 'var(--warning)';
-                                      expText = `${practiceCount}/2 practices done (${mastery}% accuracy). On track toward Mastered.`;
+                                      expText = `${practiceCount}/${setsReq} practices done (${mastery}% accuracy). On track toward Mastered.`;
                                     }
                                   } else if (state === 'mastered') {
                                     expIcon = '⭐';
@@ -612,10 +614,10 @@ export default function ParentLearningClient() {
                                       {/* Row 3: Metrics */}
                                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '11px', color: 'var(--text-muted)' }}>
                                         <span style={{ fontWeight: 600, color: practiceCount === 0 ? '#ef4444' : 'var(--text)' }}>
-                                          🎯 {practiceCount}/2 Practices Done
+                                          🎯 {practiceCount}/{setsReq} Practices Done
                                         </span>
                                         <span>•</span>
-                                        <span>📊 {confidence}% Confidence ({attempts}/12 Qs)</span>
+                                        <span>📊 {confidence}% Confidence ({attempts}/{reqConf} Qs)</span>
                                         <span>•</span>
                                         <span>🕒 {formatDateOrFallback(topic.lastAttempt, 'Never')}</span>
                                       </div>
