@@ -37,11 +37,11 @@ def latex_to_sympy(expr: str):
     s = str(expr or "").strip()
     if len(s) > 160:
         return None
-    # Skip statistics class intervals like "10-20" or "5.0-15.0" (not subtraction!)
-    if re.fullmatch(r"\d+(?:\.\d+)?\s*-\s*\d+(?:\.\d+)?", s):
-        return None
     s = re.sub(r"<svg\b[^>]*>.*?</svg>", " ", s, flags=re.I | re.S)
     s = re.sub(r"\\\(|\\\)|\\\[|\\\]", "", s).strip()
+    # Skip statistics class intervals like "10-20" or "\(20 - 40\)" (not subtraction!)
+    if re.fullmatch(r"\d+(?:\.\d+)?\s*-\s*\d+(?:\.\d+)?", s):
+        return None
     s = s.replace(r"\left", "").replace(r"\right", "")
     s = s.replace(r"\times", "*").replace(r"\cdot", "*").replace("×", "*").replace("÷", "/").replace(r"\div", "/")
     s = s.replace("−", "-").replace("–", "-")
