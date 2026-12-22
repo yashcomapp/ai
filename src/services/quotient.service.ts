@@ -321,7 +321,10 @@ export class PracticeQualityCalculator implements ParameterCalculator {
         const normCode = normalizeTopicCode(String(rec.topicCode).trim());
         masteryMap.set(normCode, rec.mastery || 0);
         confidenceMap.set(normCode, rec.confidence || 0);
-        requiredConfidenceMap.set(normCode, getRequiredConfidence(rec.topicClassification, rec.targetQuestions));
+        const setsReq = Number(rec.setsRequired || 2);
+        const qPerSet = Number(rec.questionsPerSet || 6);
+        const reqConf = Number(rec.requiredConfidence || (setsReq * qPerSet) || getRequiredConfidence());
+        requiredConfidenceMap.set(normCode, reqConf);
       }
     });
 

@@ -16,6 +16,9 @@ export interface TopicMasteryRecord {
   practiceCount?: number;
   topicClassification?: string;
   targetQuestions?: number;
+  setsRequired?: number;
+  questionsPerSet?: number;
+  requiredConfidence?: number;
   lastRevisedAt?: any;
   srsStage?: number;
   createdAt: any;
