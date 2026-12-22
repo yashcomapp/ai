@@ -754,23 +754,30 @@ export class PracticeService {
         let acceleratedMastery = updatedData.mastery;
         const isSprintSession = evaluations.length === 3;
 
+        const setsReq = Number(sData?.setsRequired || (updatedData as any).setsRequired || 2);
+        const qPerSet = Number(sData?.questionsPerSet || (updatedData as any).questionsPerSet || 6);
+        const reqConf = Number(sData?.requiredConfidence || (updatedData as any).requiredConfidence || setsReq * qPerSet);
+        (updatedData as any).setsRequired = setsReq;
+        (updatedData as any).questionsPerSet = qPerSet;
+        (updatedData as any).requiredConfidence = reqConf;
+
         if (isSprintSession) {
-          // Set 3 Precision Sprint: require 3/3 (100%) and !isRushedSession to clinch Mastered
+          // Bonus Precision Sprint: require 3/3 (100%) and !isRushedSession to clinch Mastered
           if (correctCount === 3) {
             acceleratedMastery = Math.max(acceleratedMastery, MASTERY_THRESHOLDS.MASTERED_MIN);
           }
         } else if (sessionAccuracy >= 100) {
-          // 6/6 (100% correct): Genuine remediation boost; clinch Mastered only on practiceNumber >= 2 AND existingMastery >= 75
+          // 100% correct: Genuine remediation boost; clinch Mastered only on practiceNumber >= setsReq AND existingMastery >= 75
           const gain = Math.max(12, Math.round((100 - existingMastery) * 0.5));
           acceleratedMastery = Math.min(100, Math.max(updatedData.mastery, existingMastery + gain));
-          if (practiceNumber >= 2 && existingMastery >= 75) {
+          if (practiceNumber >= setsReq && existingMastery >= 75) {
             acceleratedMastery = Math.max(acceleratedMastery, MASTERY_THRESHOLDS.MASTERED_MIN);
           }
         } else if (sessionAccuracy >= 80) {
-          // 80%–99% (e.g. 5/6): Modest positive progression capped at 88 unless weighted mastery itself reaches >= 90 on practiceNumber >= 2
+          // 80%–99%: Modest positive progression capped at 88 unless weighted mastery itself reaches >= 90 on practiceNumber >= setsReq
           const gain = Math.max(5, Math.round((sessionAccuracy - existingMastery) * 0.35));
           const cappedProgression = Math.min(88, existingMastery + gain);
-          if (practiceNumber >= 2 && updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN) {
+          if (practiceNumber >= setsReq && updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN) {
             acceleratedMastery = Math.max(updatedData.mastery, cappedProgression);
           } else {
             acceleratedMastery = Math.max(Math.min(updatedData.mastery, 88), cappedProgression);
@@ -780,8 +787,12 @@ export class PracticeService {
         updatedData.mastery = Math.min(100, Math.max(existingMastery, acceleratedMastery));
       }
 
-      // No Set-1 Mastery Certification: Cap Set 1 mastery at 85 so Set 1 calibrates without prematurely certifying Mastery
-      if (!isMasteredTopic && practiceNumber < 2 && (updatedData.practiceQuestionsAttempted || 0) < 12) {
+      const gateSetsReq = Number(sData?.setsRequired || (updatedData as any).setsRequired || 2);
+      const gateQPerSet = Number(sData?.questionsPerSet || (updatedData as any).questionsPerSet || 6);
+      const gateReqConf = Number(sData?.requiredConfidence || (updatedData as any).requiredConfidence || gateSetsReq * gateQPerSet);
+
+      // No Set-1 Mastery Certification: Cap early sets at 85 until practice quota/confidence is met
+      if (!isMasteredTopic && practiceNumber < gateSetsReq && (updatedData.practiceQuestionsAttempted || 0) < gateReqConf) {
         updatedData.mastery = Math.min(updatedData.mastery, 85);
       }
 
@@ -803,8 +814,8 @@ export class PracticeService {
 
       // Re-calibrate confidence & weighted points after all mastery gates
       if (!isDisqualified) {
-        if (updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && ((updatedData.practiceCount || 0) >= 2 || (updatedData.practiceQuestionsAttempted || 0) >= 12)) {
-          updatedData.confidence = Math.max(updatedData.confidence || 0, 12);
+        if (updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && ((updatedData.practiceCount || 0) >= gateSetsReq || (updatedData.practiceQuestionsAttempted || 0) >= gateReqConf)) {
+          updatedData.confidence = Math.max(updatedData.confidence || 0, gateReqConf);
         }
         if (updatedData.weightedPointsPossible > 0) {
           updatedData.weightedPointsEarned = Math.round((updatedData.mastery / 100) * updatedData.weightedPointsPossible);

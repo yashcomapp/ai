@@ -13,6 +13,7 @@ import { getRequiredConfidence } from '@/lib/studentDb';
 import { MASTERY_THRESHOLDS, isTopicSprintEligible } from '@/lib/dashboardMetrics';
 import { filterDistinctCandidates, areQuestionsTooSimilar } from '@/lib/questionSimilarity';
 import { getSrsMicroSetSize, selectSrsQuestions } from '@/lib/srsRotation';
+import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { invalidateCache } from '@/lib/firebase/cache';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { isTopicPurelyQualitative } from '@/lib/curriculumGuard';
@@ -125,20 +126,14 @@ export async function GET(req: NextRequest) {
 
     }
 
-    let topicClassification = masterySnap.exists ? masterySnap.data()?.topicClassification : undefined;
-    let targetQuestions = masterySnap.exists ? masterySnap.data()?.targetQuestions : undefined;
-    if (!topicClassification || !targetQuestions) {
-      try {
-        const sSnap = await adminDb.collection('syllabusTopicIndex').doc(topicCode).get();
-        if (sSnap.exists) {
-          const sData = sSnap.data()!;
-          topicClassification = topicClassification || sData.topicClassification;
-          targetQuestions = targetQuestions || sData.targetQuestions;
-        }
-      } catch (e) {
-        // silent fallback
-      }
-    }
+    const cachedTopicMap = await fetchTopicIndexByCodes([topicCode]).catch(() => new Map<string, any>());
+    const sMeta = cachedTopicMap.get(topicCode) || null;
+    const mDataForMeta = masterySnap.exists ? masterySnap.data() : undefined;
+    let topicClassification = mDataForMeta?.topicClassification || sMeta?.topicClassification;
+    let targetQuestions = mDataForMeta?.targetQuestions || sMeta?.targetQuestions;
+    const setsReq = Number(sMeta?.setsRequired || mDataForMeta?.setsRequired || 2);
+    const qPerSet = Number(sMeta?.questionsPerSet || mDataForMeta?.questionsPerSet || 6);
+    const reqConf = Number(sMeta?.requiredConfidence || mDataForMeta?.requiredConfidence || setsReq * qPerSet);
 
     const now = new Date();
     const todayIST = getDateKeyIST(now);
@@ -146,8 +141,8 @@ export async function GET(req: NextRequest) {
     const dailySessions = isToday ? (masterySnap.data()!.dailyPracticeSessionsCount || 0) : 0;
     const practiceQuestionsAttempted = masterySnap.exists ? (masterySnap.data()!.practiceQuestionsAttempted || 0) : 0;
 
-    const maxSessionsAllowed = 2; // Fixed 2 practice tests per topic
-    const maxQuestionsAllowed = 12; // Standard 2 sets x 6 Qs
+    const maxSessionsAllowed = setsReq; // Dynamic SSOT: 2/2/3/3 sets
+    const maxQuestionsAllowed = reqConf; // Dynamic SSOT: 12/14/24/27 Qs
 
     const isRevisionMode = category === 'revision';
 
@@ -168,15 +163,16 @@ export async function GET(req: NextRequest) {
       // silent fallback
     }
 
-    // Earned Set 3 Precision Sprint Gate (SSOT shared with dashboardMetrics.ts):
-    // Completed 2 practices with mastery in striking zone (70% - 89%) unlocks Set 3 (3 adaptive questions).
+    // Earned Precision Sprint Gate (SSOT shared with dashboardMetrics.ts):
+    // Completed setsReq practices with mastery in striking zone (70% - 89%) unlocks bonus Sprint (3 adaptive questions).
     const isSprintUnlocked = !isTeacherAssigned && !isRevisionMode && isTopicSprintEligible({
       practiceCount: completedPractices,
-      mastery
+      mastery,
+      setsRequired: setsReq,
     });
 
-    const isPracticeLimitReached = !isTeacherAssigned && !isRevisionMode && 
-      (isSprintUnlocked ? completedPractices >= 3 : (completedPractices >= 2 || practiceQuestionsAttempted >= 15));
+    const isPracticeLimitReached = !isTeacherAssigned && !isRevisionMode &&
+      (isSprintUnlocked ? completedPractices >= setsReq + 1 : (completedPractices >= setsReq || practiceQuestionsAttempted >= reqConf + 3));
 
     // 0. Exam Reflection Gate: If student has an uncompleted exam reflection, gate practice until reflected!
     const pendingExamSnap = await adminDb.collection('reviews')
@@ -354,7 +350,7 @@ export async function GET(req: NextRequest) {
         const reqConfidence = getRequiredConfidence(topicClassification, targetQuestions);
         const currentConfidence = masterySnap.exists ? (Number(masterySnap.data()!.confidence ?? questionsAttempted)) : 0;
         const isFullyMastered = (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && currentConfidence >= reqConfidence);
-        const isSprintWorkout = isSprintUnlocked && completedPractices === 2;
+        const isSprintWorkout = isSprintUnlocked && completedPractices === setsReq;
 
         return NextResponse.json({
           topicCode,
@@ -400,10 +396,10 @@ export async function GET(req: NextRequest) {
       await batch.commit();
     }
 
-    const isSprintWorkout = isSprintUnlocked && completedPractices === 2;
+    const isSprintWorkout = isSprintUnlocked && completedPractices === setsReq;
     const finalSize = isRevisionMode 
       ? (size || getSrsMicroSetSize(topicClassification)) 
-      : (isSprintWorkout ? 3 : (size || 6));
+      : (isSprintWorkout ? 3 : (size || qPerSet));
 
     // 1.2 Fetch all questions for this topic (STRICTLY Canonical Objective Types: OSC, OMC, OAR, OTF, ONE, OFB)
     const rawTopicQuestions = await getQuestionsByTopic(topicCode);
