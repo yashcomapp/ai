@@ -1,12 +1,13 @@
 // src/lib/questionGateCore.js
 // Single Canonical Question Validation Gate (CommonJS + ES interop safe).
-// Consumed by BOTH:
+// Consumed by:
 //   - src/lib/psychometricGuard.ts (Next.js API: Create QB AI, Copy-Paste JSON, Bulk Import, Single Edit)
 //   - scripts/populate-topic-questions.js (CLI / Agent direct population)
+//   - scripts/audit-bank.js (Full-bank mirror / Firestore quality audit)
 //
-// Zero external dependencies so every ingestion path passes through the EXACT same rules.
+// Zero external dependencies so every ingestion AND audit path runs the EXACT same rules.
 
-const GATE_VERSION = '2026-12-22.v2';
+const GATE_VERSION = '2026-12-22.v3';
 
 const DEFAULT_ASSERTION_REASON_OPTIONS = [
   'Both Assertion (A) and Reason (R) are true, and Reason (R) is the correct explanation of Assertion (A).',
@@ -25,18 +26,64 @@ const BOILERPLATE_OPTION_PATTERNS = [
   { rx: /\bforeign-currency\b/i, reason: 'non-academic filler ("foreign-currency")' },
 ];
 
-const COST_FILLER_RX = /\b(cheaper|more expensive|less expensive|least expensive|too expensive|construction costs)\b/i;
-const FINANCIAL_STEM_RX = /\b(cost|price|rupee|₹|rs\.?|profit|loss|discount|tax|income|budget|interest|80c|salary|wage|buy|sell)\b/i;
-const AI_DRAFT_LEAK_RX = /\b(?:wait\s*[,:\-—–]+\s*(?:let'?s|let\s+us|no|actually|from|check|that|i\b|the\b|\d)|wait\s+(?:let'?s|let\s+us)\b|let'?s\s+(?:recalculate|check|re-?check|adjust|fix|make|set|change|use\s+clean|rewrite|pick|modify|replace)\s*(?:option|options|assertion|reason|the\s+answer|the\s+question|a|b|c|d|this|it|that)?|let\s+us\s+(?:change|use\s+clean|rewrite|recheck)|oops|good\s+catch|my\s+mistake|i\s+made\s+an?\s+error)\b/i;
+// Exclude valid materials-chemistry comparisons like "protects the cheaper, stronger steel underneath"
+const COST_FILLER_RX = /\b(more\s+expensive|less\s+expensive|least\s+expensive|too\s+expensive|construction\s+costs)\b|\bcheaper\b(?!.{0,25}\b(?:steel|iron|metal|alloy|ore|aluminum|aluminium|copper|plastic|material)\b)/i;
+const FINANCIAL_STEM_RX = /\b(cost|price|rupee|₹|rs\.?|profit|loss|discount|tax|income|budget|interest|80c|salary|wage|buy|sell|econom|bill|money)\b/i;
 
+// Tightened AI draft / CoT leak blocker:
+// - Catches all "Wait:" / "Wait—" / "Wait!" interjections & author "Wait, let's/no/if..."
+// - Requires a target object for "let's make/set/change/adjust/fix/pick/modify/replace" so valid teaching prose ("Let's check (A):") passes
+const AI_DRAFT_LEAK_RX = /(?:\bwait\s*[:—–\-!]|\bwait,\s*(?:let'?s|let\s+us|no\b|actually\b|from\b|check\b|that'?s?\b|i\b|the\b|if\s+[a-z0-9]|class\s+\d)|\bwait\s+(?:let'?s|let\s+us)\b|\blet'?s\s+(?:recalculate|re-?check|use\s+clean|rewrite)\b|\blet'?s\s+(?:adjust|fix|make|set|change|pick|modify|replace)\s+(?:option|options|choice|choices|assertion|reason|the\s+answer|the\s+question|the\s+second|the\s+first|it\s+to|[a-d]\b|this\b|that\b)|\blet\s+us\s+(?:change|use\s+clean|rewrite|recheck)\b|\b(?:oops|good\s+catch|good\s+thing\s+we\s+checked|my\s+mistake|i\s+made\s+an?\s+error|none\s+of\s+the\s+(?:given\s+)?options|no\s+correct\s+option|typo\s+in\s+(?:the\s+)?question)\b)/i;
+const SVG_COMMENT_LEAK_RX = /<!--[\s\S]*?(?:\blet'?s\s+(?:make|put|place|try|use|adjust|change|set)\b|\bwait\s*[:—–\-!])[\s\S]*?-->/i;
+
+// KaTeX, control-char, escape & formatting regexes (unified with audit-bank.js)
+const CTRL_CHAR_RX = /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
+const TAB_CORRUPT_TEX_RX = /\t(?:imes|ext|heta|riangle|an|au|o\b)/;
+const DOUBLE_ESCAPED_TEX_RX = /\\\\(?:[\[\]()]|(?:frac|sqrt|times|text|angle|triangle|circ|pi|le|ge|neq|cdot|ce|alpha|beta|theta|sum|implies|rightarrow|left|right|sin|cos|tan|vec)\b)/;
+const LITERAL_NEWLINE_RX = /(?<!\\)\\n(?=[A-Z0-9\s(*•\-\n])/;
 const UNCLOSED_TEXT_BRACE_RX = /\\text\{[^}]*\\\)/;
 const BROKEN_WRAP_MACRO_RX = /\\\(\\(?:text|frac|sqrt)\\\)\s*\{|\\\(n\\\)\(|\\sqrtThey\b/;
 const BARE_CARET_CIRC_RX = /\^\{?circ\}?(?![a-zA-Z])/;
-const RAW_SET_LOGIC_RX = /\\\{\{?|\\\}\}?|\\(?:dots|cap|cup|setminus|land|sim)\b/;
+const RAW_OUTSIDE_LATEX_RX = /\\(?:frac|sqrt|times|text|circ|angle|triangle|cdot|div|pm|approx|neq|le|ge|implies|rightarrow|theta|pi|alpha|beta|sum|ce|Omega|Delta|mu|lambda|propto|cap|cup|setminus|dots|land|sim|in|notin|subset|subseteq|emptyset)\b|\\\{\{?|\\\}\}?/;
+const DANGLING_BS_OUTSIDE_RX = /(?<!\\)\\(?:,|\s)|(?<!\\)\\[A-Za-z0-9_^{}.,+\-= ]{1,25}\\(?!\s*$)/;
+const CORRUPTED_FRAC_RX = /\\frac\s*[^\{\d\s]/;
 const OPT_NOSPACE_RX = /\bOption([A-D])\b/;
 const SOL_OPT_NUM_RX = /\bOption\s+([1-4])\s+is\s+correct\b/i;
 const OMC_FIRST_THREE_RX = /\bfirst\s+three\b/i;
 const OMC_FIRST_TWO_RX = /\bfirst\s+two\b/i;
+
+// Python / template / placeholder leaks
+const PYTHON_TEMPLATE_LEAK_RX = /\{[a-zA-Z_][a-zA-Z0-9_]*\[\d+\]\}|\[\s*\(\s*-?\d+\s*,\s*-?\d+\s*\)(?:\s*,\s*\(\s*-?\d+\s*,\s*-?\d+\s*\))*\s*\]|exponents of prime factors are\s*\[|\b(?:TODO|TBD|FIXME|Lorem\s+ipsum|NaN)\b|\[insert\b|\[cite:/i;
+
+// Prose / math sign hygiene
+const DUP_WORD_RX = /\b([a-z]{3,15})\s+\1\b/gi;
+const VALID_DUP_WORDS = new Set(['that', 'had', 'very', 'can', 'will', 'not', 'one', 'two', 'second', 'hba', 'bye']);
+const UGLY_DOUBLE_SIGN_RX = /(?:\+\s*-\s*\d|-\s*-\s*\d|(?<!<)--\d)/;
+
+const BOILERPLATE_STEM_RX = /\(variant\s+\d+\)|\*\*\s*(?:concept|derivation|explanation|answer|solution)\s*:\s*\*\*/i;
+const DANGLING_REF_PATTERNS = [
+  { rx: /\b(?:in|from|using|of|for)\s+the\s+(?:problem|question|example|circuit|scenario|situation|case|calculation|exercise|experiment)\s+above\b/i, reason: 'references "the problem/question above"' },
+  { rx: /\b(?:in|from|using|of|for|refer(?:ring)?\s+to)\s+the\s+(?:previous|preceding|earlier|prior|last)\s+(?:question|problem|example|part|item|step|exercise|circuit|experiment)\b/i, reason: 'references "the previous/preceding question"' },
+  { rx: /\b(?:from|using|based\s+on)\s+the\s+(?:above|previous|preceding)\s+(?:answer|result|value|data|information|solution|equation|formula|setup)\b/i, reason: 'depends on a previous/above result' },
+  { rx: /\b(?:in|for|using)\s+the\s+same\s+(?:circuit|problem|question|example|setup|experiment|scenario|battery|pentagon|hexagon|triangle|polygon|quadrilateral)\b/i, reason: 'depends on "the same <object/problem>" from another question' },
+  { rx: /\b(?:in|from|refer\s+to|using)\s+(?:question\s+\d+|Q\.\s*\d+)\b/i, reason: 'references another question by number' },
+];
+const SUBJECTIVE_TYPES = new Set(['SDF', 'SLP', 'SSA', 'SSR', 'SSN', 'SLA', 'SLN']);
+
+function stripSvg(s) {
+  return String(s || '').replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ');
+}
+
+function getOptionText(opt) {
+  if (typeof opt === 'object' && opt !== null) {
+    return String(opt.text ?? opt.value ?? opt.label ?? '').trim();
+  }
+  return String(opt ?? '').trim();
+}
+
+function stripOptionPrefix(s) {
+  return String(s || '').replace(/^\s*(?:\([A-Da-d]\)|[A-Da-d][.):])\s*/, '').trim();
+}
 
 function hasOptionScratchpadLeak(opt) {
   const s = String(opt || '').trim();
@@ -55,30 +102,9 @@ function hasOptionScratchpadLeak(opt) {
   }
   return openIdx > 0 && s[openIdx - 1] !== '\\' && /(?<!<)=>/.test(s.slice(openIdx + 1, -1));
 }
-const CORRUPTED_FRAC_RX = /\\frac\s*[^\{\d\s]/;
-const BOILERPLATE_STEM_RX = /\(variant\s+\d+\)|\*\*\s*(?:concept|derivation|explanation|answer|solution)\s*:\s*\*\*/i;
-const DANGLING_REF_PATTERNS = [
-  { rx: /\b(?:in|from|using|of|for)\s+the\s+(?:problem|question|example|circuit|scenario|situation|case|calculation|exercise|experiment)\s+above\b/i, reason: 'references "the problem/question above"' },
-  { rx: /\b(?:in|from|using|of|for|refer(?:ring)?\s+to)\s+the\s+(?:previous|preceding|earlier|prior|last)\s+(?:question|problem|example|part|item|step|exercise|circuit|experiment)\b/i, reason: 'references "the previous/preceding question"' },
-  { rx: /\b(?:from|using|based\s+on)\s+the\s+(?:above|previous|preceding)\s+(?:answer|result|value|data|information|solution|equation|formula|setup)\b/i, reason: 'depends on a previous/above result' },
-  { rx: /\b(?:in|for|using)\s+the\s+same\s+(?:circuit|problem|question|example|setup|experiment|scenario|battery|pentagon|hexagon|triangle|polygon|quadrilateral)\b/i, reason: 'depends on "the same <object/problem>" from another question' },
-  { rx: /\b(?:in|from|refer\s+to|using)\s+(?:question\s+\d+|Q\.\s*\d+)\b/i, reason: 'references another question by number' },
-];
-const SUBJECTIVE_TYPES = new Set(['SDF', 'SLP', 'SSA', 'SSR', 'SSN', 'SLA', 'SLN']);
-
-function getOptionText(opt) {
-  if (typeof opt === 'object' && opt !== null) {
-    return String(opt.text ?? opt.value ?? opt.label ?? '').trim();
-  }
-  return String(opt ?? '').trim();
-}
-
-function stripOptionPrefix(s) {
-  return String(s || '').replace(/^\s*(?:\([A-Da-d]\)|[A-Da-d][.):])\s*/, '').trim();
-}
 
 function getVisibleOptionText(s) {
-  return String(s || '')
+  return stripSvg(s)
     .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\s*\{([^}]*)\}/g, '$1')
     .replace(/\\frac\s*\{([^}]*)\}\s*\{([^}]*)\}/g, '$1/$2')
     .replace(/\\sqrt\s*\{([^}]*)\}/g, '√$1')
@@ -110,7 +136,7 @@ function isNumericOrMathOption(s) {
 }
 
 function normalizeCompareText(s) {
-  return String(s || '')
+  return stripSvg(s)
     .toLowerCase()
     .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '')
     .replace(/\\text\{([^}]*)\}/g, '$1')
@@ -120,25 +146,73 @@ function normalizeCompareText(s) {
     .trim();
 }
 
+/**
+ * Parses standalone integers, decimals (including comma-grouped), LaTeX \frac{a}{b},
+ * plain a/b fractions, and numbers with standard SI/geometry units (including cm^2, m^3, deg, %, ₹).
+ * Returns a finite JS Number (or null if non-numeric / compound expression).
+ */
 function parsePureNumeric(s) {
-  const cleaned = String(s || '')
-    .replace(/,/g, '')
-    .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\s*\{[^}]*\}/g, '')
+  let cleaned = stripSvg(s)
     .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '')
-    .replace(/\^\{\\circ\}|\^\\circ|\\circ|°/g, '')
-    .replace(/\\%/g, '%')
-    .replace(/\\approx|≈/g, '')
+    .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\s*\{[^}]*\}(?:\^\{?[23]\}?)?/g, '')
+    .replace(/\^\{\\circ\}|\^\\circ|\\circ|°|\\%|%|₹|Rs\.?/gi, '')
+    .replace(/\b(?:cm|mm|km|kg|gm|g|mg|ml|mL|L|m|s|sec|min|hr|hrs|hours|days|years|deg|degrees|units?|sq\.?\s*units?|cu\.?\s*units?|N|J|W|V|A|Hz|Pa|kWh|Ohms?|Ω|m\/s|km\/h|cm\^?2|m\^?2|cm\^?3|m\^?3|cm²|m²|cm³|m³)\b(?:\^\{?[23]\}?)?/gi, '')
+    .replace(/\\Omega|\\,|\\;|\\approx|≈/g, '')
+    .replace(/^\s*[a-zA-Z]\s*=\s*/, '')
+    .trim()
+    .replace(/\.$/, '')
     .trim();
-  const m = cleaned.match(/^\s*(-?\d+(?:\.\d+)?)\s*(?:[a-zA-Z°%²³/\s\\{}^]*)?$/);
-  return m ? m[1] : null;
+
+  // Strip thousands commas (both Western 1,000 and Indian 1,20,000)
+  cleaned = cleaned.replace(/(?<=\d),(?=\d{2,3}\b)/g, '');
+
+  if (/^[+-]?\d+(?:\.\d+)?$/.test(cleaned)) {
+    const v = Number(cleaned);
+    return Number.isFinite(v) ? v : null;
+  }
+
+  const mFrac = cleaned.match(/^([+-]?)\s*\\frac\s*\{\s*([+-]?\d+)\s*\}\s*\{\s*([+-]?\d+)\s*\}$/);
+  if (mFrac) {
+    const den = Number(mFrac[3]);
+    if (den !== 0) {
+      const val = Number(mFrac[2]) / den;
+      return mFrac[1] === '-' ? -val : val;
+    }
+  }
+
+  const mSlash = cleaned.match(/^([+-]?\d+)\s*\/\s*(\d+)$/);
+  if (mSlash) {
+    const den = Number(mSlash[2]);
+    if (den !== 0) return Number(mSlash[1]) / den;
+  }
+
+  return null;
 }
 
-function numsEqual(a, b) {
+function numsEqual(a, b, relTol = 1e-5) {
   if (a === null || b === null) return false;
   const na = Number(a);
   const nb = Number(b);
   if (!Number.isFinite(na) || !Number.isFinite(nb)) return false;
-  return Math.abs(na - nb) <= 1e-5;
+  if (na === nb) return true;
+  const scale = Math.max(Math.abs(na), Math.abs(nb));
+  if (scale === 0) return true;
+  const absTol = scale < 1 ? relTol * scale : 1e-5;
+  return Math.abs(na - nb) <= absTol;
+}
+
+function getNumericOptionUnitSig(s) {
+  const s2 = stripSvg(s).replace(/\\\(|\\\)|\\\[|\\\]/g, '');
+  const tokens = [];
+  const rx = /\\text\{([^}]*)\}|\b(cm\^?[23]|m\^?[23]|cm²|m²|cm³|m³|cm|mm|km|kg|gm|g|mg|ml|mL|L|m|s|sec|min|hr|hrs|N|J|W|V|A|Hz|Pa|kWh|dynes?|newtons?|seconds?|minutes?|hours?|days?|years?|meters?|metres?)\b/gi;
+  let m;
+  while ((m = rx.exec(s2)) !== null) {
+    const tok = (m[1] || m[2] || '').trim().toLowerCase();
+    if (tok) tokens.push(tok);
+  }
+  const varMatch = s2.trim().match(/^([a-zA-Z])\s*=/);
+  const varPrefix = varMatch ? `var:${varMatch[1].toLowerCase()}` : '';
+  return `${varPrefix}|${Array.from(new Set(tokens)).sort().join(',')}`;
 }
 
 function extractAssertionAndReasonText(text) {
@@ -147,26 +221,257 @@ function extractAssertionAndReasonText(text) {
   return { assertion: m[1].trim(), reason: m[2].trim() };
 }
 
+/**
+ * Stack-based KaTeX validator + LaTeX escaping & hygiene verifier.
+ * Strips <svg> blocks first so SVG text/attributes never false-trigger math rules.
+ */
 function checkBalancedKatex(str, label, errors) {
-  const s = String(str || '');
-  const openInline = (s.match(/\\\(/g) || []).length;
-  const closeInline = (s.match(/\\\)/g) || []).length;
-  if (openInline !== closeInline) {
-    errors.push(`Unbalanced inline KaTeX \\( \\) delimiters in ${label}.`);
+  const clean = stripSvg(str);
+  if (!clean) return;
+
+  if (CTRL_CHAR_RX.test(clean) || TAB_CORRUPT_TEX_RX.test(clean)) {
+    errors.push(`Control character or tab-corrupted LaTeX (e.g. \\times -> <TAB>imes) in ${label}.`);
   }
-  const openDisp = (s.match(/\\\[/g) || []).length;
-  const closeDisp = (s.match(/\\\]/g) || []).length;
-  if (openDisp !== closeDisp) {
-    errors.push(`Unbalanced display KaTeX \\[ \\] delimiters in ${label}.`);
+  if (DOUBLE_ESCAPED_TEX_RX.test(clean)) {
+    errors.push(`Double-escaped LaTeX command or delimiter in ${label}.`);
   }
-  const unescapedDollar = (s.match(/(?<!\\)\$/g) || []).length;
-  if (unescapedDollar > 0) {
+  if (LITERAL_NEWLINE_RX.test(clean)) {
+    errors.push(`Literal \\n escape sequence found in ${label}.`);
+  }
+  if (/(?<!\\)\$/.test(clean)) {
     errors.push(`Raw $ delimiter found in ${label}. Use \\( ... \\) for inline math.`);
+  }
+  if (CORRUPTED_FRAC_RX.test(clean)) {
+    errors.push(`Corrupted \\frac syntax detected in ${label}.`);
+  }
+  if (UNCLOSED_TEXT_BRACE_RX.test(clean)) {
+    errors.push(`Unclosed \\text{...\\) brace in ${label}.`);
+  }
+  if (BROKEN_WRAP_MACRO_RX.test(clean)) {
+    errors.push(`Corrupted wrapped LaTeX macro or \\sqrtThey in ${label}.`);
+  }
+  if (BARE_CARET_CIRC_RX.test(clean)) {
+    errors.push(`Bare ^circ (missing backslash) in ${label}.`);
+  }
+
+  // Stack walk for \(...\) and \[...\] (catches misordering like \) ... \( AND nesting)
+  const stack = [];
+  let unbalanced = false;
+  let nested = false;
+  const tokRx = /\\\(|\\\)|\\\[|\\\]/g;
+  let m;
+  while ((m = tokRx.exec(clean)) !== null) {
+    const t = m[0];
+    if (t === '\\(' || t === '\\[') {
+      if (stack.length > 0) nested = true;
+      stack.push(t);
+    } else {
+      const expected = t === '\\)' ? '\\(' : '\\[';
+      if (stack.length === 0 || stack[stack.length - 1] !== expected) {
+        unbalanced = true;
+      } else {
+        stack.pop();
+      }
+    }
+  }
+  if (stack.length > 0) unbalanced = true;
+
+  if (unbalanced) {
+    errors.push(`Unbalanced or misordered KaTeX delimiters in ${label}.`);
+  }
+  if (nested) {
+    errors.push(`Nested KaTeX delimiters detected in ${label}.`);
+  }
+
+  // Inside math spans
+  if (!unbalanced) {
+    const spanRx = /\\\(([\s\S]*?)\\\)|\\\[([\s\S]*?)\\\]/g;
+    while ((m = spanRx.exec(clean)) !== null) {
+      const span = m[1] !== undefined ? m[1] : (m[2] || '');
+      if (/(?<!\\)%/.test(span)) {
+        errors.push(`Unescaped % inside KaTeX span in ${label} (use \\%).`);
+        break;
+      }
+      const openSet = (span.match(/\\\{/g) || []).length;
+      const closeSet = (span.match(/\\\}/g) || []).length;
+      if (openSet !== closeSet) {
+        errors.push(`Mismatched \\{ and \\} set braces inside KaTeX span in ${label}.`);
+        break;
+      }
+      if (/\\sqrt\d{2,}/.test(span)) {
+        errors.push(`\\sqrt missing braces around multi-digit radicand in ${label}.`);
+        break;
+      }
+      if (/\\text\{[^}]*$/.test(span)) {
+        errors.push(`Unclosed \\text{ brace inside KaTeX span in ${label}.`);
+        break;
+      }
+    }
+
+    // Outside math spans
+    const outsideMath = clean.replace(/\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]/g, ' ');
+    if (RAW_OUTSIDE_LATEX_RX.test(outsideMath)) {
+      errors.push(`Raw LaTeX command or set/logic brace outside math delimiters in ${label}.`);
+    }
+    if (DANGLING_BS_OUTSIDE_RX.test(outsideMath)) {
+      errors.push(`Dangling or single-backslash math delimiter outside KaTeX in ${label}.`);
+    }
   }
 }
 
 /**
- * Strict SSOT Answer-Key, Solution, KaTeX & Canonical OAR Validator.
+ * Zero-dependency SVG XML & media-honesty validator.
+ * Checks unclosed <svg>, raw unescaped '&' entities, leaked SVG comments,
+ * requiresFigure honesty, and optional label-overlap clearance.
+ */
+function checkSvgIntegrity(q, textStr, errors, opts = {}) {
+  const combinedSvgSrc = `${textStr} ${String(q.figureSvg || '')}`;
+  const openCount = (combinedSvgSrc.match(/<svg\b/gi) || []).length;
+  const closeCount = (combinedSvgSrc.match(/<\/svg\s*>/gi) || []).length;
+  const hasSvg = openCount > 0;
+
+  if (openCount !== closeCount) {
+    errors.push(`Unclosed <svg> tag mismatch (open=${openCount}, close=${closeCount}).`);
+  }
+
+  const svgs = combinedSvgSrc.match(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi) || [];
+  for (const blk of svgs) {
+    if (/&(?!amp;|lt;|gt;|quot;|apos;|#\d+;|#x[0-9a-f]+;)/i.test(blk)) {
+      errors.push('SVG contains raw unescaped "&" entity (invalid XML; use &amp;).');
+      break;
+    }
+    if (SVG_COMMENT_LEAK_RX.test(blk)) {
+      errors.push('SVG contains leaked author/AI draft comment (<!-- ... -->). Strip comments.');
+      break;
+    }
+    if (opts.checkSvgOverlap) {
+      const pts = [];
+      const textTagRx = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
+      let m;
+      while ((m = textTagRx.exec(blk)) !== null) {
+        const mx = m[1].match(/\bx\s*=\s*['"](-?\d+(?:\.\d+)?)['"]/i);
+        const my = m[1].match(/\by\s*=\s*['"](-?\d+(?:\.\d+)?)['"]/i);
+        if (mx && my) pts.push([Number(mx[1]), Number(my[1])]);
+      }
+      let overlap = false;
+      for (let i = 0; i < pts.length && !overlap; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          if (Math.hypot(pts[i][0] - pts[j][0], pts[i][1] - pts[j][1]) < 16) {
+            overlap = true;
+            break;
+          }
+        }
+      }
+      if (overlap) {
+        errors.push('SVG <text> label overlap detected (< 16px center clearance).');
+        break;
+      }
+    }
+  }
+
+  const hasAnyMedia = Boolean(
+    hasSvg ||
+    q.imageUrl ||
+    q.figureSvg ||
+    /<img\b|<table\b/i.test(textStr) ||
+    /\|---/.test(textStr)
+  );
+  if (q.requiresFigure === true && !hasAnyMedia) {
+    errors.push('requiresFigure is true, but question has no SVG, imageUrl, figureSvg, or table.');
+  }
+}
+
+/**
+ * OAR Solution-vs-Key truth-table verifier & "Both A and R are False" blocker.
+ */
+function checkOarSolutionParity(sol, keyLetter, errors) {
+  if (!sol || !keyLetter) return;
+  const low = stripSvg(sol).toLowerCase();
+
+  const bothFalse = /both\s+(?:assertion\s*(?:\(a\))?\s+and\s+reason\s*(?:\(r\))?|\(a\)\s+and\s+\(r\)|a\s+and\s+r|statements?)\s+are\s+\*{0,2}(?:false|incorrect)\b/.test(low);
+  const bothTrue = /both\s+(?:assertion\s*(?:\(a\))?\s+and\s+reason\s*(?:\(r\))?|\(a\)\s+and\s+\(r\)|a\s+and\s+r|statements?)\s+are\s+\*{0,2}(?:true|correct)\b/.test(low);
+
+  let aT = /(?:assertion\s*(?:\(a\)|a)?|\(a\))\s*(?:is|:|\*\*:?\*\*)\s*\*{0,2}(?:true|correct)\b/.test(low);
+  const aF = /(?:assertion\s*(?:\(a\)|a)?|\(a\))\s*(?:is|:|\*\*:?\*\*)\s*\*{0,2}(?:false|incorrect|wrong)\b/.test(low);
+  let rT = /(?:reason\s*(?:\(r\)|r)?|\(r\))\s*(?:is|:|\*\*:?\*\*)\s*\*{0,2}(?:true|correct)\b/.test(low);
+  const rF = /(?:reason\s*(?:\(r\)|r)?|\(r\))\s*(?:is|:|\*\*:?\*\*)\s*\*{0,2}(?:false|incorrect|wrong)\b/.test(low);
+
+  if (bothFalse && !bothTrue) {
+    errors.push('OAR solution states both Assertion (A) and Reason (R) are false — no canonical option A–D represents Both False.');
+    return;
+  }
+  if (bothTrue) {
+    aT = true;
+    rT = true;
+  }
+  if ((aT && aF) || (rT && rF)) return;
+
+  if (aF && rF) {
+    errors.push('OAR solution states both Assertion (A) and Reason (R) are false — no canonical option A–D represents Both False.');
+  } else if (aT && rF && keyLetter !== 'C') {
+    errors.push(`OAR solution states Assertion is true and Reason is false (expects C), contradicting correctAnswer "${keyLetter}".`);
+  } else if (aF && rT && keyLetter !== 'D') {
+    errors.push(`OAR solution states Assertion is false and Reason is true (expects D), contradicting correctAnswer "${keyLetter}".`);
+  } else if (aT && rT) {
+    const notExp = /(?:does\s+not|doesn't|do\s+not|not\s+(?:the|a)\s+(?:correct|right|valid)|fails\s+to)\s+explain|not\s+(?:the|a)\s+correct\s+explanation|independent\s+(?:fact|statement)|unrelated\s+(?:fact|statement|concept)/.test(low);
+    const yesExp = /(?:is\s+(?:the|a)\s+(?:correct|right|valid|direct)\s+explanation|correctly\s+explains|directly\s+explains|accurately\s+explains|properly\s+explains|(?:r|\(r\)|reason)\s+explains\s+(?:a|\(a\)|assertion))/.test(low);
+    if (notExp && !yesExp && keyLetter !== 'B') {
+      errors.push(`OAR solution states both are true and R does NOT explain A (expects B), contradicting correctAnswer "${keyLetter}".`);
+    } else if (yesExp && !notExp && keyLetter !== 'A') {
+      errors.push(`OAR solution states both are true and R explains A (expects A), contradicting correctAnswer "${keyLetter}".`);
+    }
+  }
+}
+
+/**
+ * OTF Solution-vs-Key verdict verifier (avoids chemistry "True solutions...").
+ */
+function checkOtfSolutionParity(sol, keyUpper, errors) {
+  if (!sol) return;
+  const low = stripSvg(sol).trim().toLowerCase();
+  if (!low || low.startsWith('true solution')) return;
+
+  const keyedBool = (keyUpper === 'TRUE' || keyUpper === 'T' || keyUpper === 'A') ? 'TRUE' : 'FALSE';
+  const votes = new Set();
+
+  const mStart = low.match(/^\*{0,2}(true|false)\b(?!\s+solution)/);
+  if (mStart) votes.add(mStart[1].toUpperCase());
+
+  const mEnd = low.match(/(?:verdict|answer|statement|assertion|claim|conclusion)\s*(?:is|:|\*\*:\*\*|\*\*\s+is)\s*\*{0,2}(true|false)\b/);
+  if (mEnd) votes.add(mEnd[1].toUpperCase());
+
+  const mFinal = low.match(/\b(?:therefore|hence|thus|so),?\s*(?:the\s+(?:given\s+)?(?:statement|assertion|claim)\s+is\s+|it\s+is\s+)?\*{0,2}(true|false)\b(?!\s+solution)/);
+  if (mFinal) votes.add(mFinal[1].toUpperCase());
+
+  if (votes.size === 1) {
+    const inferred = Array.from(votes)[0];
+    if (inferred !== keyedBool) {
+      errors.push(`OTF solution concludes "${inferred}", which contradicts correctAnswer "${keyUpper}" (${keyedBool}).`);
+    }
+  }
+}
+
+/**
+ * Checks whether a 3-step solution repeats the exact same text across Step 1, Step 2, and Step 3.
+ */
+function hasTripleRepeatedSteps(sol) {
+  const clean = stripSvg(sol);
+  const m = clean.match(/\*\*Step\s*1[^*]*\*\*\s*([\s\S]+?)\n+\*\*Step\s*2[^*]*\*\*\s*([\s\S]+?)\n+\*\*Step\s*3[^*]*\*\*\s*([\s\S]+)/i);
+  if (!m) return false;
+  const s1 = m[1].trim();
+  const s2 = m[2].trim();
+  const s3 = m[3].trim();
+  return s1.length > 5 && s1 === s2 && s2 === s3;
+}
+
+/**
+ * Strict SSOT Answer-Key, Solution, KaTeX, SVG & Canonical OAR/OTF Validator.
+ *
+ * Supported opts:
+ *   - minSolutionLength?: number
+ *   - allowLegacyCodeMismatch?: boolean (default false; pass true in audit-bank.js for migrated legacy OFB/ONE->OSC IDs)
+ *   - strictSingleChoiceSchema?: boolean (default false; if true, rejects ANY non-empty correctAnswers[] on single-choice)
+ *   - checkSvgOverlap?: boolean (default false; if true, flags <16px SVG text label proximity)
  */
 function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
   const errors = [];
@@ -175,36 +480,84 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
 
   const textStr = String(q.text || '').trim();
   const sol = String(q.solution || q.explanation || '').trim();
+  const stemNoSvg = stripSvg(textStr);
+  const solNoSvg = stripSvg(sol);
 
-  if (textStr && AI_DRAFT_LEAK_RX.test(textStr)) {
+  // 1. Stem, Solution & SVG global checks (run BEFORE any OTF/OFB early returns)
+  if (!textStr) {
+    errors.push('Question stem (text) is empty.');
+  }
+  if (textStr && AI_DRAFT_LEAK_RX.test(stemNoSvg)) {
     errors.push('AI draft-leak wording detected in question stem. Rewrite cleanly.');
   }
-  if (textStr && CORRUPTED_FRAC_RX.test(textStr)) {
-    errors.push('Corrupted \\frac syntax detected in question stem.');
+  if (textStr && PYTHON_TEMPLATE_LEAK_RX.test(stemNoSvg)) {
+    errors.push('Python/template placeholder leak detected in question stem.');
   }
-  if (textStr && BOILERPLATE_STEM_RX.test(textStr)) {
+  if (textStr && BOILERPLATE_STEM_RX.test(stemNoSvg)) {
     errors.push('Boilerplate heading or "(Variant N)" suffix detected in question stem.');
   }
+  if (textStr && UGLY_DOUBLE_SIGN_RX.test(stemNoSvg)) {
+    errors.push('Ugly double math sign (e.g. "+ -5" or "--5") detected in question stem.');
+  }
   if (textStr) {
+    let mDup;
+    DUP_WORD_RX.lastIndex = 0;
+    while ((mDup = DUP_WORD_RX.exec(stemNoSvg)) !== null) {
+      if (!VALID_DUP_WORDS.has(mDup[1].toLowerCase())) {
+        errors.push(`Duplicate consecutive word ("${mDup[0]}") detected in question stem.`);
+        break;
+      }
+    }
     for (const { rx, reason } of DANGLING_REF_PATTERNS) {
-      if (rx.test(textStr)) {
+      if (rx.test(stemNoSvg)) {
         errors.push(`Dangling cross-question reference detected (${reason}). Every question must be 100% self-contained.`);
         break;
       }
     }
+    checkBalancedKatex(textStr, 'stem', errors);
+    checkSvgIntegrity(q, textStr, errors, opts);
   }
-  if (textStr) checkBalancedKatex(textStr, 'stem', errors);
 
-  if (sol && AI_DRAFT_LEAK_RX.test(sol)) {
-    errors.push('AI draft-leak wording detected in solution (e.g. "let\'s make option", "wait, let\'s recalculate", "oops"). Rewrite a clean final solution.');
+  if (sol) {
+    if (AI_DRAFT_LEAK_RX.test(solNoSvg)) {
+      errors.push('AI draft-leak wording detected in solution (e.g. "Wait:", "let\'s make option", "oops"). Rewrite a clean final solution.');
+    }
+    if (PYTHON_TEMPLATE_LEAK_RX.test(solNoSvg)) {
+      errors.push('Python/template placeholder leak detected in solution.');
+    }
+    if (BOILERPLATE_STEM_RX.test(solNoSvg)) {
+      errors.push('Boilerplate heading detected in solution.');
+    }
+    if (OPT_NOSPACE_RX.test(solNoSvg)) {
+      errors.push('Missing space in "OptionX" inside solution (use "Option A–D").');
+    }
+    if (sol.endsWith(',') || /\n\n\d+\.\s*$/.test(sol)) {
+      errors.push('Truncated solution detected (ends with comma or bare step number).');
+    }
+    if (hasTripleRepeatedSteps(sol)) {
+      errors.push('Triple-repeated boilerplate detected across Step 1, Step 2, and Step 3 of solution.');
+    }
+    checkBalancedKatex(sol, 'solution', errors);
   }
-  if (sol && BOILERPLATE_STEM_RX.test(sol)) {
-    errors.push('Boilerplate heading detected in solution.');
-  }
-  if (sol) checkBalancedKatex(sol, 'solution', errors);
 
   if (opts.minSolutionLength && sol.length < opts.minSolutionLength) {
     errors.push(`Solution too short (${sol.length} chars; minimum ${opts.minSolutionLength} required for competitive quality).`);
+  }
+
+  // 2. Global Schema & Type-Token checks (run for ALL objective types including OTF & OFB)
+  const qCodeStr = String(q.questionCode || q.id || '').trim();
+  const qCodeTypeMatch = qCodeStr.match(/-([A-Z]{3})-\d+$/);
+  if (
+    !opts.allowLegacyCodeMismatch &&
+    qCodeTypeMatch &&
+    ['OMC', 'OAR', 'OTF', 'OFB', 'ONE'].includes(qCodeTypeMatch[1]) &&
+    qCodeTypeMatch[1] !== cType
+  ) {
+    errors.push(`Type mismatch: questionCode encodes "${qCodeTypeMatch[1]}" but question type is "${cType}".`);
+  }
+
+  if (cType !== 'OMC' && /\b(select all that apply|choose all that apply|mark all that apply|tick all that apply|more than one option|multiple correct)\b/i.test(stemNoSvg)) {
+    errors.push(`Multi-select wording detected in stem, but question type is "${cType}" instead of "OMC".`);
   }
 
   const rawOptions = Array.isArray(q.options) ? q.options : [];
@@ -212,13 +565,18 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
   const normOpts = optTexts.map(normalizeCompareText);
 
   optTexts.forEach((t, i) => {
+    const label = `Option ${String.fromCharCode(65 + i)}`;
     if (t) {
-      checkBalancedKatex(t, `option ${String.fromCharCode(65 + i)}`, errors);
-      if (AI_DRAFT_LEAK_RX.test(t)) {
-        errors.push(`AI draft-leak wording detected in option ${String.fromCharCode(65 + i)}.`);
+      const cleanT = stripSvg(t);
+      checkBalancedKatex(t, label, errors);
+      if (AI_DRAFT_LEAK_RX.test(cleanT)) {
+        errors.push(`AI draft-leak wording detected in ${label}.`);
       }
-      if (CORRUPTED_FRAC_RX.test(t)) {
-        errors.push(`Corrupted \\frac syntax detected in option ${String.fromCharCode(65 + i)}.`);
+      if (PYTHON_TEMPLATE_LEAK_RX.test(cleanT)) {
+        errors.push(`Python/template placeholder leak detected in ${label}.`);
+      }
+      if (UGLY_DOUBLE_SIGN_RX.test(cleanT)) {
+        errors.push(`Ugly double math sign detected in ${label}.`);
       }
     }
   });
@@ -235,30 +593,56 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
     return errors;
   }
 
+  // Single-choice correctAnswers[] hygiene
+  if (cType !== 'OMC' && hasPluralKey) {
+    const uniqPlural = Array.from(new Set(q.correctAnswers.map((x) => String(x || '').trim()).filter(Boolean)));
+    if (uniqPlural.length >= 2) {
+      errors.push(`Single-choice ${cType} question has multiple entries in correctAnswers[]: ${JSON.stringify(q.correctAnswers)}.`);
+    } else if (opts.strictSingleChoiceSchema && uniqPlural.length > 0) {
+      errors.push(`Single-choice ${cType} question must not populate correctAnswers[] (use correctAnswer only).`);
+    }
+  }
+
+  // 3. OTF validation (canonical ['True', 'False'], valid key, solution parity)
+  if (cType === 'OTF') {
+    if (!['TRUE', 'FALSE', 'T', 'F', 'A', 'B'].includes(keyUpper)) {
+      errors.push(`Invalid OTF answer key "${keyStr}". Must be TRUE, FALSE, A, or B.`);
+    } else {
+      checkOtfSolutionParity(sol, keyUpper, errors);
+    }
+    if (rawOptions.length > 0) {
+      const lowerOpts = optTexts.map((t) => t.toLowerCase());
+      if (lowerOpts.length !== 2 || lowerOpts[0] !== 'true' || lowerOpts[1] !== 'false') {
+        errors.push(`OTF options must be canonical ["True", "False"] (found ${JSON.stringify(optTexts)}).`);
+      }
+    }
+    if (hasPluralKey && q.correctAnswers.some((x) => !['A', 'B'].includes(String(x || '').trim()))) {
+      errors.push(`OTF correctAnswers[] contains non-letter values: ${JSON.stringify(q.correctAnswers)}.`);
+    }
+    return errors;
+  }
+
+  // 4. OFB without options (pure fill-in-the-blank)
+  if (cType === 'OFB' && rawOptions.length < 2) {
+    return errors;
+  }
+
+  // 5. Option-based objective types (OSC, OMC, OAR, ONE, option-based OFB)
   if (cType === 'OAR') {
     const hasFields = Boolean(String(q.assertion || '').trim() && String(q.reason || '').trim());
-    const extracted = extractAssertionAndReasonText(textStr);
+    const extracted = extractAssertionAndReasonText(stemNoSvg);
     if (!hasFields && !(extracted.assertion && extracted.reason)) {
       errors.push('OAR question must contain both Assertion (A) and Reason (R).');
     }
-    if (rawOptions.length === 4) {
+    if (rawOptions.length !== 4) {
+      errors.push(`OAR question must have exactly 4 canonical options (found ${rawOptions.length}).`);
+    } else {
       const canonicalNorm = DEFAULT_ASSERTION_REASON_OPTIONS.map(normalizeCompareText);
       const allCanonical = normOpts.every((o, i) => o === canonicalNorm[i]);
       if (!allCanonical) {
         errors.push('OAR options must match canonical DEFAULT_ASSERTION_REASON_OPTIONS verbatim in exact order A-D.');
       }
     }
-  }
-
-  if (cType === 'OTF') {
-    if (!['TRUE', 'FALSE', 'T', 'F', 'A', 'B'].includes(keyUpper)) {
-      errors.push(`Invalid OTF answer key "${keyStr}". Must be TRUE, FALSE, A, or B.`);
-    }
-    return errors;
-  }
-
-  if (cType === 'OFB' && rawOptions.length < 2) {
-    return errors;
   }
 
   if (rawOptions.length < 2) {
@@ -270,82 +654,61 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
     errors.push('One or more options have empty text.');
   }
 
-  // Literal placeholder options ("Option 1", "Option 2", "Option A", etc.)
-  const placeholderIdx = optTexts.findIndex((t) => /^\s*Option\s+[1-4A-D]\s*$/i.test(t));
+  const placeholderIdx = optTexts.findIndex((t) => /^\s*(?:Option\s+[1-4A-D]\s*$|Option\s*[A-D1-4]\s*[:\-]|Distractor\s*\d|Sample\s+option)/i.test(t));
   if (placeholderIdx >= 0) {
     errors.push(`Placeholder option detected at Option ${String.fromCharCode(65 + placeholderIdx)}: "${optTexts[placeholderIdx]}". Replace with a real distractor.`);
   }
 
-  // Trailing balanced (...) scratchpad containing => inside options (ignores chemistry <=>)
   const scratchIdx = optTexts.findIndex(hasOptionScratchpadLeak);
   if (scratchIdx >= 0) {
     errors.push(`Scratchpad draft leak (=> inside parenthetical) in Option ${String.fromCharCode(65 + scratchIdx)}.`);
-  }
-
-  // Strict KaTeX/prose checks synced with scripts/audit-bank.js
-  for (const [label, val] of [['stem', textStr], ['solution', sol], ...optTexts.map((t, i) => [`Option ${String.fromCharCode(65 + i)}`, t])]) {
-    const cleanVal = String(val || '').replace(/<svg[\s\S]*?<\/svg>/gi, ' ');
-    if (UNCLOSED_TEXT_BRACE_RX.test(cleanVal)) {
-      errors.push(`Unclosed \\text{...\\) brace in ${label}.`);
-    }
-    if (BROKEN_WRAP_MACRO_RX.test(cleanVal)) {
-      errors.push(`Corrupted wrapped LaTeX macro or \\sqrtThey in ${label}.`);
-    }
-    if (BARE_CARET_CIRC_RX.test(cleanVal)) {
-      errors.push(`Bare ^circ (missing backslash) in ${label}.`);
-    }
-    const outsideMath = cleanVal.replace(/\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]/g, ' ');
-    if (RAW_SET_LOGIC_RX.test(outsideMath)) {
-      errors.push(`Raw set/logic LaTeX outside math delimiters in ${label}.`);
-    }
-  }
-
-  if (sol && OPT_NOSPACE_RX.test(sol)) {
-    errors.push('Missing space in "OptionX" inside solution (use "Option A–D").');
-  }
-  if (sol && (sol.trim().endsWith(',') || /\n\n\d+\.\s*$/.test(sol.trim()))) {
-    errors.push('Truncated solution detected (ends with comma or bare step number).');
-  }
-
-  // questionCode type-token must agree with stored type
-  const qCodeStr = String(q.questionCode || q.id || '').trim();
-  const qCodeTypeMatch = qCodeStr.match(/-([A-Z]{3})-\d+$/);
-  if (qCodeTypeMatch && ['OMC', 'OAR', 'OTF', 'OFB', 'ONE'].includes(qCodeTypeMatch[1]) && qCodeTypeMatch[1] !== cType) {
-    errors.push(`Type mismatch: questionCode encodes "${qCodeTypeMatch[1]}" but question type is "${cType}".`);
-  }
-
-  // Multi-select wording cannot be stored as non-OMC
-  if (cType !== 'OMC' && /\b(select all that apply|choose all that apply|mark all that apply|tick all that apply|more than one option|multiple correct)\b/i.test(textStr)) {
-    errors.push(`Multi-select wording detected in stem, but question type is "${cType}" instead of "OMC".`);
-  }
-
-  // Single-choice questions must never store multiple entries in correctAnswers[]
-  if (cType !== 'OMC' && hasPluralKey && new Set(q.correctAnswers.map((x) => String(x || '').trim()).filter(Boolean)).size >= 2) {
-    errors.push(`Single-choice ${cType} question has multiple entries in correctAnswers[]: ${JSON.stringify(q.correctAnswers)}.`);
   }
 
   if (normOpts.every(Boolean) && new Set(normOpts).size < normOpts.length) {
     errors.push('Duplicate option texts detected. Every option must be distinct.');
   }
 
+  // Pure-numeric disguised-duplicate check (e.g. "0.5" vs "\frac{1}{2}", "5 sq units" vs "5.0 sq units")
+  // Skips OMC (multi-select questions intentionally include multiple equivalent representations).
+  const parsedOptNums = optTexts.map(parsePureNumeric);
+  if (
+    cType !== 'OMC' &&
+    rawOptions.length >= 2 &&
+    parsedOptNums.every((n) => n !== null) &&
+    !/\b(standard\s+form|simplest|equivalent|lowest\s+terms|si\s+convention|notation)\b/i.test(stemNoSvg)
+  ) {
+    const unitSigs = optTexts.map(getNumericOptionUnitSig);
+    let foundEquiv = false;
+    for (let i = 0; i < parsedOptNums.length && !foundEquiv; i++) {
+      for (let j = i + 1; j < parsedOptNums.length; j++) {
+        if (unitSigs[i] === unitSigs[j] && numsEqual(parsedOptNums[i], parsedOptNums[j])) {
+          errors.push(`Mathematically equivalent duplicate options detected: Option ${String.fromCharCode(65 + i)} ("${optTexts[i]}") and Option ${String.fromCharCode(65 + j)} ("${optTexts[j]}").`);
+          foundEquiv = true;
+          break;
+        }
+      }
+    }
+  }
+
+  // 6. OMC multi-select validation
   if (cType === 'OMC') {
     const parts = hasPluralKey
       ? q.correctAnswers.map((x) => String(x || '').trim()).filter(Boolean)
       : keyStr.split(',').map((x) => x.trim()).filter(Boolean);
     const letterSet = new Set(parts.map((x) => x.toUpperCase()));
-    if (letterSet.size < 2) {
-      errors.push(`OMC (multi-select) question must have at least 2 distinct correct answers (found ${parts.length}).`);
+    if (letterSet.size < 2 || !Array.from(letterSet).every((l) => /^[A-E]$/.test(l) && (l.charCodeAt(0) - 65) < rawOptions.length)) {
+      errors.push(`OMC (multi-select) question must have at least 2 distinct valid answer letters (found "${parts.join(', ')}").`);
     }
-    if (sol && OMC_FIRST_THREE_RX.test(sol) && !(letterSet.size === 3 && letterSet.has('A') && letterSet.has('B') && letterSet.has('C'))) {
+    if (sol && OMC_FIRST_THREE_RX.test(solNoSvg) && !(letterSet.size === 3 && letterSet.has('A') && letterSet.has('B') && letterSet.has('C'))) {
       errors.push(`OMC solution says "first three" but correctAnswer set is ${Array.from(letterSet).sort().join(', ')}.`);
     }
-    if (sol && OMC_FIRST_TWO_RX.test(sol) && !(letterSet.size === 2 && letterSet.has('A') && letterSet.has('B'))) {
+    if (sol && OMC_FIRST_TWO_RX.test(solNoSvg) && !(letterSet.size === 2 && letterSet.has('A') && letterSet.has('B'))) {
       errors.push(`OMC solution says "first two" but correctAnswer set is ${Array.from(letterSet).sort().join(', ')}.`);
     }
     return errors;
   }
 
-  // Resolve single-choice answer letter (OSC, OAR, ONE)
+  // 7. Single-choice answer letter resolution (OSC, OAR, ONE, option-OFB)
   let keyLetter = null;
   if (/^[A-E]$/.test(keyUpper)) {
     const idx = keyUpper.charCodeAt(0) - 65;
@@ -361,14 +724,26 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
       keyLetter = String.fromCharCode(65 + matchIdx);
     } else {
       const nKey = parsePureNumeric(keyStr);
-      const numIdx = nKey ? optTexts.findIndex((t) => numsEqual(parsePureNumeric(t), nKey)) : -1;
+      const numIdx = nKey !== null ? parsedOptNums.findIndex((v) => numsEqual(v, nKey)) : -1;
       if (numIdx >= 0) {
         keyLetter = String.fromCharCode(65 + numIdx);
       }
     }
+    if (!keyLetter) {
+      errors.push(`Unmapped answer key "${keyStr}": does not resolve to any option A–${String.fromCharCode(64 + rawOptions.length)}.`);
+    }
   }
 
-  // Verify options[].isCorrect parity if flags are present
+  // Stale single-element correctAnswers[0] conflict check
+  if (keyLetter && hasPluralKey && q.correctAnswers.length === 1) {
+    const c0 = String(q.correctAnswers[0] || '').trim();
+    const expectedText = optTexts[keyLetter.charCodeAt(0) - 65];
+    if (c0 && c0.toUpperCase() !== keyLetter && normalizeCompareText(c0) !== normalizeCompareText(expectedText)) {
+      errors.push(`Stale correctAnswers[0] ("${c0}") conflicts with correctAnswer "${keyLetter}".`);
+    }
+  }
+
+  // Verify options[].isCorrect parity if object flags are present
   const hasFlags = rawOptions.some((o) => o && typeof o === 'object' && typeof o.isCorrect === 'boolean');
   if (hasFlags) {
     const trueIdxs = rawOptions
@@ -386,19 +761,24 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
     }
   }
 
+  // OAR truth-table solution parity
+  if (cType === 'OAR' && keyLetter && sol) {
+    checkOarSolutionParity(sol, keyLetter, errors);
+  }
+
   // Explicit Option-letter conclusion check in solution
   if (keyLetter && sol) {
-    const optNumMatch = sol.match(SOL_OPT_NUM_RX);
+    const optNumMatch = solNoSvg.match(SOL_OPT_NUM_RX);
     if (optNumMatch) {
       const numLetter = String.fromCharCode(64 + Number(optNumMatch[1]));
       if (numLetter !== keyLetter) {
         errors.push(`Solution says "Option ${optNumMatch[1]} is correct" (${numLetter}), which contradicts correctAnswer "${keyLetter}".`);
       }
     }
-    const optConclusionRx = /(?:correct\s+(?:answer|option|choice)\s+is|corresponding\s+to|this\s+aligns\s+with|matches|matching|which\s+is|yields)\s*(?:\*\*)?\s*[Oo]ption\s*\(?([A-D])\)?(?:\*\*)?(?:\s*[.,):]|\s*$)/g;
+    const optConclusionRx = /(?:correct\s+(?:answer|option|choice)\s+is|corresponding\s+to|this\s+aligns\s+with|matches|matching|which\s+is|yields|(?:hence|therefore|thus),?\s*)\s*(?:\*\*)?\s*[Oo]ption\s*\(?([A-D])\)?(?:\*\*)?(?:\s+is\s+(?:the\s+)?(?:correct|right|true)|\s*[.,):]|\s*$)/gi;
     let lastLetter = null;
     let m;
-    while ((m = optConclusionRx.exec(sol)) !== null) {
+    while ((m = optConclusionRx.exec(solNoSvg)) !== null) {
       lastLetter = m[1].toUpperCase();
     }
     if (lastLetter && lastLetter !== keyLetter) {
@@ -406,34 +786,48 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
     }
   }
 
-  // Unique numeric final-result check for OSC, ONE, and OFB (whenever options[] are present)
+  // Unique numeric final-result check for OSC, ONE, and OFB (handles decimals, fractions, cm^2/cm^3, strips distractor side-notes)
   if (keyLetter && sol && rawOptions.length >= 2 && (cType === 'ONE' || cType === 'OSC' || cType === 'OFB')) {
-    const optNums = optTexts.map(parsePureNumeric);
-    if (optNums.every((n) => n !== null)) {
-      const cleanSol = sol
-        .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\s*\{[^}]*\}/g, '')
-        .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, ' ')
-        .replace(/\\approx|≈|\\simeq/g, '=')
-        .replace(/\\implies|\\Rightarrow/g, '=>')
-        .replace(/\^\{\\circ\}|\^\\circ|\\circ/g, '°')
-        .replace(/\\%/g, '%')
-        .replace(/,/g, '')
-        .replace(/\([^)]*\)\s*\.?\s*$/, '');
-      const lastSentence = cleanSol.split(/(?<=[.!?])\s+|\n+/).map((s) => s.trim()).filter(Boolean).pop() || '';
-      const eqMatches = Array.from(
-        lastSentence.matchAll(/=\s*(-?\d+(?:\.\d+)?)\s*(?:cm|m|mm|km|meters|metres|sq\s*cm|sq\s*m|cm\^2|m\^2|cm²|m²|°|deg|degrees|%|kg|g|s|hr|hrs|L|mL|Pa|N|J|W|Ω|V|A|units)?(?:\s*\.|\s*$|\s*\)|\s*,|\s*;)/gi)
-      );
+    if (parsedOptNums.every((n) => n !== null)) {
+      const lines = solNoSvg.split(/\n+/).map((ln) => ln.trim()).filter(Boolean);
+      let tail = lines[lines.length - 1] || '';
+      if (/^(?:option\s*[A-D]\s+is\s+correct|hence,?\s*option\s*[A-D])/i.test(tail) && lines.length >= 2) {
+        tail = lines[lines.length - 2];
+      }
+      // Strip trailing distractor analysis & parenthetical side-notes like "(and y = 6)", "whereas...", "Forgetting -2ab gives 20"
+      tail = tail
+        .split(/\b(?:whereas|while\s+option|not\s+option|distractor|common\s+error|mistake|forgetting|option\s+[A-D]\s+is\s+the)\b/i)[0]
+        .replace(/\(\s*(?:and\s+[a-z]\s*=|length\s+is|width\s+is|breadth\s+is|note\s*:|since\s+)[^)]*\)/gi, '')
+        .replace(/\b(?:hence,?\s*)?option\s*[A-D1-4]\s+is\s+correct\.?\s*$/i, '')
+        .trim();
+
+      const sents = tail.split(/(?<=[.!?;])\s+(?=[A-Z*\\])/).map((s) => s.trim()).filter(Boolean);
+      let lastSentence = sents[sents.length - 1] || tail;
+      if (/\b(?:holds\s+only\s+for|shows\s+why)\b/i.test(lastSentence) && sents.length >= 2) {
+        lastSentence = sents[sents.length - 2];
+      }
+
+      const eqRx = /(?:=|\\approx|≈|\\simeq)\s*₹?\s*(?:\\\()?\s*([+-]?\s*\\frac\s*\{[+-]?\d+\}\s*\{[+-]?\d+\}|[+-]?\d{1,3}(?:,\d{2,3})*(?:\.\d+)?(?:\/\d+)?|[+-]?\d+(?:\.\d+)?(?:\/\d+)?)(?!\s*(?:\\times|\*|x|\^|\+|\-|\\cdot|\d))/gi;
+      const eqMatches = Array.from(lastSentence.matchAll(eqRx));
       if (eqMatches.length > 0) {
-        const val = eqMatches[eqMatches.length - 1][1];
-        const hits = optNums
-          .map((n, i) => (numsEqual(n, val) ? String.fromCharCode(65 + i) : null))
-          .filter(Boolean);
-        // Guard against "leaves 177 m" / "which ends in 2" / "giving 900 = 30^2" when the '=' is not the final number
-        const tailAfterEq = lastSentence.slice(eqMatches[eqMatches.length - 1].index + eqMatches[eqMatches.length - 1][0].length);
-        const keyNum = optNums[keyLetter.charCodeAt(0) - 65];
-        const lastSentenceHasKey = keyNum !== null && Array.from(lastSentence.matchAll(/-?\d+(?:\.\d+)?/g)).some((m) => numsEqual(m[0], keyNum));
-        if (hits.length === 1 && hits[0] !== keyLetter && !lastSentenceHasKey && !/\d/.test(tailAfterEq)) {
-          errors.push(`Solution ends with "${val}" (Option ${hits[0]}), which contradicts correctAnswer "${keyLetter}" (${optTexts[keyLetter.charCodeAt(0) - 65]}).`);
+        const lastEq = eqMatches[eqMatches.length - 1];
+        const tailAfterEq = lastSentence.slice(lastEq.index + lastEq[0].length);
+        // Skip if immediately followed by \sqrt, \pi, or a variable (e.g. "= 12\sqrt{3}" or "= 36\pi")
+        if (!/^\s*(?:\\sqrt|\\pi|\\times|[xyabn]\b|\(|\\cdot)/.test(tailAfterEq)) {
+          const valNum = parsePureNumeric(lastEq[1]);
+          if (valNum !== null) {
+            const hits = parsedOptNums
+              .map((n, i) => (numsEqual(n, valNum, 0.005) ? String.fromCharCode(65 + i) : null))
+              .filter(Boolean);
+            const keyNum = parsedOptNums[keyLetter.charCodeAt(0) - 65];
+            const lastSentenceNums = Array.from(
+              lastSentence.replace(/(?<=\d),(?=\d{2,3}\b)/g, '').matchAll(/[+-]?\s*\\frac\s*\{[+-]?\d+\}\s*\{[+-]?\d+\}|[+-]?\d+(?:\.\d+)?(?:\/\d+)?/g)
+            ).map((m) => parsePureNumeric(m[0]));
+            const lastSentenceHasKey = keyNum !== null && lastSentenceNums.some((n) => numsEqual(n, keyNum, 0.005));
+            if (hits.length === 1 && hits[0] !== keyLetter && !lastSentenceHasKey && !/\d/.test(tailAfterEq.replace(/\^\{?[23]\}?|cm²|m²|cm³|m³/gi, ''))) {
+              errors.push(`Solution concludes "${lastEq[1].trim()}" (Option ${hits[0]}), which contradicts correctAnswer "${keyLetter}" (${optTexts[keyLetter.charCodeAt(0) - 65]}).`);
+            }
+          }
         }
       }
     }
@@ -443,7 +837,7 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
 }
 
 /**
- * Core psychometric gate: option-length bias, odd-one-out, SVG answer leak,
+ * Core psychometric gate: option-length bias, odd-one-out, SVG visible answer leak,
  * boilerplate/cost-filler distractors, and strict answer-key/solution integrity.
  */
 function evaluateCorePsychometrics(q, cType, opts = {}) {
@@ -511,19 +905,33 @@ function evaluateCorePsychometrics(q, cType, opts = {}) {
     }
   }
 
-  // 2. Figure / SVG label leakage check
+  // 2. Figure / SVG visible-answer leakage check
+  // Uses getVisibleOptionText so LaTeX-wrapped answers are checked, strips <tspan>,
+  // and ignores values already stated verbatim as givens in the stem (e.g., 45° triangle / equal-height sides) or Venn diagrams.
   const textStr = String(q.text || '');
-  const svgStr = String(q.figureSvg || '') + (textStr.match(/<svg[\s\S]*?<\/svg>/gi) || []).join(' ');
-  if (svgStr.trim()) {
+  const stemVisibleLower = getVisibleOptionText(textStr).toLowerCase();
+  const svgStr = String(q.figureSvg || '') + (textStr.match(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi) || []).join(' ');
+  if (svgStr.trim() && !/\bvenn\s+diagram\b/i.test(stemVisibleLower)) {
     const svgTextNodes = [];
-    const re = /<text[^>]*>([^<]+)<\/text>/gi;
+    const re = /<text\b[^>]*>([\s\S]*?)<\/text>/gi;
     let m;
-    while ((m = re.exec(svgStr)) !== null) svgTextNodes.push(m[1].trim().toLowerCase());
+    while ((m = re.exec(svgStr)) !== null) {
+      const nodeText = m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+      if (nodeText) svgTextNodes.push(nodeText);
+    }
     let ansText = '';
-    if (/^[A-D]$/.test(ca) && options.length === 4) ansText = options[ca.charCodeAt(0) - 65].toLowerCase();
-    else ansText = String(q.correctAnswer || '').trim().toLowerCase();
+    if (/^[A-D]$/.test(ca) && options.length === 4) {
+      ansText = getVisibleOptionText(options[ca.charCodeAt(0) - 65]).toLowerCase();
+    } else {
+      ansText = getVisibleOptionText(q.correctAnswer || '').toLowerCase();
+    }
 
-    if (ansText.length >= 3 && svgTextNodes.some((t) => t === ansText || (ansText.length >= 5 && t.includes(ansText)))) {
+    const ansAlreadyGivenInStem = ansText.length > 0 && stemVisibleLower.includes(ansText);
+    if (
+      ansText.length >= 4 &&
+      !ansAlreadyGivenInStem &&
+      svgTextNodes.some((t) => t === ansText || (ansText.length >= 6 && t.includes(ansText)))
+    ) {
       hasFigureLeak = true;
       errors.push(`Figure SVG answer leakage: Diagram <text> label contains the correct answer ("${ansText}"). Replace leaked figure labels with '?' or unknown markers.`);
     }
@@ -531,7 +939,7 @@ function evaluateCorePsychometrics(q, cType, opts = {}) {
 
   // 3. Non-academic / boilerplate / cost-filler option guard
   if (cType !== 'OAR' && cType !== 'OTF' && options.length > 0) {
-    const isFinancialQuestion = FINANCIAL_STEM_RX.test(textStr);
+    const isFinancialQuestion = FINANCIAL_STEM_RX.test(stripSvg(textStr));
     for (let i = 0; i < options.length; i++) {
       const opt = options[i];
       for (const { rx, reason } of BOILERPLATE_OPTION_PATTERNS) {
@@ -548,7 +956,7 @@ function evaluateCorePsychometrics(q, cType, opts = {}) {
     }
   }
 
-  // 4. Strict answer-key, solution, KaTeX & canonical OAR integrity
+  // 4. Strict answer-key, solution, KaTeX, SVG & canonical OAR/OTF integrity
   const keyIntegrityErrors = validateCoreAnswerKeyIntegrity(q, cType, opts);
   if (keyIntegrityErrors.length > 0) errors.push(...keyIntegrityErrors);
 
@@ -565,7 +973,7 @@ function evaluateCorePsychometrics(q, cType, opts = {}) {
 }
 
 /**
- * Batch-level OAR answer-key skew guard (<= 50% 'A' when >= 4 OARs per topic).
+ * Batch-level OAR answer-key skew guard (<= 50% on any single letter A–D when >= 4 OARs per topic).
  */
 function validateCoreBatchOarBalance(questions, getType) {
   const errors = [];
@@ -580,8 +988,39 @@ function validateCoreBatchOarBalance(questions, getType) {
   }
   for (const [tc, dist] of Object.entries(byTopic)) {
     const total = dist.A + dist.B + dist.C + dist.D;
-    if (total >= 4 && dist.A / total > 0.5) {
-      errors.push(`OAR answer-key skew in ${tc}: ${dist.A}/${total} (${Math.round((dist.A / total) * 100)}%) OAR questions have answer 'A'. At most 50% of OAR questions in a batch may be 'A'; balance across B, C, and D.`);
+    if (total < 4) continue;
+    for (const letter of ['A', 'B', 'C', 'D']) {
+      if (dist[letter] / total > 0.5) {
+        errors.push(`OAR answer-key skew in ${tc}: ${dist[letter]}/${total} (${Math.round((dist[letter] / total) * 100)}%) OAR questions have answer '${letter}'. At most 50% of OAR questions in a batch may share the same key.`);
+        break;
+      }
+    }
+  }
+  return errors;
+}
+
+/**
+ * Batch-level OSC answer-key skew guard (<= maxShare on any single letter A–D when >= minCount OSCs per topic).
+ */
+function validateCoreBatchOscBalance(questions, getType, maxShare = 0.55, minCount = 10) {
+  const errors = [];
+  const byTopic = {};
+  for (const q of questions) {
+    const cType = getType(q);
+    if (cType !== 'OSC') continue;
+    const tc = String(q.topicCode || 'UNKNOWN');
+    const ca = String(q.correctAnswer || '').trim().toUpperCase();
+    if (!byTopic[tc]) byTopic[tc] = { A: 0, B: 0, C: 0, D: 0 };
+    if (byTopic[tc][ca] !== undefined) byTopic[tc][ca]++;
+  }
+  for (const [tc, dist] of Object.entries(byTopic)) {
+    const total = dist.A + dist.B + dist.C + dist.D;
+    if (total < minCount) continue;
+    for (const letter of ['A', 'B', 'C', 'D']) {
+      if (dist[letter] / total > maxShare) {
+        errors.push(`OSC answer-key skew in ${tc}: ${dist[letter]}/${total} (${Math.round((dist[letter] / total) * 100)}%) OSC questions have answer '${letter}' (max allowed: ${Math.round(maxShare * 100)}%).`);
+        break;
+      }
     }
   }
   return errors;
@@ -593,7 +1032,7 @@ function getLoopTemplateSkeleton(q) {
   const raw = String(q.text || '');
   if (!raw) return '';
   return raw
-    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    .replace(/<svg\b[^>]*>[\s\S]*?<\/svg>/gi, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\\(?:text|mathrm|mathbf|textbf|textit|displaystyle|left|right|quad|qquad|frac|sqrt|times|div|pm|circ|triangle|angle|neq|leq|geq)\b/g, ' ')
     .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, ' ')
@@ -635,11 +1074,16 @@ module.exports = {
   DEFAULT_ASSERTION_REASON_OPTIONS,
   extractAssertionAndReasonText,
   checkBalancedKatex,
+  checkSvgIntegrity,
+  checkOarSolutionParity,
+  checkOtfSolutionParity,
   hasOptionScratchpadLeak,
   normalizeCompareText,
+  parsePureNumeric,
   getLoopTemplateSkeleton,
   evaluateCorePsychometrics,
   validateCoreAnswerKeyIntegrity,
   validateCoreBatchOarBalance,
+  validateCoreBatchOscBalance,
   validateCoreBatchLoopTemplates,
 };

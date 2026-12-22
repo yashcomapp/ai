@@ -4,7 +4,11 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { validateCoreAnswerKeyIntegrity, DEFAULT_ASSERTION_REASON_OPTIONS } = require('../src/lib/questionGateCore.js');
+const {
+  GATE_VERSION,
+  validateCoreAnswerKeyIntegrity,
+  DEFAULT_ASSERTION_REASON_OPTIONS,
+} = require('../src/lib/questionGateCore.js');
 
 const MIRROR = path.resolve(__dirname, '../backups/questions_mirror.ndjson');
 if (!fs.existsSync(MIRROR)) {
@@ -211,6 +215,14 @@ const summary = {
     unclosedTextBrace: 0,
     cotLeakInStemOrOptions: 0,
     optionScratchpadLeak: 0,
+    v3SingleChoicePluralKey: 0,
+    v3SvgCommentLeak: 0,
+    v3TripleRepeatedSteps: 0,
+    v3DanglingBackslashOutside: 0,
+    v3OarSolutionMismatch: 0,
+    v3OtfSolutionMismatch: 0,
+    v3SolOptionMismatch: 0,
+    v3EquivalentNumericOpt: 0,
   },
   advisory: {
     objectOptionsLegacyShape: 0,
@@ -443,11 +455,33 @@ for (const l of lines) {
   if (seenStemHashes.has(h)) summary.advisory.exactDuplicateStem++;
   else seenStemHashes.add(h);
 
-  const gateErrs = validateCoreAnswerKeyIntegrity({ ...d, questionCode: d.questionCode || r.id, id: r.id }, type);
+  const gateErrs = validateCoreAnswerKeyIntegrity(
+    { ...d, questionCode: d.questionCode || r.id, id: r.id },
+    type,
+    { allowLegacyCodeMismatch: true, strictSingleChoiceSchema: true }
+  );
   for (const e of gateErrs) {
     if (e.startsWith('Type mismatch: questionCode encodes')) summary.advisory.legacyQuestionCodeTypeToken++;
     else if (e.startsWith('Raw $ delimiter')) summary.advisory.rawDollarDelimiter++;
-    else if (e.startsWith('Solution ends with')) summary.advisory.numericFinalSentenceCheck++;
+    else if (e.startsWith('Solution ends with') || e.startsWith('Solution concludes "') && !e.startsWith('Solution concludes "Option')) {
+      summary.advisory.numericFinalSentenceCheck++;
+    } else if (e.includes('must not populate correctAnswers[]') || e.includes('Stale correctAnswers[0]')) {
+      summary.critical.v3SingleChoicePluralKey++;
+    } else if (e.includes('leaked author/AI draft comment')) {
+      summary.critical.v3SvgCommentLeak++;
+    } else if (e.includes('Triple-repeated boilerplate')) {
+      summary.critical.v3TripleRepeatedSteps++;
+    } else if (e.includes('Dangling or single-backslash')) {
+      summary.critical.v3DanglingBackslashOutside++;
+    } else if (e.startsWith('OAR solution states')) {
+      summary.critical.v3OarSolutionMismatch++;
+    } else if (e.startsWith('OTF solution concludes')) {
+      summary.critical.v3OtfSolutionMismatch++;
+    } else if (e.startsWith('Solution concludes "Option') || e.startsWith('Solution says "Option')) {
+      summary.critical.v3SolOptionMismatch++;
+    } else if (e.startsWith('Mathematically equivalent duplicate')) {
+      summary.advisory.numericFinalSentenceCheck++;
+    }
   }
 }
 
@@ -464,7 +498,7 @@ for (const [, kc] of topicKeyBias.entries()) {
 }
 
 const totalCritical = Object.values(summary.critical).reduce((a, b) => a + b, 0);
-console.log(JSON.stringify({ ...summary, totalCritical }, null, 2));
+console.log(JSON.stringify({ gateVersion: GATE_VERSION, ...summary, totalCritical }, null, 2));
 if (totalCritical > 0) {
   console.error(`AUDIT FAILED: ${totalCritical} critical defect(s) detected.`);
   process.exit(1);
