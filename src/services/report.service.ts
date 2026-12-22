@@ -421,26 +421,6 @@ export class ReportService {
 
         if (!studentMasteriesByCode[sc]) studentMasteriesByCode[sc] = [];
         studentMasteriesByCode[sc].push(data);
-
-        const topicCode = data.topicCode || 'Unknown Topic';
-        const dailyLockedUntil = data.dailyLockedUntil?.toDate ? data.dailyLockedUntil.toDate() : (data.dailyLockedUntil ? new Date(data.dailyLockedUntil) : null);
-        const cooldownUntil = data.cooldownUntil?.toDate ? data.cooldownUntil.toDate() : (data.cooldownUntil ? new Date(data.cooldownUntil) : null);
-        const maxPractices = Number(data.setsRequired || 2);
-        const pCount = Number(data.practiceSessionsCount || data.practiceCount || 0);
-        const masteryVal = Number(data.mastery || data.masteryScore || 0);
-
-        if ((dailyLockedUntil && dailyLockedUntil > now) || (cooldownUntil && cooldownUntil > now) || (pCount >= maxPractices && masteryVal < 90)) {
-          if (!locksByStudent[sc]) locksByStudent[sc] = [];
-          if (dailyLockedUntil && dailyLockedUntil > now) {
-            locksByStudent[sc].push(`${topicCode}: Daily Lock`);
-          }
-          if (cooldownUntil && cooldownUntil > now) {
-            locksByStudent[sc].push(`${topicCode}: Cooldown Lock`);
-          }
-          if (pCount >= maxPractices && masteryVal < 90) {
-            locksByStudent[sc].push(`${topicCode}: Quota Locked (${pCount}/${maxPractices})`);
-          }
-        }
       });
     });
 
@@ -508,6 +488,34 @@ export class ReportService {
       const hasPracticedAllAssigned = totalAssignedTopics > 0 && topicsAttemptedCount >= totalAssignedTopics && actualPendingCount === 0;
       const allTopicsMastered = totalAssignedTopics > 0 && masteredTopicsCount >= totalAssignedTopics;
 
+      // SSOT Lock Derivation: strictly scoped to assigned Mastery Units, excluding certified-mastered topics,
+      // and deduplicated to at most 1 entry per topic so Mastered + Locked <= Total Assigned always holds.
+      const activeLocks: string[] = [];
+      (unified.classifiedTopics?.topics || []).forEach((item: any) => {
+        if (!item || item.state === 'mastered') return;
+        const mData = item.mData;
+        if (!mData) return;
+        const tCode = item.topicCode || mData.topicCode || 'Unknown Topic';
+        const dailyLockedUntil = mData.dailyLockedUntil?.toDate
+          ? mData.dailyLockedUntil.toDate()
+          : (mData.dailyLockedUntil ? new Date(mData.dailyLockedUntil) : null);
+        const cooldownUntil = mData.cooldownUntil?.toDate
+          ? mData.cooldownUntil.toDate()
+          : (mData.cooldownUntil ? new Date(mData.cooldownUntil) : null);
+        const maxPractices = Number(item.sData?.setsRequired || mData.setsRequired || 2);
+        const pCount = Number(mData.practiceSessionsCount || mData.practiceCount || item.practiceCount || 0);
+        const masteryVal = Number(item.mastery ?? mData.mastery ?? mData.masteryScore ?? 0);
+
+        if (dailyLockedUntil && dailyLockedUntil > now) {
+          activeLocks.push(`${tCode}: Daily Lock`);
+        } else if (cooldownUntil && cooldownUntil > now) {
+          activeLocks.push(`${tCode}: Cooldown Lock`);
+        } else if (pCount >= maxPractices && masteryVal < 90) {
+          activeLocks.push(`${tCode}: Quota Locked (${pCount}/${maxPractices})`);
+        }
+      });
+      locksByStudent[studentCode] = activeLocks;
+
       return {
         studentCode,
         name: student.name,
@@ -515,7 +523,7 @@ export class ReportService {
         className: student.className,
         isAutonomous: student.isAutonomous,
         studentMode: student.studentMode || (student.isAutonomous ? 'autonomous' : 'regular'),
-        activeLocks: locksByStudent[studentCode] || [],
+        activeLocks,
         sessionsCount: totalSessions,
         avgAccuracy,
         avgHonesty,

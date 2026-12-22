@@ -518,7 +518,9 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
     // if they had strong proctored exam performance (>= 90%), award Exam Merit Grace and promote to Mastered!
     const examQuestions = Number(mData?.examQuestionsAttempted || 0);
     const lastScore = Number(mData?.lastScore || 0);
-    const hasStrongExam = examQuestions > 0 ? (lastScore >= 90 || (mData?.questionsCorrect || 0) >= examQuestions) : (mastery >= 90);
+    // Strict SSOT: do NOT compare total questionsCorrect (exam + practice) against examQuestions;
+    // only an actual strong proctored exam score (>= 90%) qualifies for Exam Merit Grace.
+    const hasStrongExam = examQuestions > 0 ? lastScore >= 90 : (mastery >= 90);
     const isExamMeritGrace = Boolean(
       (practiceCount >= setsReq || practiceQuestionsAttempted >= reqConf) &&
       mastery >= 80 &&
