@@ -515,7 +515,8 @@ export default function ParentLearningClient() {
                                   }
 
                                   const reqConf = Number((topic as any).requiredConfidence || 12);
-                                  const setsReq = Number((topic as any).setsRequired || Math.round(reqConf / 6) || 2);
+                                  const setsReq = Number((topic as any).setsRequired || 2);
+                                  const qPerSet = Number((topic as any).questionsPerSet || 6);
                                   let expIcon = '⚪';
                                   let expColor = 'var(--text-muted)';
                                   let expText = '';
@@ -552,7 +553,7 @@ export default function ParentLearningClient() {
                                     } else if (practiceCount >= 1 && practiceCount < setsReq) {
                                       expIcon = '📈';
                                       expColor = 'var(--warning)';
-                                      expText = `Set ${practiceCount} complete (${mastery}% calibrated). Complete next set (6 Qs) to reach Mastered (90%+).`;
+                                      expText = `Set ${practiceCount} complete (${mastery}% calibrated). Complete next set (${qPerSet} Qs) to reach Mastered (90%+).`;
                                     } else if (practiceCount >= setsReq) {
                                       expIcon = '🔒';
                                       expColor = 'var(--text-muted)';

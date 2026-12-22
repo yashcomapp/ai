@@ -426,7 +426,8 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
     const targetQuestions = Number(sData?.targetQuestions || sData?.totalQuestions || sData?.questionCount || 65);
     const topicClassification = 'standard';
     const setsReq = Number(sData?.setsRequired || mData?.setsRequired || 2);
-    const reqConf = Number(sData?.requiredConfidence || mData?.requiredConfidence || setsReq * 6); // Dynamic SSOT: 2/3/4/5 sets x 6 = 12/18/24/30 Qs
+    const qPerSet = Number(sData?.questionsPerSet || mData?.questionsPerSet || 6);
+    const reqConf = Number(sData?.requiredConfidence || mData?.requiredConfidence || setsReq * qPerSet); // Dynamic SSOT: 2/2/3/3 sets x 6/7/8/9 = 12/14/24/27 Qs
 
     const parsed = parseTopicCode(tCode);
     const subCode = sData?.subjectCode || mData?.subjectCode || parsed?.subjectCode || (tCode.includes('-') ? tCode.split('-')[2] : '') || '';

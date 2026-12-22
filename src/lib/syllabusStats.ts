@@ -33,12 +33,11 @@ export function getMasteryUnitQuota(groupedSubtopicCount: number = 1): {
 
 /**
  * Canonical dynamic practice allocation for a Mastery Unit based on how many
- * grouped subtopics (n) roll up into it. Keeps a standard 6-question set size
- * and scales the number of sets and requiredConfidence:
+ * grouped subtopics (n) roll up into it (capped at n = 4):
  *   n = 1 (or Standalone): 2 sets x 6 = 12 Qs
- *   n = 2:                 3 sets x 6 = 18 Qs
- *   n = 3:                 4 sets x 6 = 24 Qs
- *   n >= 4:                5 sets x 6 = 30 Qs
+ *   n = 2:                 2 sets x 7 = 14 Qs
+ *   n = 3:                 3 sets x 8 = 24 Qs
+ *   n >= 4:                3 sets x 9 = 27 Qs
  */
 export function getMasteryUnitPracticeConfig(groupedSubtopicCount: number = 1): {
   setsRequired: number;
@@ -46,8 +45,8 @@ export function getMasteryUnitPracticeConfig(groupedSubtopicCount: number = 1): 
   requiredConfidence: number;
 } {
   const n = Math.min(4, Math.max(1, Math.floor(groupedSubtopicCount || 1)));
-  const setsRequired = n + 1;
-  const questionsPerSet = 6;
+  const setsRequired = n <= 2 ? 2 : 3;
+  const questionsPerSet = 5 + n;
   return { setsRequired, questionsPerSet, requiredConfidence: setsRequired * questionsPerSet };
 }
 
