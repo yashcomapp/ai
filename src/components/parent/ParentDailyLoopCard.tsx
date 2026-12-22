@@ -129,9 +129,13 @@ function QuotientHeroCard({
 export function ParentDailyLoopCard({
   studentCode,
   firebaseUser,
+  apiBase = '/api/parent/daily-loop',
+  autonomousMode = false,
 }: {
   studentCode: string;
   firebaseUser: any;
+  apiBase?: string;
+  autonomousMode?: boolean;
 }) {
   const [loop, setLoop] = useState<DailyLoopResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -156,7 +160,7 @@ export function ParentDailyLoopCard({
     setLoading(true);
     try {
       const token = await firebaseUser.getIdToken();
-      const res = await fetch(`/api/parent/daily-loop?studentCode=${encodeURIComponent(studentCode)}`, {
+      const res = await fetch(`${apiBase}?studentCode=${encodeURIComponent(studentCode)}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (res.ok) {
@@ -168,7 +172,7 @@ export function ParentDailyLoopCard({
     } finally {
       setLoading(false);
     }
-  }, [firebaseUser, studentCode]);
+  }, [firebaseUser, studentCode, apiBase]);
 
   useEffect(() => {
     fetchLoop();
@@ -255,7 +259,7 @@ export function ParentDailyLoopCard({
     setSubmitting(true);
     try {
       const token = await firebaseUser.getIdToken();
-      const res = await fetch('/api/parent/daily-loop', {
+      const res = await fetch(apiBase, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -310,6 +314,25 @@ export function ParentDailyLoopCard({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '14px' }}>
+      {autonomousMode && (
+        <div style={{
+          padding: '7px 12px',
+          borderRadius: '10px',
+          background: 'rgba(245,158,11,0.12)',
+          border: '1px solid rgba(245,158,11,0.35)',
+          color: '#d97706',
+          fontSize: '11.5px',
+          fontWeight: 800,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '8px',
+          flexWrap: 'wrap',
+        }}>
+          <span>👨‍👩‍👧 Parent Check-In Mode (Camera + PQ)</span>
+          <span>{PARENT_CHECKIN_WINDOW.label}</span>
+        </div>
+      )}
       {/* 1. Hero Dual Quotient Cards (Equal 50/50 System + Teacher) */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
         <QuotientHeroCard

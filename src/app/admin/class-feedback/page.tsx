@@ -17,6 +17,7 @@ interface StudentItem {
   studentCode: string;
   name: string;
   className: string;
+  studentMode?: 'regular' | 'autonomous' | 'limited';
   batchIds: string[];
 }
 
@@ -507,7 +508,25 @@ export default function AdminClassFeedbackPage() {
                         <input type="checkbox" checked={isSelected} readOnly style={{ width: '16px', height: '16px' }} />
                       )}
                       <div>
-                        <div style={{ fontSize: '13.5px', fontWeight: 800 }}>{s.name}</div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                          {s.name}
+                          {s.studentMode === 'autonomous' && (
+                            <span
+                              title="Autonomous Mode — Camera + PQ check-in enabled on Student Dashboard"
+                              style={{
+                                fontSize: '10px',
+                                fontWeight: 900,
+                                padding: '1px 5px',
+                                borderRadius: '4px',
+                                background: 'rgba(245,158,11,0.18)',
+                                color: '#f59e0b',
+                                border: '1px solid rgba(245,158,11,0.4)',
+                              }}
+                            >
+                              A
+                            </span>
+                          )}
+                        </div>
                         <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{s.className}</div>
                       </div>
                     </div>

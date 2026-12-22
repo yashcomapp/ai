@@ -4,6 +4,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { verifyRole } from '@/lib/auth';
 import { getDateKeyIST, parseDateInput } from '@/lib/dateUtils';
 import { CLASS_FEEDBACK_PRESETS, FeedbackScope, FeedbackSentiment } from '@/lib/parentLoop';
+import { getStudentMode } from '@/types/user.types';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,7 +39,7 @@ export async function GET(req: NextRequest) {
       adminDb.collection('batches').select('name', 'batchName', 'className', 'class').get(),
       adminDb.collection('users')
         .where('role', '==', 'student')
-        .select('studentCode', 'name', 'displayName', 'className', 'class', 'batchIds', 'batchId', 'status')
+        .select('studentCode', 'name', 'displayName', 'className', 'class', 'batchIds', 'batchId', 'status', 'studentMode', 'autonomous', 'isAutonomous')
         .get(),
       adminDb.collection('dailyClassFeedback')
         .where('dateKeyIST', '==', dateKey)
@@ -59,15 +60,17 @@ export async function GET(req: NextRequest) {
       })
       .sort((a, b) => a.name.localeCompare(b.name));
 
-    // Exclude inactive students (SSOT Rule 2C)
+    // Exclude inactive and limited-mode students (SSOT Rule 2C + mode policy)
     const students = studentsSnap.docs
       .map((d) => {
         const data = d.data() as any;
-        if (data.status === 'inactive' || !data.studentCode) return null;
+        const mode = getStudentMode(data);
+        if (data.status === 'inactive' || mode === 'limited' || !data.studentCode) return null;
         return {
           studentCode: String(data.studentCode),
           name: String(data.name || data.displayName || 'Student'),
           className: String(data.className || data.class || ''),
+          studentMode: mode,
           batchIds: Array.isArray(data.batchIds) ? data.batchIds.filter(Boolean) : (data.batchId ? [data.batchId] : []),
         };
       })

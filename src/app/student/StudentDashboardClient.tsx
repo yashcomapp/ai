@@ -42,6 +42,7 @@ import { getScoreColor } from '@/lib/dashboardMetrics';
 import StudentSelfReflectionModal from '@/components/StudentSelfReflectionModal';
 import { useNotices } from '@/hooks/useNotices';
 import { getGreeting } from '@/lib/dateUtils';
+import { ParentDailyLoopCard } from '@/components/parent/ParentDailyLoopCard';
 
 interface ExamItem {
   id: string;
@@ -146,6 +147,7 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
   );
 
   const isLimited = getStudentMode(user) === 'limited' || getStudentMode(data?.profile) === 'limited';
+  const isAutonomous = !isLimited && (getStudentMode(user) === 'autonomous' || getStudentMode(data?.profile) === 'autonomous');
 
   useEffect(() => {
     if (((user as any)?.autonomous || isLimited) && examTab !== 'objective') {
@@ -625,6 +627,15 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                   <strong>Limited Mode Active:</strong> Welcome, <strong>{profile?.name || user?.name || 'Student'}</strong>! You can appear for your assigned online tests below, check attendance, and view fees.
                 </div>
               </div>
+            )}
+
+            {isAutonomous && profile?.studentCode && firebaseUser && (
+              <ParentDailyLoopCard
+                studentCode={profile.studentCode}
+                firebaseUser={firebaseUser}
+                apiBase="/api/student/daily-loop"
+                autonomousMode
+              />
             )}
 
             {/* CARD 1 & CARD 2: Glance & Action Items (Removed in Limited Mode) */}
