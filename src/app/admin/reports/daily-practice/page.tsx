@@ -164,9 +164,11 @@ function evaluateStudentPracticeRemark(
     ? Math.round((attemptedTopics / totalTopics) * 100) 
     : 100;
   const honestyScore = Math.round(s.avgHonesty ?? 100);
+  const isClass10 = /\b10\b/.test(String(s.className || ''));
+  const showHonestyFeedback = !isClass10;
 
   // Strict Integrity & Pacing Gate: Never praise or mask low-honesty sessions
-  if (s.sessionsCount > 0 && honestyScore < 75) {
+  if (showHonestyFeedback && s.sessionsCount > 0 && honestyScore < 75) {
     return {
       text: `🚨 Honesty कम (${honestyScore}%) — जांच आवश्यक`,
       badgeType: 'negligent',
@@ -374,7 +376,7 @@ function evaluateStudentPracticeRemark(
   }
 
   // Step 3C: Solid / High Practice Volume (>= 3 sets, >= 10 mins, and not below batch mean)
-  if (s.sessionsCount >= 3 && s.totalQuestions >= 18 && s.avgAccuracy >= 85 && honestyScore >= 88) {
+  if (s.sessionsCount >= 3 && s.totalQuestions >= 18 && s.avgAccuracy >= 85 && (!showHonestyFeedback || honestyScore >= 88)) {
     return {
       text: '🌟 आज भरपूर अभ्यास, शानदार प्रदर्शन',
       badgeType: 'outstanding',
@@ -383,7 +385,7 @@ function evaluateStudentPracticeRemark(
       border: '1.5px solid #86efac'
     };
   }
-  if (s.avgAccuracy >= 80 && honestyScore < 88) {
+  if (showHonestyFeedback && s.avgAccuracy >= 80 && honestyScore < 88) {
     return {
       text: `⚠️ स्कोर अच्छा, पर Honesty (${honestyScore}%) सुधारें`,
       badgeType: 'selective',
@@ -1046,6 +1048,9 @@ export default function DailyPracticeSummaryPage() {
           return sum + eff;
         }, 0) / totalActive).toFixed(1))
       : 0;
+    const targetAvgMastery = totalActive > 0
+      ? parseFloat((targetActive.reduce((sum, s) => sum + (s.avgMastery || 0), 0) / totalActive).toFixed(1))
+      : 0;
 
     const tableColWidth = showActiveTable
       ? 195
@@ -1108,18 +1113,6 @@ export default function DailyPracticeSummaryPage() {
       );
       const isRedRemark = evalResult.badgeType === 'negligent' || evalResult.badgeType === 'careless' || evalResult.badgeType === 'backlog' || evalResult.badgeType === 'needs_practice' || evalResult.color === '#991b1b' || evalResult.bg === '#fee2e2';
 
-      const rankBadge = isPerformanceRanked
-        ? (rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `<span style="display:inline-block; min-width: 22px; padding: 2px 5px; border-radius: 6px; background: ${isRedRemark ? '#fee2e2' : '#f1f5f9'}; color: ${isRedRemark ? '#991b1b' : '#475569'}; font-weight: 800; font-size: 11.5px;">${rank}</span>`)
-        : `<span style="display:inline-block; min-width: 22px; padding: 2px 5px; border-radius: 6px; background: ${isRedRemark ? '#fee2e2' : '#f1f5f9'}; color: ${isRedRemark ? '#991b1b' : '#64748b'}; font-weight: 800; font-size: 11.5px;">${rank}</span>`;
-
-      const rowBg = isRedRemark
-        ? '#fef2f2'
-        : (idx % 2 === 0 ? '#ffffff' : '#f8fafc');
-      const rowBorder = isRedRemark ? '1px solid #fecaca' : '1px solid #eef2f6';
-      const borderLeft = isRedRemark ? 'border-left: 4px solid #ef4444;' : 'border-left: 4px solid transparent;';
-
-      const remarkHtml = `<span style="display:inline-flex; align-items:center; padding: 5px 11px; border-radius: 999px; font-size: 11.2px; font-weight: 800; background: ${evalResult.bg}; color: ${evalResult.color}; border: ${evalResult.border || '1px solid rgba(15,23,42,0.06)'}; white-space: nowrap; line-height: 1.2;">${evalResult.text}</span>`;
-
       const practicedTopics = s.topicsAttemptedCount || 0;
       const masteredTopics = s.masteredTopicsCount || 0;
       const totalAssigned = s.totalAssignedTopics || 0;
@@ -1130,10 +1123,29 @@ export default function DailyPracticeSummaryPage() {
         ? Math.round((practicedTopics / totalAssigned) * 100)
         : 0);
 
+      // Highlight full row in red if any 2 of {Accuracy, Efforts, Mastery} are below batch average (or remark is red)
+      const isAccBelowAvg = totalActive >= 2 && targetAvgAccuracy > 0 && s.avgAccuracy < targetAvgAccuracy;
+      const isEffBelowAvg = totalActive >= 2 && targetAvgEfforts > 0 && effortPercent < targetAvgEfforts;
+      const isMasteryBelowAvg = totalActive >= 2 && targetAvgMastery > 0 && (s.avgMastery || 0) < targetAvgMastery;
+      const hasTwoRedMetrics = [isAccBelowAvg, isEffBelowAvg, isMasteryBelowAvg].filter(Boolean).length >= 2;
+      const highlightRedRow = isRedRemark || hasTwoRedMetrics;
+
+      const rankBadge = isPerformanceRanked
+        ? (rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : `<span style="display:inline-block; min-width: 22px; padding: 2px 5px; border-radius: 6px; background: ${highlightRedRow ? '#fee2e2' : '#f1f5f9'}; color: ${highlightRedRow ? '#991b1b' : '#475569'}; font-weight: 800; font-size: 11.5px;">${rank}</span>`)
+        : `<span style="display:inline-block; min-width: 22px; padding: 2px 5px; border-radius: 6px; background: ${highlightRedRow ? '#fee2e2' : '#f1f5f9'}; color: ${highlightRedRow ? '#991b1b' : '#64748b'}; font-weight: 800; font-size: 11.5px;">${rank}</span>`;
+
+      const rowBg = highlightRedRow
+        ? '#fef2f2'
+        : (idx % 2 === 0 ? '#ffffff' : '#f8fafc');
+      const rowBorder = highlightRedRow ? '1px solid #fecaca' : '1px solid #eef2f6';
+      const borderLeft = highlightRedRow ? 'border-left: 4px solid #ef4444;' : 'border-left: 4px solid transparent;';
+
+      const remarkHtml = `<span style="display:inline-flex; align-items:center; padding: 5px 11px; border-radius: 999px; font-size: 11.2px; font-weight: 800; background: ${evalResult.bg}; color: ${evalResult.color}; border: ${evalResult.border || '1px solid rgba(15,23,42,0.06)'}; white-space: nowrap; line-height: 1.2;">${evalResult.text}</span>`;
+
       const topicCoverageChip = totalAssigned
         ? `<div style="display:inline-flex; flex-direction:column; gap:4px; min-width: 170px; text-align:left;">
             <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;">
-              <span style="font-size: 11.5px; font-weight: 800; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap;">${practicedTopics}<span style="color:#64748b; font-weight:700;">/${totalAssigned}</span> <span style="font-size:10.5px; font-weight:700; color:#059669;">• ${masteredTopics} mastered</span></span>
+              <span style="font-size: 11.5px; font-weight: 800; color: ${highlightRedRow ? '#991b1b' : '#0f172a'}; white-space: nowrap;">${practicedTopics}<span style="color:#64748b; font-weight:700;">/${totalAssigned}</span> <span style="font-size:10.5px; font-weight:700; color:#059669;">• ${masteredTopics} mastered</span></span>
             </div>
             <div style="width:100%; height:5px; border-radius:999px; background:#e2e8f0; overflow:hidden;">
               <div style="width:${coveragePct}%; height:100%; border-radius:999px; background:${barColor};"></div>
@@ -1147,14 +1159,14 @@ export default function DailyPracticeSummaryPage() {
       return `
         <tr style="background-color: ${rowBg}; border-bottom: ${rowBorder}; ${borderLeft}">
           ${hasField('rank') ? `<td style="padding: 11px 8px; font-weight: 800; text-align: center; vertical-align: middle;">${rankBadge}</td>` : ''}
-          <td style="padding: 11px 14px; font-weight: 800; font-size: 13.5px; color: ${isRedRemark ? '#991b1b' : '#0f172a'}; white-space: nowrap; vertical-align: middle;">${displayName}${getReportStudentModeBadge(s)}</td>
+          <td style="padding: 11px 14px; font-weight: 800; font-size: 13.5px; color: ${highlightRedRow ? '#991b1b' : '#0f172a'}; white-space: nowrap; vertical-align: middle;">${displayName}${getReportStudentModeBadge(s)}</td>
           ${hasField('topicCoverage') ? `<td style="padding: 10px 12px; text-align: center; vertical-align: middle;">${topicCoverageChip}</td>` : ''}
           ${hasField('sessions') ? `<td style="padding: 11px 8px; font-weight: 800; text-align: center; color: #2563eb; vertical-align: middle; font-variant-numeric: tabular-nums;">${s.sessionsCount}</td>` : ''}
           ${hasField('questions') ? `<td style="padding: 11px 8px; font-weight: 800; text-align: center; color: #4f46e5; vertical-align: middle; font-variant-numeric: tabular-nums;">${s.totalQuestions}</td>` : ''}
           ${hasField('accuracy') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${renderBelowAvgRedChip(`${Math.round(s.avgAccuracy)}%`, s.avgAccuracy, targetAvgAccuracy) ?? getScoreChip(s.avgAccuracy)}</td>` : ''}
           ${hasField('honesty') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${getScoreChip(Math.round(s.avgHonesty ?? 100))}</td>` : ''}
           ${hasField('efforts') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${renderBelowAvgRedChip(`${effortPercent}%`, effortPercent, targetAvgEfforts) ?? getScoreChip(effortPercent)}</td>` : ''}
-          ${hasField('mastery') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${getScoreChip(s.avgMastery)}</td>` : ''}
+          ${hasField('mastery') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${renderBelowAvgRedChip(`${Math.round(s.avgMastery || 0)}%`, s.avgMastery || 0, targetAvgMastery) ?? getScoreChip(s.avgMastery)}</td>` : ''}
           ${hasField('time') ? `<td style="padding: 11px 10px; font-weight: 800; text-align: center; color: #334155; font-size: 12px; white-space: nowrap; vertical-align: middle; font-variant-numeric: tabular-nums;">${renderBelowAvgRedChip(formatTimeSpent(s.totalTimeSpent), s.totalTimeSpent, exportBatchMeans.meanTimeSpent) ?? `<span style="display:inline-block; padding:3px 9px; border-radius:6px; background:#f1f5f9; border:1px solid #e2e8f0;">${formatTimeSpent(s.totalTimeSpent)}</span>`}</td>` : ''}
           ${hasField('remark') ? `<td style="padding: 11px 14px; text-align: left; white-space: nowrap; vertical-align: middle;">${remarkHtml}</td>` : ''}
         </tr>
