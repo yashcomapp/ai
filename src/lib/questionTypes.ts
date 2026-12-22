@@ -1993,9 +1993,12 @@ export function cleanStringForMatch(s: any): string {
 
 export function getQuestionCorrectAnswer(q: any): any {
   if (!q) return null;
-  if (Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0) return q.correctAnswers;
+  const rawType = String(q.typeCode || q.type || '').toUpperCase();
+  const isMulti = rawType === 'OMC' || isMultipleChoiceType(rawType);
+  if (isMulti && Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0) return q.correctAnswers;
   if (Array.isArray(q.correctAnswer) && q.correctAnswer.length > 0) return q.correctAnswer;
   if (q.correctAnswer !== undefined && q.correctAnswer !== null && q.correctAnswer !== '') return q.correctAnswer;
+  if (Array.isArray(q.correctAnswers) && q.correctAnswers.length > 0) return q.correctAnswers;
   if (q.answer !== undefined && q.answer !== null && q.answer !== '') return q.answer;
   if (q.correct_answer !== undefined && q.correct_answer !== null && q.correct_answer !== '') return q.correct_answer;
   if (q.correctOption !== undefined && q.correctOption !== null && q.correctOption !== '') return q.correctOption;

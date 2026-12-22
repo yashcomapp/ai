@@ -42,7 +42,7 @@ const OUTSIDE_TEX_RE = /\\(?:frac|sqrt|times|text|circ|angle|triangle|cdot|div|p
 const LITERAL_BS_N_RE = /(?<!\\)\\n(?=[A-Z0-9\s(*•\-])/;
 const PLACEHOLDER_STRICT_RE = /^\s*option\s*[a-d1-4]\s*:/i;
 const REAL_PY_LEAK_RE = /\{[a-zA-Z_][a-zA-Z0-9_]*\[\d+\]\}|\[\s*\(\s*-?\d+\s*,\s*-?\d+\s*\)(?:\s*,\s*\(\s*-?\d+\s*,\s*-?\d+\s*\))*\s*\]|exponents of prime factors are\s*\[|\b(?:TODO|TBD|Lorem ipsum|NaN)\b|\[insert|\[cite:|\\frac\{\\\(/i;
-const COT_LEAK_RE = /\b(?:wait\s*[—\-:,]|let'?s\s+(?:make\s+option|check\s+all\s+4|recalculate|adjust\s+option|fix\s+option|verify\s+all\s+4))\b/i;
+const COT_LEAK_RE = /\b(?:wait\s*[—\-:,!]|let'?s\s+(?:make\s+option|check\s+all\s+4|recalculate|adjust\s+option|fix\s+option|verify\s+all\s+4|use\s+clean|recheck)|good\s+catch|let\s+us\s+change)\b/i;
 const UGLY_SIGN_RE = /(?:\+\s*-\s*\d|-\s*-\s*\d|--\d)/;
 const DUP_WORD_RE = /\b([a-z]{3,15})\s+\1\b/gi;
 const VALID_DUP_WORDS = new Set(['that', 'had', 'very', 'can', 'will', 'not', 'one', 'two', 'second', 'hba']);
@@ -209,6 +209,7 @@ const summary = {
     missingSpaceOptionX: 0,
     staleNumericOptionSol: 0,
     unclosedTextBrace: 0,
+    cotLeakInStemOrOptions: 0,
   },
   advisory: {
     objectOptionsLegacyShape: 0,
@@ -379,6 +380,9 @@ for (const l of lines) {
   // Layer 5: Content & leak hygiene
   if (optTexts.some((t) => PLACEHOLDER_STRICT_RE.test(t))) summary.critical.placeholderOption++;
   if (COT_LEAK_RE.test(sol) || COT_LEAK_RE.test(exp)) summary.critical.cotLeakInSolution++;
+  if (COT_LEAK_RE.test(cleanText) || optTexts.some((t) => COT_LEAK_RE.test(t))) {
+    summary.critical.cotLeakInStemOrOptions++;
+  }
   if (REAL_PY_LEAK_RE.test(cleanText) || REAL_PY_LEAK_RE.test(stripSvg(sol))) summary.critical.pythonOrFstringLeak++;
   if (EXT_REF_RE.test(cleanText) && !hasMedia) summary.critical.missingTextbookTableRef++;
 

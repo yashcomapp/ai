@@ -1052,7 +1052,11 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
           const optText = getRawOptionText(opt);
 
           const isSelected = isOptionSelectedByUser(qUserAnswer, optKey, oi, optText, resolvedOptions!);
-          const correctAns = (Array.isArray(qCorrectAnswers) && qCorrectAnswers.length > 0) ? qCorrectAnswers : qCorrectAnswer;
+          const correctAns = isMulti
+            ? ((Array.isArray(qCorrectAnswers) && qCorrectAnswers.length > 0) ? qCorrectAnswers : qCorrectAnswer)
+            : ((qCorrectAnswer !== undefined && qCorrectAnswer !== null && qCorrectAnswer !== '')
+                ? qCorrectAnswer
+                : ((Array.isArray(qCorrectAnswers) && qCorrectAnswers.length > 0) ? qCorrectAnswers : qCorrectAnswer));
           let isThisCorrect = isOptionCorrect(correctAns, optKey, oi, optText, resolvedOptions!);
 
           // Authoritative Failsafe:
