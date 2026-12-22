@@ -4,6 +4,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { verifyRole } from '@/lib/auth';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { QuestionRepository } from '@/repositories/question.repository';
+import { ReportCacheManager } from '@/lib/reportCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -194,6 +195,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (clearCooldownOnly) {
+      await ReportCacheManager.invalidatePattern('daily_practice_wa_').catch(() => {});
       return NextResponse.json({
         ok: true,
         studentCode,
@@ -227,6 +229,8 @@ export async function POST(req: NextRequest) {
       { merge: true }
     );
 
+    await ReportCacheManager.invalidatePattern('daily_practice_wa_').catch(() => {});
+
     return NextResponse.json({
       ok: true,
       studentCode,
@@ -256,6 +260,7 @@ export async function DELETE(req: NextRequest) {
 
     const docId = `${studentCode}_${topicCode}`;
     await adminDb.collection('assignedPractices').doc(docId).delete();
+    await ReportCacheManager.invalidatePattern('daily_practice_wa_').catch(() => {});
 
     return NextResponse.json({
       ok: true,

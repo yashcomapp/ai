@@ -2688,6 +2688,18 @@ export default function DailyPracticeSummaryPage() {
           studentName={lockedTopicsTarget.name}
           firebaseUser={firebaseUser}
           onClose={() => setLockedTopicsTarget(null)}
+          onLocksUpdated={(sc, nextLocks) => {
+            setStudents((prev) =>
+              prev.map((st) => (st.studentCode === sc ? { ...st, activeLocks: nextLocks } : st))
+            );
+            setByClass((prev) => {
+              const updated: Record<string, StudentSummary[]> = {};
+              for (const [cls, list] of Object.entries(prev)) {
+                updated[cls] = list.map((st) => (st.studentCode === sc ? { ...st, activeLocks: nextLocks } : st));
+              }
+              return updated;
+            });
+          }}
         />
       )}
     </div>

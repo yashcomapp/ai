@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 
 export interface LockedTopicRow {
   topicCode: string;
@@ -38,11 +38,13 @@ export default function LockedTopicsModal({
   studentName,
   firebaseUser,
   onClose,
+  onLocksUpdated,
 }: {
   studentCode: string;
   studentName: string;
   firebaseUser: any;
   onClose: () => void;
+  onLocksUpdated?: (studentCode: string, activeLocks: string[]) => void;
 }) {
   const [lockedRows, setLockedRows] = useState<LockedTopicRow[]>([]);
   const [unlockedRows, setUnlockedRows] = useState<UnlockedTopicRow[]>([]);
@@ -50,6 +52,8 @@ export default function LockedTopicsModal({
   const [busyTopic, setBusyTopic] = useState<string | null>(null);
   const [msg, setMsg] = useState<string>('');
   const [err, setErr] = useState<string>('');
+  const onLocksUpdatedRef = useRef(onLocksUpdated);
+  onLocksUpdatedRef.current = onLocksUpdated;
 
   const loadLocked = useCallback(async () => {
     if (!firebaseUser || !studentCode) return;
@@ -62,8 +66,13 @@ export default function LockedTopicsModal({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.message || 'Failed to load locked topics');
-      setLockedRows(json.lockedTopics || []);
+      const nextLocked: LockedTopicRow[] = json.lockedTopics || [];
+      setLockedRows(nextLocked);
       setUnlockedRows(json.unlockedTopics || []);
+      onLocksUpdatedRef.current?.(
+        studentCode,
+        nextLocked.map((r) => `${r.topicCode}: ${r.lockLabel}`)
+      );
     } catch (e: any) {
       setErr(e?.message || 'Error loading locked topics');
     } finally {
@@ -94,7 +103,12 @@ export default function LockedTopicsModal({
       if (!res.ok) throw new Error(json.message || 'Unlock failed');
 
       // Immediately move the topic OUT of Locked list into Unlocked & Queued!
-      setLockedRows((prev) => prev.filter((r) => r.topicCode !== row.topicCode));
+      const nextLocked = lockedRows.filter((r) => r.topicCode !== row.topicCode);
+      setLockedRows(nextLocked);
+      onLocksUpdatedRef.current?.(
+        studentCode,
+        nextLocked.map((r) => `${r.topicCode}: ${r.lockLabel}`)
+      );
       if (!clearCooldownOnly) {
         setUnlockedRows((prev) => [
           {
