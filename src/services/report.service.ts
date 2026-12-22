@@ -425,7 +425,7 @@ export class ReportService {
         const topicCode = data.topicCode || 'Unknown Topic';
         const dailyLockedUntil = data.dailyLockedUntil?.toDate ? data.dailyLockedUntil.toDate() : (data.dailyLockedUntil ? new Date(data.dailyLockedUntil) : null);
         const cooldownUntil = data.cooldownUntil?.toDate ? data.cooldownUntil.toDate() : (data.cooldownUntil ? new Date(data.cooldownUntil) : null);
-        const maxPractices = 2;
+        const maxPractices = Number(data.setsRequired || 2);
         const pCount = Number(data.practiceSessionsCount || data.practiceCount || 0);
         const masteryVal = Number(data.mastery || data.masteryScore || 0);
 
