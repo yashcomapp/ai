@@ -347,7 +347,7 @@ export async function GET(req: NextRequest) {
           } catch {}
         }
 
-        const reqConfidence = getRequiredConfidence(topicClassification, targetQuestions);
+        const reqConfidence = reqConf;
         const currentConfidence = masterySnap.exists ? (Number(masterySnap.data()!.confidence ?? questionsAttempted)) : 0;
         const isFullyMastered = (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && currentConfidence >= reqConfidence);
         const isSprintWorkout = isSprintUnlocked && completedPractices === setsReq;
@@ -357,8 +357,10 @@ export async function GET(req: NextRequest) {
           topicName: existingTopicName,
           topicScope: 'standard',
           topicClassification: 'standard',
-          targetQuestions: 90,
+          targetQuestions: targetQuestions || 65,
           requiredConfidence: reqConfidence,
+          setsRequired: setsReq,
+          questionsPerSet: qPerSet,
           maxSessionsAllowed,
           currentSetNumber: dailySessions + 1,
           dailySessions,
@@ -495,13 +497,15 @@ export async function GET(req: NextRequest) {
         });
       }
 
-      const srsReqConfidence = getRequiredConfidence(topicClassification, targetQuestions);
+      const srsReqConfidence = reqConf;
       return NextResponse.json({
         topicCode,
         topicName,
         topicClassification: 'standard',
-        targetQuestions: 90,
+        targetQuestions: targetQuestions || 65,
         requiredConfidence: srsReqConfidence,
+        setsRequired: setsReq,
+        questionsPerSet: qPerSet,
         dailySessions,
         practiceQuestionsAttempted,
         isSrsRevision: true,
@@ -554,7 +558,7 @@ export async function GET(req: NextRequest) {
       });
     }
 
-    const reqConfidence = getRequiredConfidence(topicClassification, targetQuestions);
+    const reqConfidence = reqConf;
     const currentConfidence = masterySnap.exists ? (Number(masterySnap.data()!.confidence ?? questionsAttempted)) : 0;
     const isFullyMastered = (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && currentConfidence >= reqConfidence);
     const resolvedScope = 'standard';
@@ -564,8 +568,10 @@ export async function GET(req: NextRequest) {
       topicName,
       topicScope: resolvedScope,
       topicClassification: resolvedScope,
-      targetQuestions: 90,
+      targetQuestions: targetQuestions || 65,
       requiredConfidence: reqConfidence,
+      setsRequired: setsReq,
+      questionsPerSet: qPerSet,
       maxSessionsAllowed,
       currentSetNumber: dailySessions + 1,
       dailySessions,

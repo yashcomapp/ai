@@ -126,7 +126,7 @@ export default function AdminSyllabusPage() {
     name: '',
     code: '',
     textbookSetsStr: '',
-    targetQuestions: 80 as number | string,
+    targetQuestions: 65 as number | string,
     topicClassification: 'standard',
     hasSubtopics: false,
     subtopicsSum: 0
@@ -142,7 +142,7 @@ export default function AdminSyllabusPage() {
     number: '',
     name: '',
     code: '',
-    targetQuestions: 80 as number | string,
+    targetQuestions: 65 as number | string,
     topicClassification: 'standard'
   });
 
@@ -674,7 +674,7 @@ export default function AdminSyllabusPage() {
       name: '',
       code: '',
       textbookSetsStr: '',
-      targetQuestions: 80,
+      targetQuestions: 65,
       topicClassification: 'standard',
       hasSubtopics: false,
       subtopicsSum: 0
@@ -786,7 +786,7 @@ export default function AdminSyllabusPage() {
       number: nextSubNum,
       name: '',
       code: '',
-      targetQuestions: 80,
+      targetQuestions: 65,
       topicClassification: 'standard'
     });
   };
