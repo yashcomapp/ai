@@ -87,6 +87,7 @@ const ADMIN_SUBMENUS: { [key: string]: SubmenuItem[] } = {
     { icon: '📢', en: 'Notices Manager', url: '/admin/notices' },
     { icon: '💬', en: 'Live Chat Workspace', url: '/admin/chat' },
     { icon: '📅', en: 'Attendance Sheet', url: '/admin/attendance' },
+    { icon: '📣', en: 'Live Class Feedback', url: '/admin/class-feedback' },
     { icon: '📋', en: 'Fault Register', url: '/admin/fault-register' },
     { icon: '🪙', en: 'Fees Manager', url: '/admin/fees' },
     { icon: '👥', en: 'Students & Batches', url: '/admin/students' }

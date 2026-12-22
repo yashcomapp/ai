@@ -6,6 +6,7 @@ export interface PurgeResult {
   purgedAttemptsCount: number;
   purgedLiveSessionsCount: number;
   purgedParentLogsCount: number;
+  purgedCheckInEvidenceCount: number;
 }
 
 /**
@@ -121,10 +122,33 @@ async function purgeExpiredParentSincerityLogs(): Promise<{ purgedParentLogsCoun
 }
 
 /**
- * Unified purge runner for both student exam proctoring snapshots and parent verification photos.
+ * Purges expired daily parent check-in camera photos (> 45 days) from parentCheckInEvidence.
+ * Mirrors the liveExamEvidence TTL pattern to keep storage and egress within Free Tier (Rule U).
+ */
+async function purgeExpiredParentCheckInEvidence(): Promise<{ purgedCheckInEvidenceCount: number }> {
+  const nowIso = new Date().toISOString();
+  const snap = await adminDb.collection('parentCheckInEvidence')
+    .where('expiresAt', '<=', nowIso)
+    .get();
+
+  if (snap.empty) {
+    return { purgedCheckInEvidenceCount: 0 };
+  }
+
+  const batch = new ChunkedBatch(adminDb);
+  snap.docs.forEach(doc => {
+    batch.delete(doc.ref);
+  });
+  await batch.commit();
+  return { purgedCheckInEvidenceCount: snap.size };
+}
+
+/**
+ * Unified purge runner for student exam proctoring snapshots, parent verification photos, and daily check-in evidence.
  */
 export async function runCompleteAutomatedPurge(): Promise<PurgeResult> {
   const { purgedAttemptsCount, purgedLiveSessionsCount } = await purgeExpiredProctoringSnapshots();
   const { purgedParentLogsCount } = await purgeExpiredParentSincerityLogs();
-  return { purgedAttemptsCount, purgedLiveSessionsCount, purgedParentLogsCount };
+  const { purgedCheckInEvidenceCount } = await purgeExpiredParentCheckInEvidence();
+  return { purgedAttemptsCount, purgedLiveSessionsCount, purgedParentLogsCount, purgedCheckInEvidenceCount };
 }

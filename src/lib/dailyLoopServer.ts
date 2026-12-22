@@ -43,6 +43,9 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
   const start30Key = rawStart30Key < PARENT_LOOP_LAUNCH_DATE_IST ? PARENT_LOOP_LAUNCH_DATE_IST : rawStart30Key;
   const batchIdSet = new Set<string>(student.batchIds);
 
+  const todayStartIST = new Date(`${todayKey}T00:00:00+05:30`);
+  const todayEndIST = new Date(`${todayKey}T23:59:59.999+05:30`);
+
   const [
     feedbackSnap,
     checkInsSnap,
@@ -72,8 +75,9 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
       .get()
       .catch(() => ({ docs: [] as any[] })),
     adminDb.collection('exams')
-      .where('scheduledDate', '==', todayKey)
-      .select('title', 'targetBatches', 'status')
+      .where('startAt', '>=', todayStartIST)
+      .where('startAt', '<=', todayEndIST)
+      .select('name', 'title', 'targetBatches', 'batchIds', 'status', 'startAt')
       .get()
       .catch(() => ({ docs: [] as any[] })),
     adminDb.collection('examAttempts')
@@ -160,7 +164,9 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
   for (const d of examsTodaySnap.docs) {
     const data = d.data() as any;
     if (data.status === 'draft' || data.status === 'archived') continue;
-    const targets = Array.isArray(data.targetBatches) ? data.targetBatches : [];
+    const targets = Array.isArray(data.targetBatches)
+      ? data.targetBatches
+      : (Array.isArray(data.batchIds) ? data.batchIds : []);
     const inBatch = targets.length === 0 || targets.some((b: string) => batchIdSet.has(b));
     if (!inBatch) continue;
     if (!attemptedExamIds.has(d.id)) {
@@ -168,7 +174,7 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
       if (attendanceAbsent || hour >= 18) {
         examAbsentAlert = {
           examId: d.id,
-          title: String(data.title || 'Scheduled Exam'),
+          title: String(data.name || data.title || 'Scheduled Exam'),
           studentName: student.name,
         };
         break;
@@ -383,13 +389,15 @@ export async function saveDailyCheckIn(params: {
 
   const docId = `${student.studentCode}_${todayKey}`;
 
-  // Rule U: Segregate compressed photo strictly into on-demand evidence collection
+  // Rule U: Segregate compressed photo strictly into on-demand evidence collection with 45-day TTL
+  const expiresAt = new Date(Date.now() + 45 * 24 * 60 * 60 * 1000).toISOString();
   await adminDb.collection('parentCheckInEvidence').doc(docId).set({
     studentCode: student.studentCode,
     dateKeyIST: todayKey,
     photoDataUrl,
     byteLength: photoDataUrl.length,
     submittedByRole,
+    expiresAt,
     createdAt: FieldValue.serverTimestamp(),
   });
 
