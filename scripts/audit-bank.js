@@ -210,6 +210,7 @@ const summary = {
     staleNumericOptionSol: 0,
     unclosedTextBrace: 0,
     cotLeakInStemOrOptions: 0,
+    optionScratchpadLeak: 0,
   },
   advisory: {
     objectOptionsLegacyShape: 0,
@@ -383,6 +384,21 @@ for (const l of lines) {
   if (COT_LEAK_RE.test(cleanText) || optTexts.some((t) => COT_LEAK_RE.test(t))) {
     summary.critical.cotLeakInStemOrOptions++;
   }
+  const hasOptScratchpad = optTexts.some((t) => {
+    const s = String(t || '').trim();
+    if (!s.endsWith(')') || !/(?<!<)=>/.test(s)) return false;
+    let depth = 0;
+    let openIdx = -1;
+    for (let i = s.length - 1; i >= 0; i--) {
+      if (s[i] === ')') depth++;
+      else if (s[i] === '(') {
+        depth--;
+        if (depth === 0) { openIdx = i; break; }
+      }
+    }
+    return openIdx > 0 && s[openIdx - 1] !== '\\' && /(?<!<)=>/.test(s.slice(openIdx + 1, -1));
+  });
+  if (hasOptScratchpad) summary.critical.optionScratchpadLeak++;
   if (REAL_PY_LEAK_RE.test(cleanText) || REAL_PY_LEAK_RE.test(stripSvg(sol))) summary.critical.pythonOrFstringLeak++;
   if (EXT_REF_RE.test(cleanText) && !hasMedia) summary.critical.missingTextbookTableRef++;
 
