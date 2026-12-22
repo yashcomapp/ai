@@ -57,11 +57,12 @@ export function isTopicSprintEligible(params: {
   isCertifiedMastered?: boolean;
   practiceCount: number;
   mastery: number;
+  setsRequired?: number;
 }): boolean {
-  const { isCertifiedMastered = false, practiceCount, mastery } = params;
+  const { isCertifiedMastered = false, practiceCount, mastery, setsRequired = 2 } = params;
   return Boolean(
     !isCertifiedMastered &&
-    practiceCount === 2 &&
+    practiceCount === setsRequired &&
     mastery >= MASTERY_THRESHOLDS.SPRINT_MIN &&
     mastery < MASTERY_THRESHOLDS.MASTERED_MIN
   );
@@ -424,7 +425,8 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
 
     const targetQuestions = Number(sData?.targetQuestions || sData?.totalQuestions || sData?.questionCount || 65);
     const topicClassification = 'standard';
-    const reqConf = Number(sData?.requiredConfidence || mData?.requiredConfidence || 12); // Dynamic SSOT: 12 / 16 / 18 / 24 Qs by grouped subtopic count
+    const setsReq = Number(sData?.setsRequired || mData?.setsRequired || 2);
+    const reqConf = Number(sData?.requiredConfidence || mData?.requiredConfidence || setsReq * 6); // Dynamic SSOT: 2/3/4/5 sets x 6 = 12/18/24/30 Qs
 
     const parsed = parseTopicCode(tCode);
     const subCode = sData?.subjectCode || mData?.subjectCode || parsed?.subjectCode || (tCode.includes('-') ? tCode.split('-')[2] : '') || '';
@@ -504,20 +506,20 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
     let state: 'mastered' | 'practicing' | 'needsAttention';
     let topicMasteryProgress = 0;
 
-    // 1. Standard Certified Mastery: Mastery >= 90% and Confidence >= reqConf (12)
+    // 1. Standard Certified Mastery: Mastery >= 90% and Confidence >= reqConf (12/18/24/30)
     const isStandardMastered = mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && confidence >= reqConf;
 
-    // 2. Practice Quota Mastery: If student completed their 2 assigned practice workouts (or >= 12 practice questions)
+    // 2. Practice Quota Mastery: If student completed their assigned practice sets (or >= reqConf practice questions)
     // with mastery >= 90%, they are certified Mastered!
-    const isQuotaMastered = Boolean((practiceCount >= 2 || practiceQuestionsAttempted >= 12) && mastery >= MASTERY_THRESHOLDS.MASTERED_MIN);
+    const isQuotaMastered = Boolean((practiceCount >= setsReq || practiceQuestionsAttempted >= reqConf) && mastery >= MASTERY_THRESHOLDS.MASTERED_MIN);
 
-    // 3. Exam Merit Grace: For fence-sitters (80% <= mastery < 90%) after completing 2 practice sets,
+    // 3. Exam Merit Grace: For fence-sitters (80% <= mastery < 90%) after completing setsReq practice sets,
     // if they had strong proctored exam performance (>= 90%), award Exam Merit Grace and promote to Mastered!
     const examQuestions = Number(mData?.examQuestionsAttempted || 0);
     const lastScore = Number(mData?.lastScore || 0);
     const hasStrongExam = examQuestions > 0 ? (lastScore >= 90 || (mData?.questionsCorrect || 0) >= examQuestions) : (mastery >= 90);
     const isExamMeritGrace = Boolean(
-      (practiceCount >= 2 || practiceQuestionsAttempted >= 12) &&
+      (practiceCount >= setsReq || practiceQuestionsAttempted >= reqConf) &&
       mastery >= 80 &&
       mastery < MASTERY_THRESHOLDS.MASTERED_MIN &&
       hasStrongExam
@@ -525,11 +527,12 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
 
     const isCertifiedMastered = isStandardMastered || isQuotaMastered || isExamMeritGrace;
 
-    // 4. Set 3 Sprint Eligibility (SSOT helper shared with practice API gate):
+    // 4. Precision Sprint Eligibility (SSOT helper shared with practice API gate):
     const isSprintEligible = isTopicSprintEligible({
       isCertifiedMastered,
       practiceCount,
-      mastery
+      mastery,
+      setsRequired: setsReq,
     });
 
     if (!mData) {
