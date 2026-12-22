@@ -183,8 +183,8 @@ export function SyllabusSelector<T extends { topic: string; subject?: string }>(
                         const obj = ch.objectiveCount ?? ch.chapter?.objectiveCount ?? 0;
                         const subj = ch.subjectiveCount ?? ch.chapter?.subjectiveCount ?? 0;
                         if (!vc) return `Total: O: ${obj} | S: ${subj}`;
-                        const pracObj = (vc.practice?.objective || 0) + (vc.foundation?.objective || 0);
-                        const pracSubj = (vc.practice?.subjective || 0) + (vc.foundation?.subjective || 0);
+                        const pracObj = vc.practice?.objective || 0;
+                        const pracSubj = vc.practice?.subjective || 0;
                         return `Total (All Vaults): O: ${obj} | S: ${subj} (Exam: ${vc.exam?.objective || 0}O/${vc.exam?.subjective || 0}S, Practice: ${pracObj}O/${pracSubj}S)`;
                       })()}
                     >
@@ -469,8 +469,8 @@ export function SyllabusSelector<T extends { topic: string; subject?: string }>(
                         const obj = (top as any).objectiveCount ?? 0;
                         const subj = (top as any).subjectiveCount ?? 0;
                         if (!vc) return `Total: O: ${obj} | S: ${subj}`;
-                        const pracObj = (vc.practice?.objective || 0) + (vc.foundation?.objective || 0);
-                        const pracSubj = (vc.practice?.subjective || 0) + (vc.foundation?.subjective || 0);
+                        const pracObj = vc.practice?.objective || 0;
+                        const pracSubj = vc.practice?.subjective || 0;
                         return `Total (All Vaults): O: ${obj} | S: ${subj} (Exam: ${vc.exam?.objective || 0}O/${vc.exam?.subjective || 0}S, Practice: ${pracObj}O/${pracSubj}S)`;
                       })()}
                       >

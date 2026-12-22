@@ -403,7 +403,7 @@ export default function AdminExamGeneratorPage() {
     const subjectsChanged = prevSubsKeyRef.current !== newSubsKey;
     prevSubsKeyRef.current = newSubsKey;
 
-    const activeVault = (currentTemplate?.examCategory === 'foundation' || currentTemplate?.examCategory === 'mock') ? 'foundation' : 'exam';
+    const activeVault = (currentTemplate?.examCategory === 'foundation' || currentTemplate?.examCategory === 'mock') ? 'combined' : 'exam';
     const clientCacheKey = `${selectedBoard}_${selectedClass}_${newSubsKey}_${activeVault}`;
     const cachedEntry = CLIENT_CHAPTERS_CACHE.get(clientCacheKey);
 
@@ -441,10 +441,10 @@ export default function AdminExamGeneratorPage() {
 
           const chVaultCounts = existingCh?.vaultCounts ?? ch.vaultCounts;
           const objCount = chVaultCounts 
-            ? ((chVaultCounts.exam?.objective ?? 0) + (chVaultCounts.practice?.objective ?? 0) + (chVaultCounts.foundation?.objective ?? 0))
+            ? ((chVaultCounts.exam?.objective ?? 0) + (chVaultCounts.practice?.objective ?? 0))
             : (existingCh?.objectiveCount ?? ch.objectiveCount ?? 0);
           const subjCount = chVaultCounts 
-            ? ((chVaultCounts.exam?.subjective ?? 0) + (chVaultCounts.practice?.subjective ?? 0) + (chVaultCounts.foundation?.subjective ?? 0))
+            ? ((chVaultCounts.exam?.subjective ?? 0) + (chVaultCounts.practice?.subjective ?? 0))
             : (existingCh?.subjectiveCount ?? ch.subjectiveCount ?? 0);
 
           instantChaptersList.push({
@@ -484,10 +484,10 @@ export default function AdminExamGeneratorPage() {
 
             const topVaultCounts = existingTop?.vaultCounts ?? (isObj ? t.vaultCounts : undefined);
             const topObjCount = topVaultCounts 
-              ? ((topVaultCounts.exam?.objective ?? 0) + (topVaultCounts.practice?.objective ?? 0) + (topVaultCounts.foundation?.objective ?? 0))
+              ? ((topVaultCounts.exam?.objective ?? 0) + (topVaultCounts.practice?.objective ?? 0))
               : (existingTop?.objectiveCount ?? (isObj ? (t.objectiveCount || 0) : 0));
             const topSubjCount = topVaultCounts 
-              ? ((topVaultCounts.exam?.subjective ?? 0) + (topVaultCounts.practice?.subjective ?? 0) + (topVaultCounts.foundation?.subjective ?? 0))
+              ? ((topVaultCounts.exam?.subjective ?? 0) + (topVaultCounts.practice?.subjective ?? 0))
               : (existingTop?.subjectiveCount ?? (isObj ? (t.subjectiveCount || 0) : 0));
 
             instantTopicsList.push({
@@ -520,7 +520,7 @@ export default function AdminExamGeneratorPage() {
     try {
       const idToken = await firebaseUser.getIdToken();
       const allChaptersList: any[] = [];
-      const activeVault = (currentTemplate?.examCategory === 'foundation' || currentTemplate?.examCategory === 'mock') ? 'foundation' : 'exam';
+      const activeVault = (currentTemplate?.examCategory === 'foundation' || currentTemplate?.examCategory === 'mock') ? 'combined' : 'exam';
       
       await Promise.all(
         Array.from(subs).map(async (subject) => {
@@ -537,10 +537,10 @@ export default function AdminExamGeneratorPage() {
               const list = syllabusDoc.chapters || [];
               list.forEach((ch: any, idx: number) => {
                 const chObjCount = ch.vaultCounts 
-                  ? ((ch.vaultCounts.exam?.objective ?? 0) + (ch.vaultCounts.practice?.objective ?? 0) + (ch.vaultCounts.foundation?.objective ?? 0))
+                  ? ((ch.vaultCounts.exam?.objective ?? 0) + (ch.vaultCounts.practice?.objective ?? 0))
                   : (ch.objectiveCount || 0);
                 const chSubjCount = ch.vaultCounts 
-                  ? ((ch.vaultCounts.exam?.subjective ?? 0) + (ch.vaultCounts.practice?.subjective ?? 0) + (ch.vaultCounts.foundation?.subjective ?? 0))
+                  ? ((ch.vaultCounts.exam?.subjective ?? 0) + (ch.vaultCounts.practice?.subjective ?? 0))
                   : (ch.subjectiveCount || 0);
                 allChaptersList.push({
                   subject,
@@ -578,10 +578,10 @@ export default function AdminExamGeneratorPage() {
               const topCode = isObj ? (t.topicCode || t.subtopicCode || fallbackTopCode) : (parentCode ? `${parentCode}.${sIdx + 1}` : fallbackTopCode);
               const topVaultCounts = isObj ? t.vaultCounts : undefined;
               const topObjCount = topVaultCounts 
-                ? ((topVaultCounts.exam?.objective ?? 0) + (topVaultCounts.practice?.objective ?? 0) + (topVaultCounts.foundation?.objective ?? 0))
+                ? ((topVaultCounts.exam?.objective ?? 0) + (topVaultCounts.practice?.objective ?? 0))
                 : (isObj ? (t.objectiveCount || 0) : 0);
               const topSubjCount = topVaultCounts 
-                ? ((topVaultCounts.exam?.subjective ?? 0) + (topVaultCounts.practice?.subjective ?? 0) + (topVaultCounts.foundation?.subjective ?? 0))
+                ? ((topVaultCounts.exam?.subjective ?? 0) + (topVaultCounts.practice?.subjective ?? 0))
                 : (isObj ? (t.subjectiveCount || 0) : 0);
               allTopicsList.push({
                 subject: chItem.subject,
@@ -811,12 +811,10 @@ export default function AdminExamGeneratorPage() {
     } else {
       setCurrentTemplate(tmpl);
         }
-        const newCat = tmpl?.examCategory || 'standard';
-        const newVault = (newCat === 'foundation' || newCat === 'mock') ? 'foundation' : 'exam';
         setAvailableChapters(prev => prev.map(ch => {
           if (!ch.vaultCounts) return ch;
-          const totObj = (ch.vaultCounts.exam?.objective ?? 0) + (ch.vaultCounts.practice?.objective ?? 0) + (ch.vaultCounts.foundation?.objective ?? 0);
-          const totSubj = (ch.vaultCounts.exam?.subjective ?? 0) + (ch.vaultCounts.practice?.subjective ?? 0) + (ch.vaultCounts.foundation?.subjective ?? 0);
+          const totObj = (ch.vaultCounts.exam?.objective ?? 0) + (ch.vaultCounts.practice?.objective ?? 0);
+          const totSubj = (ch.vaultCounts.exam?.subjective ?? 0) + (ch.vaultCounts.practice?.subjective ?? 0);
           return {
             ...ch,
             objectiveCount: totObj,
@@ -825,8 +823,8 @@ export default function AdminExamGeneratorPage() {
         }));
         setAvailableTopics(prev => prev.map(top => {
           if (!top.vaultCounts) return top;
-          const totObj = (top.vaultCounts.exam?.objective ?? 0) + (top.vaultCounts.practice?.objective ?? 0) + (top.vaultCounts.foundation?.objective ?? 0);
-          const totSubj = (top.vaultCounts.exam?.subjective ?? 0) + (top.vaultCounts.practice?.subjective ?? 0) + (top.vaultCounts.foundation?.subjective ?? 0);
+          const totObj = (top.vaultCounts.exam?.objective ?? 0) + (top.vaultCounts.practice?.objective ?? 0);
+          const totSubj = (top.vaultCounts.exam?.subjective ?? 0) + (top.vaultCounts.practice?.subjective ?? 0);
           return {
             ...top,
             objectiveCount: totObj,

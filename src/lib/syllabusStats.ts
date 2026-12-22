@@ -118,7 +118,6 @@ export function resolveTopicMasteryUnits(
 export interface VaultCounts {
   exam: { objective: number; subjective: number };
   practice: { objective: number; subjective: number };
-  foundation?: { objective: number; subjective: number };
 }
 
 export interface ChapterStatsEntry {
@@ -169,9 +168,7 @@ export function isMasteryUnitQtyCompliant(
   const exam = (vc.exam?.objective || 0) + (vc.exam?.subjective || 0);
   const practice =
     (vc.practice?.objective || 0) +
-    (vc.practice?.subjective || 0) +
-    (vc.foundation?.objective || 0) +
-    (vc.foundation?.subjective || 0);
+    (vc.practice?.subjective || 0);
   return exam >= quota.exam && practice >= quota.practice;
 }
 
@@ -204,7 +201,7 @@ export function getQuestionSsotDefects(q: any): string[] {
   errs.push(...vErrs);
 
   const rawVault = String(q.vault || '').trim().toLowerCase();
-  if (rawVault && !['exam', 'practice', 'foundation', 'mock'].includes(rawVault)) {
+  if (rawVault && !['exam', 'practice', 'mock'].includes(rawVault)) {
     errs.push('invalid_vault');
   }
   if (!q.solution && !q.explanation && (!Array.isArray(q.answerLines) || q.answerLines.length === 0)) {
@@ -220,20 +217,20 @@ export function getQuestionSsotDefects(q: any): string[] {
 export function applySyllabusStatsToSubjectDoc(
   subjectData: any,
   stats: SyllabusStatsDoc,
-  activeVault: 'exam' | 'practice' | 'foundation' | 'combined'
+  activeVault: 'exam' | 'practice' | 'combined'
 ) {
   const getCountsForActiveVault = (vc?: VaultCounts) => {
     if (!vc) return { objective: 0, subjective: 0 };
-    if (activeVault === 'foundation' || activeVault === 'combined') {
+    if (activeVault === 'combined') {
       return {
-        objective: (vc.exam?.objective ?? 0) + (vc.practice?.objective ?? 0) + (vc.foundation?.objective ?? 0),
-        subjective: (vc.exam?.subjective ?? 0) + (vc.practice?.subjective ?? 0) + (vc.foundation?.subjective ?? 0),
+        objective: (vc.exam?.objective ?? 0) + (vc.practice?.objective ?? 0),
+        subjective: (vc.exam?.subjective ?? 0) + (vc.practice?.subjective ?? 0),
       };
     }
     if (activeVault === 'practice') {
       return {
-        objective: (vc.practice?.objective ?? 0) + (vc.foundation?.objective ?? 0),
-        subjective: (vc.practice?.subjective ?? 0) + (vc.foundation?.subjective ?? 0),
+        objective: vc.practice?.objective ?? 0,
+        subjective: vc.practice?.subjective ?? 0,
       };
     }
     return {

@@ -260,7 +260,6 @@ export class AttemptService {
                               examData.examCategory === 'mock' ||
                               examData.examCategory === 'foundation' ||
                               examData.vault === 'mock' ||
-                              examData.vault === 'foundation' ||
                               examData.isMasteryExempt === true ||
                               examData.isMock === true;
 

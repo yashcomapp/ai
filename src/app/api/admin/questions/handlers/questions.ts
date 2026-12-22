@@ -653,7 +653,7 @@ export async function POST(req: NextRequest) {
         });
 
         const rawVault = String(item.vault || '').trim().toLowerCase();
-        if (rawVault && !['exam', 'practice', 'foundation', 'mock'].includes(rawVault)) {
+        if (rawVault && !['exam', 'practice', 'mock'].includes(rawVault)) {
           const res = rejectOrReturn(p.origIdx, `Question #${p.origIdx + 1} invalid vault "${item.vault}". Must be exam or practice.`);
           if (res) return res;
           continue;
@@ -995,7 +995,7 @@ export async function POST(req: NextRequest) {
     });
 
     const rawVault = String(vault || '').trim().toLowerCase();
-    if (rawVault && !['exam', 'practice', 'foundation', 'mock'].includes(rawVault)) {
+    if (rawVault && !['exam', 'practice', 'mock'].includes(rawVault)) {
       return NextResponse.json({ message: `Invalid vault "${vault}". Must be exam or practice.` }, { status: 400 });
     }
     const resolvedVault = (rawVault === 'exam') ? 'exam' : 'practice';

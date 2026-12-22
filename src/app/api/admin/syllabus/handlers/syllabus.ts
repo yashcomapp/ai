@@ -31,8 +31,8 @@ function emptyVaultCounts(): VaultCounts {
 function sumVaultCounts(vc?: VaultCounts): { obj: number; subj: number } {
   if (!vc) return { obj: 0, subj: 0 };
   return {
-    obj: (vc.exam?.objective || 0) + (vc.practice?.objective || 0) + (vc.foundation?.objective || 0),
-    subj: (vc.exam?.subjective || 0) + (vc.practice?.subjective || 0) + (vc.foundation?.subjective || 0),
+    obj: (vc.exam?.objective || 0) + (vc.practice?.objective || 0),
+    subj: (vc.exam?.subjective || 0) + (vc.practice?.subjective || 0),
   };
 }
 

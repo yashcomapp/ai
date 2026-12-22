@@ -548,7 +548,7 @@ export type CanonicalQuestionVault = 'exam' | 'practice';
  * SSOT Invariant: Resolves a question's canonical vault.
  * The system strictly supports 2 isolated vaults:
  * 1. 'exam'     - Classroom Exams & Official Tests (vault: 'exam', or standard/school/objective)
- * 2. 'practice' - Student Adaptive Practice Sessions (vault: 'practice'; legacy 'foundation'/'mock' map here)
+ * 2. 'practice' - Student Adaptive Practice Sessions (vault: 'practice'; legacy 'mock' maps here)
  */
 export function getCanonicalQuestionVault(q: any): CanonicalQuestionVault {
   if (!q) return 'exam';
@@ -556,7 +556,7 @@ export function getCanonicalQuestionVault(q: any): CanonicalQuestionVault {
   const c = String(q.examCategory || '').trim().toLowerCase();
 
   // 1. Authoritative explicit vault/pool takes strict precedence over legacy examCategory
-  if (v === 'practice' || v === 'mock' || v === 'foundation') {
+  if (v === 'practice' || v === 'mock') {
     return 'practice';
   }
   if (v === 'exam') {
@@ -564,7 +564,7 @@ export function getCanonicalQuestionVault(q: any): CanonicalQuestionVault {
   }
 
   // 2. Fallback to examCategory only when vault/pool is absent or non-canonical
-  if (c === 'practice' || c === 'foundation' || c === 'mock') {
+  if (c === 'practice' || c === 'mock') {
     return 'practice';
   }
   if (c === 'standard' || c === 'school' || c === 'objective') {
@@ -581,7 +581,7 @@ export function getCanonicalQuestionVault(q: any): CanonicalQuestionVault {
 export function isQuestionInVault(q: any, targetVault: CanonicalQuestionVault | string): boolean {
   const normTarget = String(targetVault || '').trim().toLowerCase();
   const canonicalTarget: CanonicalQuestionVault =
-    (normTarget === 'practice' || normTarget === 'mock' || normTarget === 'foundation')
+    (normTarget === 'practice' || normTarget === 'mock')
       ? 'practice'
       : 'exam';
   return getCanonicalQuestionVault(q) === canonicalTarget;

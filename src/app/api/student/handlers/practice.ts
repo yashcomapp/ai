@@ -437,7 +437,7 @@ export async function GET(req: NextRequest) {
     }
 
     // Strict SSOT: Student Practice sessions strictly pull ONLY from Practice vault
-    // (which now includes merged Foundation/Olympiad high-rigor questions).
+    // (including high-rigor/Olympiad questions).
     // Never leak Exam vault questions into practice.
     const allQuestions: any[] = candidatePool.filter(q => isQuestionInVault(q, 'practice'));
 

@@ -47,9 +47,7 @@ const getVaultBreakdown = (node: any) => {
   const exam = (vc.exam?.objective || 0) + (vc.exam?.subjective || 0);
   const practice =
     (vc.practice?.objective || 0) +
-    (vc.practice?.subjective || 0) +
-    (vc.foundation?.objective || 0) +
-    (vc.foundation?.subjective || 0);
+    (vc.practice?.subjective || 0);
   return { exam, practice, total: exam + practice, hasVaults: true };
 };
 

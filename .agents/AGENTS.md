@@ -165,7 +165,7 @@
 
 ### T. Rational Concept-Breadth Question Sizing & Practice Quotas (2 Vaults: Exam + Practice)
 - **Rule**: Question counts MUST be driven by **concept breadth**, never forced to pad narrow leaf subtopics with repetitive clones or filler:
-  - **Two-Vault Architecture**: Strictly **Exam Vault** and **Practice Vault** (Foundation Vault is permanently merged into Practice Vault).
+  - **Two-Vault Architecture**: Strictly **Exam Vault** and **Practice Vault**.
   - **Rational Leaf-Subtopic Sizing (Pedagogy-First)**:
     - **Narrow single-law / definition subtopic** *(e.g., Kepler's First Law)*: **`12–20` genuinely distinct questions**.
     - **Standard conceptual / application subtopic**: **`20–30` genuinely distinct questions**.

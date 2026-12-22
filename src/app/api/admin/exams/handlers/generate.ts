@@ -295,12 +295,10 @@ export async function GET(req: NextRequest) {
     const reqSubject = searchParams.get('subject') || '';
     const reqCategory = searchParams.get('examCategory') || searchParams.get('vault') || 'standard';
     const refresh = searchParams.get('refresh') === 'true';
-    const activeVault: 'exam' | 'practice' | 'foundation' | 'combined' =
-      reqCategory === 'combined'
+    const activeVault: 'exam' | 'practice' | 'combined' =
+      (reqCategory === 'combined' || reqCategory === 'foundation' || reqCategory === 'mock')
         ? 'combined'
-        : (reqCategory === 'foundation' || reqCategory === 'mock')
-          ? 'foundation'
-          : (reqCategory === 'practice' ? 'practice' : 'exam');
+        : (reqCategory === 'practice' ? 'practice' : 'exam');
     const isSingleDocQuery = Boolean(docId || (reqBoard && reqClass && reqSubject));
 
     if (isSingleDocQuery) {
@@ -695,11 +693,11 @@ export async function GET(req: NextRequest) {
                     subjective: subQuestions.filter(q => !q.isObjective && q.vault === 'practice').length
                   }
                 };
-                sub.objectiveCount = (activeVault === 'foundation' || activeVault === 'combined')
-                  ? (sub.vaultCounts.exam?.objective ?? 0) + (sub.vaultCounts.practice?.objective ?? 0) + (sub.vaultCounts.foundation?.objective ?? 0)
+                sub.objectiveCount = activeVault === 'combined'
+                  ? (sub.vaultCounts.exam?.objective ?? 0) + (sub.vaultCounts.practice?.objective ?? 0)
                   : (sub.vaultCounts[activeVault]?.objective ?? 0);
-                sub.subjectiveCount = (activeVault === 'foundation' || activeVault === 'combined')
-                  ? (sub.vaultCounts.exam?.subjective ?? 0) + (sub.vaultCounts.practice?.subjective ?? 0) + (sub.vaultCounts.foundation?.subjective ?? 0)
+                sub.subjectiveCount = activeVault === 'combined'
+                  ? (sub.vaultCounts.exam?.subjective ?? 0) + (sub.vaultCounts.practice?.subjective ?? 0)
                   : (sub.vaultCounts[activeVault]?.subjective ?? 0);
                 let subTests = 0;
                 examsList.forEach(exam => {
@@ -755,11 +753,11 @@ export async function GET(req: NextRequest) {
                 subjective: subtopics.length > 0 ? (directSubjPractice + subtopics.reduce((acc: number, s: any) => acc + (s.vaultCounts?.practice?.subjective || 0), 0)) : topicBranchQuestions.filter(q => !q.isObjective && q.vault === 'practice').length
               }
             };
-            top.objectiveCount = (activeVault === 'foundation' || activeVault === 'combined')
-              ? (top.vaultCounts.exam?.objective ?? 0) + (top.vaultCounts.practice?.objective ?? 0) + (top.vaultCounts.foundation?.objective ?? 0)
+            top.objectiveCount = activeVault === 'combined'
+              ? (top.vaultCounts.exam?.objective ?? 0) + (top.vaultCounts.practice?.objective ?? 0)
               : (top.vaultCounts[activeVault]?.objective ?? 0);
-            top.subjectiveCount = (activeVault === 'foundation' || activeVault === 'combined')
-              ? (top.vaultCounts.exam?.subjective ?? 0) + (top.vaultCounts.practice?.subjective ?? 0) + (top.vaultCounts.foundation?.subjective ?? 0)
+            top.subjectiveCount = activeVault === 'combined'
+              ? (top.vaultCounts.exam?.subjective ?? 0) + (top.vaultCounts.practice?.subjective ?? 0)
               : (top.vaultCounts[activeVault]?.subjective ?? 0);
 
             if (subtopics.length > 0) {
@@ -784,11 +782,11 @@ export async function GET(req: NextRequest) {
               subjective: chapQuestions.filter(q => !q.isObjective && q.vault === 'practice').length
             }
           };
-          chap.objectiveCount = (activeVault === 'foundation' || activeVault === 'combined')
-            ? (chap.vaultCounts.exam?.objective ?? 0) + (chap.vaultCounts.practice?.objective ?? 0) + (chap.vaultCounts.foundation?.objective ?? 0)
+          chap.objectiveCount = activeVault === 'combined'
+            ? (chap.vaultCounts.exam?.objective ?? 0) + (chap.vaultCounts.practice?.objective ?? 0)
             : (chap.vaultCounts[activeVault]?.objective ?? 0);
-          chap.subjectiveCount = (activeVault === 'foundation' || activeVault === 'combined')
-            ? (chap.vaultCounts.exam?.subjective ?? 0) + (chap.vaultCounts.practice?.subjective ?? 0) + (chap.vaultCounts.foundation?.subjective ?? 0)
+          chap.subjectiveCount = activeVault === 'combined'
+            ? (chap.vaultCounts.exam?.subjective ?? 0) + (chap.vaultCounts.practice?.subjective ?? 0)
             : (chap.vaultCounts[activeVault]?.subjective ?? 0);
           chap.testsCount = allTestsCountsUnderChapter.length > 0 ? Math.max(0, ...allTestsCountsUnderChapter) : 0;
           chap.totalTopicsCount = leafTopicsTotal;

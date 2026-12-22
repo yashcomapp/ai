@@ -13,7 +13,7 @@
 | `questionCode` | `string` | Auto-assigned on import | `${boardCode}-${class}-${subjectCode}-${chapterNumber}-${topicNumber}-${typeCode}-${seq}` (e.g. `CBSE-8-MGP1-3-3.1-OSC-001`) |
 | `topicCode` | `string` | Yes (or top-level) | Canonical leaf code in `syllabusTopicIndex` (e.g. `CBSE-8-MGP1-3-3.1`) |
 | `type` | `CanonicalQuestionType` | Yes | Objective: `'OSC' \| 'OMC' \| 'OAR' \| 'OTF' \| 'ONE' \| 'OFB'`<br>Subjective: `'SDF' \| 'SLP' \| 'SSA' \| 'SSR' \| 'SSN' \| 'SLA' \| 'SLN'` |
-| `vault` | `'exam' \| 'practice'` | Yes | Strictly `'exam'` or `'practice'`. Legacy `'foundation'`/`'mock'` normalize to `'practice'`. |
+| `vault` | `'exam' \| 'practice'` | Yes | Strictly `'exam'` or `'practice'`. Legacy `'mock'` normalizes to `'practice'`. |
 | `examCategory` | `'standard' \| 'practice'` | Auto-aligned | Enforced by `questions.ts`: `'practice'` when `vault === 'practice'`, `'standard'` when `vault === 'exam'`. |
 | `difficulty` | `'easy' \| 'medium' \| 'hard'` | Yes | Strictly lowercase `'easy' \| 'medium' \| 'hard'`. |
 | `bloomLevel` | `BloomLevel` | Yes | `'Remember' \| 'Understand' \| 'Apply' \| 'Analyze' \| 'Evaluate' \| 'Create'` |
@@ -52,7 +52,7 @@
 
 ### Per-Topic 2-Vault Quota (65 Questions Total)
 - **`exam` vault:** **35 questions** (classroom exams & official tests).
-- **`practice` vault:** **30 questions** (adaptive student practice; includes merged high-rigor foundation/Olympiad questions).
+- **`practice` vault:** **Adaptive student practice** (includes high-rigor/Olympiad questions).
 
 ### Practice & Foundation/Mock Distribution Targets
 1. **Sincerity-Proof Practice (`PracticeService.selectSincerePracticeSet`):**
