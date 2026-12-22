@@ -36,6 +36,7 @@ const OPT_NOSPACE_RE = /\bOption([A-D])\b/;
 const BROKEN_MACRO_RE = /\\\(\\(?:text|frac|sqrt)\\\)\s*\{|\\\(n\\\)\(|\\sqrtThey/;
 const RAW_SET_LOGIC_RE = /\\\{\{?|\\\}\}?|\\(?:dots|cap|cup|setminus|land|sim)\b/;
 const SOL_OPT_NUM_RE = /\bOption\s+([1-4])\s+is\s+correct\b/i;
+const UNCLOSED_TEXT_RE = /\\text\{[^{}]*?\\\)/;
 const DOLLAR_RE = /(?<!\\)\$[^$\n]{1,120}\$/;
 const OUTSIDE_TEX_RE = /\\(?:frac|sqrt|times|text|circ|angle|triangle|cdot|div|pm|approx|neq|le|ge|implies|rightarrow|theta|pi|alpha|beta|sum|ce|Omega|Delta|mu|lambda|propto)\b/;
 const LITERAL_BS_N_RE = /(?<!\\)\\n(?=[A-Z0-9\s(*•\-])/;
@@ -207,6 +208,7 @@ const summary = {
     rawSetLogicOutsideDelims: 0,
     missingSpaceOptionX: 0,
     staleNumericOptionSol: 0,
+    unclosedTextBrace: 0,
   },
   advisory: {
     objectOptionsLegacyShape: 0,
@@ -406,6 +408,9 @@ for (const l of lines) {
   if (BARE_CIRC_RE.test(stripSvg(`${text} ${sol} ${optTexts.join(' ')}`))) summary.critical.bareCaretCirc++;
   if (OPT_NOSPACE_RE.test(sol)) summary.critical.missingSpaceOptionX++;
   if (BROKEN_MACRO_RE.test(stripSvg(`${text} ${sol} ${optTexts.join(' ')}`))) summary.critical.brokenWrappedMacroOrSqrt++;
+  if (UNCLOSED_TEXT_RE.test(text) || UNCLOSED_TEXT_RE.test(sol) || optTexts.some((t) => UNCLOSED_TEXT_RE.test(t))) {
+    summary.critical.unclosedTextBrace++;
+  }
   {
     const outsideAll = stripSvg(`${text} ${sol} ${optTexts.join(' ')}`)
       .replace(KATEX_INLINE_RE, ' ')
