@@ -8,7 +8,7 @@
 //   - solution: single canonical solution/explanation text (reconciled with KaTeX preservation)
 //   - explanation: deleted after reconciliation into solution
 
-const { DEFAULT_ASSERTION_REASON_OPTIONS } = require('./questionGateCore.js');
+const { DEFAULT_ASSERTION_REASON_OPTIONS, GATE_VERSION } = require('./questionGateCore.js');
 
 const SUBJECTIVE_TYPES = new Set(['SDF', 'SLP', 'SSA', 'SSR', 'SSN', 'SLA', 'SLN']);
 
@@ -81,6 +81,14 @@ function canonicalizeQuestion(raw) {
   if (typeof d.figureSvg === 'string') {
     d.figureSvg = escapeSvgAmpersands(d.figureSvg);
   }
+
+  // Standardize chapterNumber (int), status, and stamp gateVersion
+  if (d.chapterNumber !== undefined && d.chapterNumber !== null && d.chapterNumber !== '') {
+    const chNum = parseInt(String(d.chapterNumber), 10);
+    if (!Number.isNaN(chNum)) d.chapterNumber = chNum;
+  }
+  if (!d.status) d.status = 'active';
+  d.gateVersion = GATE_VERSION;
 
   // Standardize quarantine flags
   if (d.isQuarantined === true || d.quarantined === true || d.flaggedDefective === true || d.status === 'quarantined') {

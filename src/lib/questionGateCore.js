@@ -6,6 +6,8 @@
 //
 // Zero external dependencies so every ingestion path passes through the EXACT same rules.
 
+const GATE_VERSION = '2026-12-22.v2';
+
 const DEFAULT_ASSERTION_REASON_OPTIONS = [
   'Both Assertion (A) and Reason (R) are true, and Reason (R) is the correct explanation of Assertion (A).',
   'Both Assertion (A) and Reason (R) are true, but Reason (R) is NOT the correct explanation of Assertion (A).',
@@ -25,7 +27,34 @@ const BOILERPLATE_OPTION_PATTERNS = [
 
 const COST_FILLER_RX = /\b(cheaper|more expensive|less expensive|least expensive|too expensive|construction costs)\b/i;
 const FINANCIAL_STEM_RX = /\b(cost|price|rupee|₹|rs\.?|profit|loss|discount|tax|income|budget|interest|80c|salary|wage|buy|sell)\b/i;
-const AI_DRAFT_LEAK_RX = /\b(?:wait\s*[,:\-—–]+\s*(?:let'?s|let\s+us|no|actually|from|check|that|i\b|the\b)|wait\s+(?:let'?s|let\s+us)\b|let'?s\s+(?:recalculate|check|re-?check|adjust|fix|make|set|change)\s+(?:option|options|assertion|reason|the\s+answer|a|b|c|d|this|it|that)?|oops|my\s+mistake|i\s+made\s+an?\s+error)\b/i;
+const AI_DRAFT_LEAK_RX = /\b(?:wait\s*[,:\-—–]+\s*(?:let'?s|let\s+us|no|actually|from|check|that|i\b|the\b|\d)|wait\s+(?:let'?s|let\s+us)\b|let'?s\s+(?:recalculate|check|re-?check|adjust|fix|make|set|change|use\s+clean|rewrite|pick|modify|replace)\s*(?:option|options|assertion|reason|the\s+answer|the\s+question|a|b|c|d|this|it|that)?|let\s+us\s+(?:change|use\s+clean|rewrite|recheck)|oops|good\s+catch|my\s+mistake|i\s+made\s+an?\s+error)\b/i;
+
+const UNCLOSED_TEXT_BRACE_RX = /\\text\{[^}]*\\\)/;
+const BROKEN_WRAP_MACRO_RX = /\\\(\\(?:text|frac|sqrt)\\\)\s*\{|\\\(n\\\)\(|\\sqrtThey\b/;
+const BARE_CARET_CIRC_RX = /\^\{?circ\}?(?![a-zA-Z])/;
+const RAW_SET_LOGIC_RX = /\\\{\{?|\\\}\}?|\\(?:dots|cap|cup|setminus|land|sim)\b/;
+const OPT_NOSPACE_RX = /\bOption([A-D])\b/;
+const SOL_OPT_NUM_RX = /\bOption\s+([1-4])\s+is\s+correct\b/i;
+const OMC_FIRST_THREE_RX = /\bfirst\s+three\b/i;
+const OMC_FIRST_TWO_RX = /\bfirst\s+two\b/i;
+
+function hasOptionScratchpadLeak(opt) {
+  const s = String(opt || '').trim();
+  if (!s.endsWith(')') || !/(?<!<)=>/.test(s)) return false;
+  let depth = 0;
+  let openIdx = -1;
+  for (let i = s.length - 1; i >= 0; i--) {
+    if (s[i] === ')') depth++;
+    else if (s[i] === '(') {
+      depth--;
+      if (depth === 0) {
+        openIdx = i;
+        break;
+      }
+    }
+  }
+  return openIdx > 0 && s[openIdx - 1] !== '\\' && /(?<!<)=>/.test(s.slice(openIdx + 1, -1));
+}
 const CORRUPTED_FRAC_RX = /\\frac\s*[^\{\d\s]/;
 const BOILERPLATE_STEM_RX = /\(variant\s+\d+\)|\*\*\s*(?:concept|derivation|explanation|answer|solution)\s*:\s*\*\*/i;
 const DANGLING_REF_PATTERNS = [
@@ -247,6 +276,37 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
     errors.push(`Placeholder option detected at Option ${String.fromCharCode(65 + placeholderIdx)}: "${optTexts[placeholderIdx]}". Replace with a real distractor.`);
   }
 
+  // Trailing balanced (...) scratchpad containing => inside options (ignores chemistry <=>)
+  const scratchIdx = optTexts.findIndex(hasOptionScratchpadLeak);
+  if (scratchIdx >= 0) {
+    errors.push(`Scratchpad draft leak (=> inside parenthetical) in Option ${String.fromCharCode(65 + scratchIdx)}.`);
+  }
+
+  // Strict KaTeX/prose checks synced with scripts/audit-bank.js
+  for (const [label, val] of [['stem', textStr], ['solution', sol], ...optTexts.map((t, i) => [`Option ${String.fromCharCode(65 + i)}`, t])]) {
+    const cleanVal = String(val || '').replace(/<svg[\s\S]*?<\/svg>/gi, ' ');
+    if (UNCLOSED_TEXT_BRACE_RX.test(cleanVal)) {
+      errors.push(`Unclosed \\text{...\\) brace in ${label}.`);
+    }
+    if (BROKEN_WRAP_MACRO_RX.test(cleanVal)) {
+      errors.push(`Corrupted wrapped LaTeX macro or \\sqrtThey in ${label}.`);
+    }
+    if (BARE_CARET_CIRC_RX.test(cleanVal)) {
+      errors.push(`Bare ^circ (missing backslash) in ${label}.`);
+    }
+    const outsideMath = cleanVal.replace(/\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]/g, ' ');
+    if (RAW_SET_LOGIC_RX.test(outsideMath)) {
+      errors.push(`Raw set/logic LaTeX outside math delimiters in ${label}.`);
+    }
+  }
+
+  if (sol && OPT_NOSPACE_RX.test(sol)) {
+    errors.push('Missing space in "OptionX" inside solution (use "Option A–D").');
+  }
+  if (sol && (sol.trim().endsWith(',') || /\n\n\d+\.\s*$/.test(sol.trim()))) {
+    errors.push('Truncated solution detected (ends with comma or bare step number).');
+  }
+
   // questionCode type-token must agree with stored type
   const qCodeStr = String(q.questionCode || q.id || '').trim();
   const qCodeTypeMatch = qCodeStr.match(/-([A-Z]{3})-\d+$/);
@@ -272,8 +332,15 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
     const parts = hasPluralKey
       ? q.correctAnswers.map((x) => String(x || '').trim()).filter(Boolean)
       : keyStr.split(',').map((x) => x.trim()).filter(Boolean);
-    if (new Set(parts).size < 2) {
+    const letterSet = new Set(parts.map((x) => x.toUpperCase()));
+    if (letterSet.size < 2) {
       errors.push(`OMC (multi-select) question must have at least 2 distinct correct answers (found ${parts.length}).`);
+    }
+    if (sol && OMC_FIRST_THREE_RX.test(sol) && !(letterSet.size === 3 && letterSet.has('A') && letterSet.has('B') && letterSet.has('C'))) {
+      errors.push(`OMC solution says "first three" but correctAnswer set is ${Array.from(letterSet).sort().join(', ')}.`);
+    }
+    if (sol && OMC_FIRST_TWO_RX.test(sol) && !(letterSet.size === 2 && letterSet.has('A') && letterSet.has('B'))) {
+      errors.push(`OMC solution says "first two" but correctAnswer set is ${Array.from(letterSet).sort().join(', ')}.`);
     }
     return errors;
   }
@@ -321,6 +388,13 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
 
   // Explicit Option-letter conclusion check in solution
   if (keyLetter && sol) {
+    const optNumMatch = sol.match(SOL_OPT_NUM_RX);
+    if (optNumMatch) {
+      const numLetter = String.fromCharCode(64 + Number(optNumMatch[1]));
+      if (numLetter !== keyLetter) {
+        errors.push(`Solution says "Option ${optNumMatch[1]} is correct" (${numLetter}), which contradicts correctAnswer "${keyLetter}".`);
+      }
+    }
     const optConclusionRx = /(?:correct\s+(?:answer|option|choice)\s+is|corresponding\s+to|this\s+aligns\s+with|matches|matching|which\s+is|yields)\s*(?:\*\*)?\s*[Oo]ption\s*\(?([A-D])\)?(?:\*\*)?(?:\s*[.,):]|\s*$)/g;
     let lastLetter = null;
     let m;
@@ -557,9 +631,11 @@ function validateCoreBatchLoopTemplates(questions, maxPerTemplate = 2) {
 }
 
 module.exports = {
+  GATE_VERSION,
   DEFAULT_ASSERTION_REASON_OPTIONS,
   extractAssertionAndReasonText,
   checkBalancedKatex,
+  hasOptionScratchpadLeak,
   normalizeCompareText,
   getLoopTemplateSkeleton,
   evaluateCorePsychometrics,

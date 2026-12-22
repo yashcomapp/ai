@@ -448,14 +448,22 @@ export class PracticeService {
         }
       }
 
-      // Authoritative Answer Key Guard: Never store blank correctAnswer when resolved key exists
+      // Authoritative Answer Key Guard: Never copy stale correctAnswers[] on single-choice questions
+      const evalTypeUpper = String(qData.type || 'OSC').toUpperCase();
+      const isEvalMulti = evalTypeUpper === 'OMC' || isMultipleChoiceType(evalTypeUpper);
       const resolvedAnswerForStorage = (qData.correctAnswer !== undefined && qData.correctAnswer !== null && qData.correctAnswer !== '')
         ? qData.correctAnswer
         : (typeof resolvedCorrectAnswer === 'string' && resolvedCorrectAnswer !== ''
             ? resolvedCorrectAnswer
             : (Array.isArray(resolvedCorrectAnswer) && resolvedCorrectAnswer.length > 0
                 ? resolvedCorrectAnswer.join(',')
-                : (Array.isArray(qData.correctAnswers) && qData.correctAnswers.length > 0 ? qData.correctAnswers[0] : '')));
+                : (isEvalMulti && Array.isArray(qData.correctAnswers) && qData.correctAnswers.length > 0 ? qData.correctAnswers[0] : '')));
+
+      const canonicalCorrectAnswers = isEvalMulti
+        ? (Array.isArray(qData.correctAnswers) && qData.correctAnswers.length > 0
+            ? qData.correctAnswers
+            : (resolvedAnswerForStorage ? String(resolvedAnswerForStorage).split(',').map((s: string) => s.trim()).filter(Boolean) : []))
+        : undefined;
 
       evaluations.push({
         id: ans.questionId,
@@ -470,7 +478,7 @@ export class PracticeService {
         bloomLevel: qData.bloomLevel || 'Understand',
         userAnswer: ans.selectedOptionText || ans.answer,
         correctAnswer: resolvedAnswerForStorage,
-        correctAnswers: Array.isArray(qData.correctAnswers) && qData.correctAnswers.length > 0 ? qData.correctAnswers : (resolvedAnswerForStorage ? [resolvedAnswerForStorage] : []),
+        ...(canonicalCorrectAnswers ? { correctAnswers: canonicalCorrectAnswers } : {}),
         isCorrect,
         isDisputed,
         examCategory: qData.examCategory || 'standard'
@@ -959,7 +967,7 @@ export class PracticeService {
           userAnswer: e.userAnswer ?? '',
           studentAnswer: e.userAnswer ?? '',
           correctAnswer: e.correctAnswer ?? '',
-          correctAnswers: e.correctAnswers || [],
+          ...(Array.isArray(e.correctAnswers) && e.correctAnswers.length > 0 ? { correctAnswers: e.correctAnswers } : {}),
           isCorrect: !!e.isCorrect,
           solution: e.solution || '',
           difficulty: e.difficulty || 'medium',
