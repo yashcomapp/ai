@@ -29,7 +29,9 @@ const KATEX_INLINE_RE = /\\\([\s\S]*?\\\)/g;
 const KATEX_DISPLAY_RE = /\\\[[\s\S]*?\\\]/g;
 const CTRL_CHAR_RE = /[\x00-\x08\x0b\x0c\x0e-\x1f]/;
 const TAB_TEX_RE = /\t(?:imes|ext|heta|riangle|an|au|o\b)/;
-const DOUBLE_ESC_RE = /\\\\[\[\]()]|\\\\(?:frac|sqrt|times|text|angle|triangle|circ|pi|le|ge|neq|cdot|ce|alpha|beta|theta|sum|implies|rightarrow|mathrm|approx|div)\b/;
+const DOUBLE_ESC_RE = /\\\\[\[\]()]|\\\\(?:frac|sqrt|times|text|angle|triangle|circ|pi|le|ge|neq|cdot|ce|alpha|beta|theta|sum|implies|rightarrow|left|right|sin|cos|tan|vec|mathrm|approx|div)\b/;
+const BARE_CIRC_RE = /\^\{?circ\}?(?![a-zA-Z])/;
+const SOL_LETTER_ANY_RE = /(?:option|choice)\s+([A-D])\s+(?:is\s+(?:the\s+)?(?:correct|right|true|accurate|best)|accurately|correctly|represents)|(?:hence|therefore|thus|so|correct\s+(?:option|answer|choice)\s+is)\s*[,:]?\s*(?:option|choice)\s+([A-D])\b|\*\*Correct\s+(?:Option|Answer)\s*:?\*\*\s*(?:Option\s+)?([A-D])\b/i;
 const DOLLAR_RE = /(?<!\\)\$[^$\n]{1,120}\$/;
 const OUTSIDE_TEX_RE = /\\(?:frac|sqrt|times|text|circ|angle|triangle|cdot|div|pm|approx|neq|le|ge|implies|rightarrow|theta|pi|alpha|beta|sum|ce|Omega|Delta|mu|lambda|propto)\b/;
 const LITERAL_BS_N_RE = /(?<!\\)\\n(?=[A-Z0-9\s(*•\-])/;
@@ -192,6 +194,11 @@ const summary = {
     truncatedSolution: 0,
     uglyDoubleMathSign: 0,
     duplicateWordInStem: 0,
+    duplicateOptions: 0,
+    bareCaretCirc: 0,
+    staleSolOptionLetter: 0,
+    nonActiveStatus: 0,
+    otfRedundantCorrectAnswers: 0,
   },
   advisory: {
     objectOptionsLegacyShape: 0,
@@ -252,6 +259,7 @@ for (const l of lines) {
   if (typeof d.chapterNumber === 'string') summary.critical.chapterNumberString++;
   if (d.marks === undefined || d.marks === null) summary.critical.missingMarks++;
   if (!d.status) summary.critical.missingStatus++;
+  else if (d.status !== 'active') summary.critical.nonActiveStatus++;
 
   // Layer 2: Key & option integrity
   if (isObj) {
@@ -281,6 +289,7 @@ for (const l of lines) {
     if (opts.length !== 2 || (t0 === 'false' && t1 === 'true') || !['A', 'B'].includes(caUp)) {
       summary.critical.otfNonCanonical++;
     }
+    if ('correctAnswers' in d) summary.critical.otfRedundantCorrectAnswers++;
   }
   if (type === 'OMC') {
     if (opts.length !== 4) summary.critical.omcOptionsNot4++;
@@ -314,6 +323,16 @@ for (const l of lines) {
       const cIdx = 'ABCD'.indexOf(caUp);
       if (nums[cIdx] !== null && nums.filter((n) => n === nums[cIdx]).length > 1) {
         summary.critical.oscDuplicateNumericOptions++;
+      }
+    }
+    if (opts.length >= 2 && new Set(optTexts.map(normText)).size < optTexts.length) {
+      summary.critical.duplicateOptions++;
+    }
+    if (/^[A-D]$/.test(caUp)) {
+      const sm = sol.match(SOL_LETTER_ANY_RE);
+      if (sm) {
+        const g = (sm[1] || sm[2] || sm[3] || '').toUpperCase();
+        if (g && g !== caUp) summary.critical.staleSolOptionLetter++;
       }
     }
   }
@@ -374,6 +393,7 @@ for (const l of lines) {
       break;
     }
   }
+  if (BARE_CIRC_RE.test(stripSvg(`${text} ${sol} ${optTexts.join(' ')}`))) summary.critical.bareCaretCirc++;
   if (BOTCHED_PUNCT_RE.test(cleanText)) summary.advisory.botchedStemPunctuation++;
 
   const h = crypto.createHash('sha1').update(normText(text)).digest('hex').slice(0, 16);
