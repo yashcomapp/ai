@@ -409,11 +409,27 @@ export class ReportService {
     const locksByStudent: Record<string, string[]> = {};
     const studentMasteriesByCode: Record<string, any[]> = {};
 
-    const [batchConductedTopicsMap, bulkMasteryMap, syllabusTopicsMap] = await Promise.all([
+    const [batchConductedTopicsMap, bulkMasteryMap, syllabusTopicsMap, assignedSnap] = await Promise.all([
       getConductedTopicCodesForBatches(activeBatchIds),
       getBulkMasterySummaries(studentCodes),
-      getCachedSyllabusTopicsMap(allClasses)
+      getCachedSyllabusTopicsMap(allClasses),
+      adminDb.collection('assignedPractices')
+        .where('status', '==', 'pending')
+        .select('studentCode', 'topicCode', 'status', 'setsCount', 'setsCompleted')
+        .get()
+        .catch(() => ({ docs: [] as any[] }))
     ]);
+
+    const unlockedTopicsByStudent = new Map<string, Set<string>>();
+    assignedSnap.docs.forEach((doc: any) => {
+      const a = doc.data() as any;
+      if (!a?.studentCode || !a?.topicCode) return;
+      if ((Number(a.setsCompleted) || 0) < (Number(a.setsCount) || 1)) {
+        const sc = String(a.studentCode);
+        if (!unlockedTopicsByStudent.has(sc)) unlockedTopicsByStudent.set(sc, new Set<string>());
+        unlockedTopicsByStudent.get(sc)!.add(String(a.topicCode));
+      }
+    });
 
     bulkMasteryMap.forEach((masteryList, sc) => {
       masteryList.forEach((data: any) => {
@@ -488,14 +504,16 @@ export class ReportService {
       const hasPracticedAllAssigned = totalAssignedTopics > 0 && topicsAttemptedCount >= totalAssignedTopics && actualPendingCount === 0;
       const allTopicsMastered = totalAssignedTopics > 0 && masteredTopicsCount >= totalAssignedTopics;
 
-      // SSOT Lock Derivation: strictly scoped to assigned Mastery Units, excluding certified-mastered topics,
-      // and deduplicated to at most 1 entry per topic so Mastered + Locked <= Total Assigned always holds.
+      // SSOT Lock Derivation: strictly scoped to assigned Mastery Units, excluding certified-mastered topics
+      // and any topic with a pending teacher unlock in `assignedPractices`.
+      const unlockedSet = unlockedTopicsByStudent.get(studentCode);
       const activeLocks: string[] = [];
       (unified.classifiedTopics?.topics || []).forEach((item: any) => {
         if (!item || item.state === 'mastered') return;
         const mData = item.mData;
         if (!mData) return;
         const tCode = item.topicCode || mData.topicCode || 'Unknown Topic';
+        if (unlockedSet && unlockedSet.has(tCode)) return;
         const dailyLockedUntil = mData.dailyLockedUntil?.toDate
           ? mData.dailyLockedUntil.toDate()
           : (mData.dailyLockedUntil ? new Date(mData.dailyLockedUntil) : null);

@@ -44,24 +44,8 @@ export async function GET(req: NextRequest) {
 
     const topicMetaMap = await fetchTopicIndexByCodes(candidateCodes).catch(() => new Map<string, any>());
 
-    const lockedEntries: Array<{
-      topicCode: string;
-      topicName: string;
-      subjectName: string;
-      chapterName: string;
-      mastery: number;
-      confidence: number;
-      requiredConfidence: number;
-      practiceCount: number;
-      setsRequired: number;
-      questionsPerSet: number;
-      lockType: 'daily' | 'cooldown' | 'quota';
-      lockLabel: string;
-      unseenPracticeQuestions: number;
-      totalPracticeQuestions: number;
-      maxFreshSets: number;
-      pendingUnlockedSets: number;
-    }> = [];
+    const lockedEntries: any[] = [];
+    const unlockedEntries: any[] = [];
 
     const lockedCandidates: Array<{ tc: string; mData: any; sMeta: any; lockType: 'daily' | 'cooldown' | 'quota'; lockLabel: string; maxPractices: number; qPerSet: number; reqConf: number; pCount: number; masteryVal: number }> = [];
 
@@ -76,6 +60,27 @@ export async function GET(req: NextRequest) {
 
       // Skip certified-mastered topics (SSOT parity with report.service.ts)
       if (masteryVal >= 90 && (confidence >= reqConf || pCount >= maxPractices)) return;
+
+      const existingAssign = assignedMap.get(tc);
+      const pendingUnlockedSets = existingAssign && existingAssign.status === 'pending'
+        ? Math.max(0, (Number(existingAssign.setsCount) || 0) - (Number(existingAssign.setsCompleted) || 0))
+        : 0;
+
+      // Topics with an active teacher unlock are NO LONGER locked — move them cleanly to unlockedTopics!
+      if (pendingUnlockedSets > 0) {
+        unlockedEntries.push({
+          topicCode: tc,
+          topicName: String(sMeta?.topicName || mData.topicName || tc),
+          subjectName: String(sMeta?.subjectName || mData.subjectName || ''),
+          chapterName: String(sMeta?.chapterName || mData.chapterName || ''),
+          mastery: Math.round(masteryVal),
+          practiceCount: pCount,
+          setsRequired: maxPractices,
+          questionsPerSet: qPerSet,
+          pendingUnlockedSets,
+        });
+        return;
+      }
 
       const dailyLockedUntil = mData.dailyLockedUntil?.toDate
         ? mData.dailyLockedUntil.toDate()
@@ -145,10 +150,12 @@ export async function GET(req: NextRequest) {
     );
 
     lockedEntries.sort((a, b) => a.mastery - b.mastery);
+    unlockedEntries.sort((a, b) => a.mastery - b.mastery);
 
     return NextResponse.json({
       studentCode,
       lockedTopics: lockedEntries,
+      unlockedTopics: unlockedEntries,
     });
   } catch (error: any) {
     console.error('GET /api/admin/reports/locked-topics error:', error);
@@ -229,6 +236,35 @@ export async function POST(req: NextRequest) {
     });
   } catch (error: any) {
     console.error('POST /api/admin/reports/locked-topics error:', error);
+    return NextResponse.json({ message: error?.message || 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const adminAuth = await verifyRole(req, 'admin');
+    if (!adminAuth) {
+      return NextResponse.json({ message: 'Unauthorized. Admin role required.' }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(req.url);
+    const studentCode = String(searchParams.get('studentCode') || '').trim();
+    const topicCode = String(searchParams.get('topicCode') || '').trim();
+    if (!studentCode || !topicCode) {
+      return NextResponse.json({ message: 'studentCode and topicCode are required.' }, { status: 400 });
+    }
+
+    const docId = `${studentCode}_${topicCode}`;
+    await adminDb.collection('assignedPractices').doc(docId).delete();
+
+    return NextResponse.json({
+      ok: true,
+      studentCode,
+      topicCode,
+      message: `Re-locked ${topicCode}.`,
+    });
+  } catch (error: any) {
+    console.error('DELETE /api/admin/reports/locked-topics error:', error);
     return NextResponse.json({ message: error?.message || 'Internal Server Error' }, { status: 500 });
   }
 }
