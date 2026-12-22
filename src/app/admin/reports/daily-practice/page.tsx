@@ -1076,8 +1076,11 @@ export default function DailyPracticeSummaryPage() {
       ? parseFloat((targetActive.reduce((sum, s) => sum + (s.avgMastery || 0), 0) / totalActive).toFixed(1))
       : 0;
 
+    // Include outer container padding (24px*2), card body padding (18px*2), and borders (~6px)
+    const horizontalChromePadding = 96;
     const tableColWidth = showActiveTable
-      ? 195
+      ? horizontalChromePadding
+        + 235
         + (hasField('rank') ? 54 : 0)
         + (hasField('topicCoverage') ? 215 : 0)
         + (hasField('sessions') ? 80 : 0)
@@ -1086,11 +1089,11 @@ export default function DailyPracticeSummaryPage() {
         + (hasField('honesty') ? 92 : 0)
         + (hasField('efforts') ? 92 : 0)
         + (hasField('mastery') ? 92 : 0)
-        + (hasField('time') ? 86 : 0)
+        + (hasField('time') ? 96 : 0)
         + (hasField('remark') ? 248 : 0)
       : 0;
-    const minLayoutWidth = hasField('kpiSummary') ? 760 : 560;
-    const dynamicWidth = Math.min(1220, Math.max(minLayoutWidth, tableColWidth));
+    const minLayoutWidth = hasField('kpiSummary') ? 760 : 640;
+    const dynamicWidth = Math.min(1640, Math.max(minLayoutWidth, tableColWidth));
 
     const container = document.createElement('div');
     container.style.position = 'fixed';
@@ -1316,12 +1319,23 @@ export default function DailyPracticeSummaryPage() {
 
     document.body.appendChild(container);
     try {
+      // Auto-expand container width if the rendered table overflows its wrapper so nothing is clipped
+      let renderWidth = dynamicWidth;
+      const renderedTable = container.querySelector('table');
+      if (renderedTable && renderedTable.parentElement) {
+        const overflowPx = Math.ceil(renderedTable.scrollWidth - renderedTable.parentElement.clientWidth);
+        if (overflowPx > 0) {
+          renderWidth = dynamicWidth + overflowPx + 8;
+          container.style.width = `${renderWidth}px`;
+        }
+      }
+
       const canvas = await html2canvas(container, {
         scale: 2,
         useCORS: true,
         backgroundColor: '#ffffff',
-        width: dynamicWidth,
-        windowWidth: dynamicWidth
+        width: renderWidth,
+        windowWidth: renderWidth
       });
 
       const blob: Blob = await new Promise((resolve, reject) => {
