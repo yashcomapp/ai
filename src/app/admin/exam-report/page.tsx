@@ -840,7 +840,13 @@ function ExamReportContent() {
 
   // Comprehensive attempt statistics (Accuracy, Pace, Breakdown, Guessing Detection)
   const getAttemptStats = (a: Attempt) => {
-    const qDetails = a.questionDetails || [];
+    const rawQDetails = a.questionDetails || [];
+    const excludedSet = new Set<string>(Array.isArray((a as any).excludedQuestionCodes) ? (a as any).excludedQuestionCodes : []);
+    const qDetails = rawQDetails.filter((qd: any) => {
+      if (qd?.isExcluded === true || qd?.isDisputed === true) return false;
+      const code = qd?.questionCode || qd?.code || qd?.id || '';
+      return !(code && excludedSet.has(code));
+    });
     let correctCount = 0;
     let wrongCount = 0;
     let unattemptedCount = 0;
