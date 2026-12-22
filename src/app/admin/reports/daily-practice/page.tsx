@@ -87,7 +87,7 @@ interface StudentSummary {
   allTopicsMastered?: boolean;
 }
 
-type DurationPreset = 'today' | 'yesterday' | '7d' | '14d' | '30d' | 'thisMonth' | 'custom';
+type DurationPreset = 'today' | 'yesterday' | '7d' | '14d' | 'thisMonth' | 'tillDate' | 'custom';
 
 interface StudentRemarkEvaluation {
   text: string;
@@ -631,19 +631,16 @@ export default function DailyPracticeSummaryPage() {
       setStartDate(s);
       setEndDate(todayStr);
       loadData(s, todayStr);
-    } else if (preset === '30d') {
-      const d = new Date(today);
-      d.setDate(d.getDate() - 29);
-      const s = clampStart(getDateKeyIST(d));
-      setStartDate(s);
-      setEndDate(todayStr);
-      loadData(s, todayStr);
     } else if (preset === 'thisMonth') {
       const first = new Date(today.getFullYear(), today.getMonth(), 1);
       const s = clampStart(getDateKeyIST(first));
       setStartDate(s);
       setEndDate(todayStr);
       loadData(s, todayStr);
+    } else if (preset === 'tillDate') {
+      setStartDate(earliestExamDate);
+      setEndDate(todayStr);
+      loadData(earliestExamDate, todayStr);
     } else if (preset === 'custom') {
       // Clamping custom range bounds: cannot be prior to earliest exam date
       if (startDate < earliestExamDate) {
@@ -805,12 +802,24 @@ export default function DailyPracticeSummaryPage() {
         gradient: 'linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%)',
       };
     }
-    if (durationPreset === 'thisMonth' || durationPreset === '30d' || (durationPreset === 'custom' && durationDays >= 28 && durationDays <= 31)) {
+    if (durationPreset === 'tillDate') {
+      return {
+        label: 'Till Date',
+        badgeText: `TILL DATE • ${durationDays} DAYS`,
+        subLabel: 'Cumulative Track',
+        icon: '📈',
+        bg: '#eef2ff',
+        color: '#3730a3',
+        border: '#a5b4fc',
+        gradient: 'linear-gradient(135deg, #4338ca 0%, #6366f1 100%)',
+      };
+    }
+    if (durationPreset === 'thisMonth' || (durationPreset === 'custom' && durationDays >= 28 && durationDays <= 31)) {
       const tag = durationPreset === 'thisMonth' ? 'THIS MONTH' : `${durationDays} DAYS`;
       return {
         label: 'Monthly Performance',
         badgeText: `MONTHLY PERFORMANCE • ${tag}`,
-        subLabel: durationPreset === 'thisMonth' ? 'Current Month Track' : '30-Day Track',
+        subLabel: durationPreset === 'thisMonth' ? 'Current Month Track' : 'Monthly Track',
         icon: '🗓️',
         bg: '#fdf4ff',
         color: '#86198f',
@@ -1727,11 +1736,11 @@ export default function DailyPracticeSummaryPage() {
               <button type="button" onClick={() => handlePresetChange('14d')} style={getPresetBtnStyle(durationPreset === '14d')}>
                 Last 14 Days
               </button>
-              <button type="button" onClick={() => handlePresetChange('30d')} style={getPresetBtnStyle(durationPreset === '30d')}>
-                Last 30 Days
-              </button>
               <button type="button" onClick={() => handlePresetChange('thisMonth')} style={getPresetBtnStyle(durationPreset === 'thisMonth')}>
                 This Month
+              </button>
+              <button type="button" onClick={() => handlePresetChange('tillDate')} style={getPresetBtnStyle(durationPreset === 'tillDate')}>
+                Till Date
               </button>
               <button type="button" onClick={() => handlePresetChange('custom')} style={getPresetBtnStyle(durationPreset === 'custom')}>
                 Custom Range
