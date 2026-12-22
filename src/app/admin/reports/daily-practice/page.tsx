@@ -14,6 +14,7 @@ import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/comm
 import { useScorecard } from '@/hooks/useScorecard';
 
 const ScorecardModal = dynamic(() => import('@/components/ScorecardModal'), { ssr: false });
+const LockedTopicsModal = dynamic(() => import('@/components/admin/LockedTopicsModal'), { ssr: false });
 
 interface PracticeSessionDetail {
   id: string;
@@ -979,8 +980,30 @@ export default function DailyPracticeSummaryPage() {
       const type = firstLock.includes('Quota') ? 'Quota' : (firstLock.includes('Daily') ? 'Daily' : 'Cooldown');
       const label = lockCount > 1 ? `🔒 ${lockCount} Locked` : `🔒 ${type} (${code})`;
       return (
-        <span style={{ color: '#ef4444', fontSize: '11px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '4px' }} title={student.activeLocks.join(', ')}>
-          {label}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setLockedTopicsTarget({ studentCode: student.studentCode, name: student.name });
+            }}
+            style={{
+              color: '#ef4444',
+              fontSize: '11px',
+              fontWeight: 800,
+              background: 'rgba(239, 68, 68, 0.10)',
+              border: '1px solid rgba(239, 68, 68, 0.35)',
+              borderRadius: '6px',
+              padding: '1px 6px',
+              cursor: 'pointer',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '3px',
+            }}
+            title={`${student.activeLocks.join(', ')} — Click to inspect & unlock`}
+          >
+            {label}
+          </button>
           {autoBadge}
         </span>
       );
@@ -992,6 +1015,7 @@ export default function DailyPracticeSummaryPage() {
   };
 
   const [showDpWaFieldModal, setShowDpWaFieldModal] = useState(false);
+  const [lockedTopicsTarget, setLockedTopicsTarget] = useState<{ studentCode: string; name: string } | null>(null);
 
   // Shared WhatsApp Image Renderer (used by both manual field export & 1-click per-class Quick Copy)
   const renderWhatsAppCardBlob = async (
@@ -2643,6 +2667,15 @@ export default function DailyPracticeSummaryPage() {
         loading={scorecardLoading}
         onClose={clearScorecard}
       />
+
+      {lockedTopicsTarget && firebaseUser && (
+        <LockedTopicsModal
+          studentCode={lockedTopicsTarget.studentCode}
+          studentName={lockedTopicsTarget.name}
+          firebaseUser={firebaseUser}
+          onClose={() => setLockedTopicsTarget(null)}
+        />
+      )}
     </div>
   );
 }
