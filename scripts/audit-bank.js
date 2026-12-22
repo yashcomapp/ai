@@ -32,6 +32,10 @@ const TAB_TEX_RE = /\t(?:imes|ext|heta|riangle|an|au|o\b)/;
 const DOUBLE_ESC_RE = /\\\\[\[\]()]|\\\\(?:frac|sqrt|times|text|angle|triangle|circ|pi|le|ge|neq|cdot|ce|alpha|beta|theta|sum|implies|rightarrow|left|right|sin|cos|tan|vec|mathrm|approx|div)\b/;
 const BARE_CIRC_RE = /\^\{?circ\}?(?![a-zA-Z])/;
 const SOL_LETTER_ANY_RE = /(?:option|choice)\s+([A-D])\s+(?:is\s+(?:the\s+)?(?:correct|right|true|accurate|best)|accurately|correctly|represents)|(?:hence|therefore|thus|so|correct\s+(?:option|answer|choice)\s+is)\s*[,:]?\s*(?:option|choice)\s+([A-D])\b|\*\*Correct\s+(?:Option|Answer)\s*:?\*\*\s*(?:Option\s+)?([A-D])\b/i;
+const OPT_NOSPACE_RE = /\bOption([A-D])\b/;
+const BROKEN_MACRO_RE = /\\\(\\(?:text|frac|sqrt)\\\)\s*\{|\\\(n\\\)\(|\\sqrtThey/;
+const RAW_SET_LOGIC_RE = /\\\{\{?|\\\}\}?|\\(?:dots|cap|cup|setminus|land|sim)\b/;
+const SOL_OPT_NUM_RE = /\bOption\s+([1-4])\s+is\s+correct\b/i;
 const DOLLAR_RE = /(?<!\\)\$[^$\n]{1,120}\$/;
 const OUTSIDE_TEX_RE = /\\(?:frac|sqrt|times|text|circ|angle|triangle|cdot|div|pm|approx|neq|le|ge|implies|rightarrow|theta|pi|alpha|beta|sum|ce|Omega|Delta|mu|lambda|propto)\b/;
 const LITERAL_BS_N_RE = /(?<!\\)\\n(?=[A-Z0-9\s(*•\-])/;
@@ -199,6 +203,10 @@ const summary = {
     staleSolOptionLetter: 0,
     nonActiveStatus: 0,
     otfRedundantCorrectAnswers: 0,
+    brokenWrappedMacroOrSqrt: 0,
+    rawSetLogicOutsideDelims: 0,
+    missingSpaceOptionX: 0,
+    staleNumericOptionSol: 0,
   },
   advisory: {
     objectOptionsLegacyShape: 0,
@@ -334,6 +342,8 @@ for (const l of lines) {
         const g = (sm[1] || sm[2] || sm[3] || '').toUpperCase();
         if (g && g !== caUp) summary.critical.staleSolOptionLetter++;
       }
+      const sn = sol.match(SOL_OPT_NUM_RE);
+      if (sn && 'ABCD'[Number(sn[1]) - 1] !== caUp) summary.critical.staleNumericOptionSol++;
     }
   }
   if ((type === 'ONE' || type === 'OFB') && opts.length === 4) summary.critical.legacyOneOfbWith4Opts++;
@@ -394,6 +404,14 @@ for (const l of lines) {
     }
   }
   if (BARE_CIRC_RE.test(stripSvg(`${text} ${sol} ${optTexts.join(' ')}`))) summary.critical.bareCaretCirc++;
+  if (OPT_NOSPACE_RE.test(sol)) summary.critical.missingSpaceOptionX++;
+  if (BROKEN_MACRO_RE.test(stripSvg(`${text} ${sol} ${optTexts.join(' ')}`))) summary.critical.brokenWrappedMacroOrSqrt++;
+  {
+    const outsideAll = stripSvg(`${text} ${sol} ${optTexts.join(' ')}`)
+      .replace(KATEX_INLINE_RE, ' ')
+      .replace(KATEX_DISPLAY_RE, ' ');
+    if (RAW_SET_LOGIC_RE.test(outsideAll)) summary.critical.rawSetLogicOutsideDelims++;
+  }
   if (BOTCHED_PUNCT_RE.test(cleanText)) summary.advisory.botchedStemPunctuation++;
 
   const h = crypto.createHash('sha1').update(normText(text)).digest('hex').slice(0, 16);
