@@ -163,17 +163,21 @@
   - A 10-second coalescing window and 5-second post-return stabilization buffer must be strictly maintained.
   - `useProctoring.ts` must NEVER duplicate `setTabViolations` calls in its `onViolation` callback.
 
-### T. Unified Topic Standard & Practice Quotas (65 Qs Standard Pack / 20 Qs Practice Vault)
-- **Rule**: All topics and subtopics adhere to ONE unified competitive standard across all 3 vaults:
-  - **Standard Topic Pack**: **65 Questions Total** (strictly **35 Exam Vault**, **20 Practice Vault**, **10 Foundation Vault** — high difficulty & reasoning questions).
-  - **Single Competitive Quality Standard**: Every question across all 3 vaults must be of competitive examination standard (rigorous conceptual depth, analytical reasoning, and 4 plausible options with clear 2–3 line solutions—never terse one-liners—without boilerplate headings).
-  - **No Loop-Based / Programmatic Template Questions**: Loop-generated or parameter-swapped clones (e.g. `for`-loop number permutations, boilerplate stem cloning, or `(Variant N)` duplicates) are strictly forbidden across all vaults; each of the 65 questions in a topic pack must test a genuinely distinct concept, application, or problem scenario.
+### T. Rational Concept-Breadth Question Sizing & Practice Quotas (2 Vaults: Exam + Practice)
+- **Rule**: Question counts MUST be driven by **concept breadth**, never forced to pad narrow leaf subtopics with repetitive clones or filler:
+  - **Two-Vault Architecture**: Strictly **Exam Vault** and **Practice Vault** (Foundation Vault is permanently merged into Practice Vault).
+  - **Rational Leaf-Subtopic Sizing (Pedagogy-First)**:
+    - **Narrow single-law / definition subtopic** *(e.g., Kepler's First Law)*: **`12–20` genuinely distinct questions**.
+    - **Standard conceptual / application subtopic**: **`20–30` genuinely distinct questions**.
+    - **Rich numerical / multi-step subtopic** *(e.g., circuits, Heron's formula)*: **`30–45` genuinely distinct questions**.
+    - **Grouped / Parent Topic (tested unit)**: Aggregate child subtopics naturally to yield a varied exam + practice pool with **zero padding**.
+  - **Single Competitive Quality Standard**: Every question must be of competitive examination standard (rigorous conceptual depth, analytical reasoning, 4 plausible length-balanced options, no correct-only parenthetical hints, and clear 2–3 line solutions—never terse one-liners—without boilerplate headings).
+  - **No Loop-Based / Programmatic Template Questions**: Loop-generated or parameter-swapped clones (e.g. `for`-loop number permutations, boilerplate stem cloning, or `(Variant N)` duplicates) are strictly forbidden; every question must test a genuinely distinct concept, application, or problem scenario.
   - **Universal Practice Quota & Vault Architecture**:
     - Standard **2 Practice Sets** ($2 \times 6 = 12$ questions target, max 2 sets to achieve mastery).
     - **Set 1 (Universal Baseline)**: 6 standard diagnostic questions common across all students to assess concept grounding.
     - **Set 2 (Adaptive Tier)**: 6 questions dynamically optimized as per student's exam performance & Set 1 accuracy (branching into remedial reinforcement, medium application, or hard analytical modes).
-    - **Practice Vault Sufficiency**: $6 \text{ common baseline} + 12\text{--}14 \text{ adaptive branch pool} = \mathbf{18 \text{ to } 20 \text{ questions}}$ in the Practice Vault is mathematically and pedagogically optimal and sufficient.
-  - **Elimination of Artificial Classifications**: All legacy classifications (`minor`, `medium`, `major`, `micro`, `conceptual`, `calculative`, `hots`) are permanently removed from syllabus management, UI indicators, and diagnostic algorithms.
+    - **Practice Vault Sufficiency**: $6 \text{ common baseline} + 12\text{--}14 \text{ adaptive branch pool} = \mathbf{18 \text{ to } 20 \text{ questions}}$ across the **tested topic** is pedagogically optimal and sufficient.
 - **UI Copy Standard**: Always render `${practiceCount}/2 practices`.
 
 
