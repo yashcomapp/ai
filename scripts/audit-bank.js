@@ -44,12 +44,14 @@ const summary = {
     cotLeakInSolution: 0,
     pythonOrFstringLeak: 0,
     omcOptionsNot4: 0,
+    omcBadKeyFormat: 0,
   },
   advisory: {
     objectOptionsLegacyShape: 0,
     legacyQuestionCodeTypeToken: 0,
     rawDollarDelimiter: 0,
     numericFinalSentenceCheck: 0,
+    oscNonLetterKey: 0,
   },
 };
 
@@ -107,6 +109,14 @@ for (const l of lines) {
     else if (letters.length === uniq.length && uniq.length >= 2 && ca !== [...letters].sort().join(', ')) {
       summary.critical.omcUnsortedOrDuplicate++;
     }
+    const caLetters = ca.split(',').map((x) => x.trim()).filter(Boolean);
+    const caValid = caLetters.length >= 1 && caLetters.every((x) => /^[A-D]$/.test(x)) && ca === [...new Set(caLetters)].sort().join(', ');
+    if (!caValid || (Array.isArray(d.correctAnswers) && d.correctAnswers.some((x) => !/^[A-D]$/.test(String(x || '').trim().toUpperCase())))) {
+      summary.critical.omcBadKeyFormat++;
+    }
+  }
+  if (type === 'OSC' && !/^[A-D]$/.test(caUp)) {
+    summary.advisory.oscNonLetterKey++;
   }
   if ((type === 'ONE' || type === 'OFB') && opts.length === 4) {
     summary.critical.legacyOneOfbWith4Opts++;

@@ -131,16 +131,28 @@ function canonicalizeQuestion(raw) {
     }
   } else if (type === 'OMC') {
     d.options = optTexts;
-    const rawList = Array.isArray(d.correctAnswers) ? d.correctAnswers : ca.split(',');
+    const rawList = Array.isArray(d.correctAnswers) && d.correctAnswers.length > 0
+      ? d.correctAnswers
+      : ca.split(',');
     const letters = Array.from(
       new Set(
         rawList
-          .map((x) => String(x || '').trim().toUpperCase())
-          .filter((x) => /^[A-D]$/.test(x))
+          .map((x) => {
+            const trimmed = String(x || '').trim();
+            if (!trimmed) return null;
+            const up = trimmed.toUpperCase();
+            if (/^[A-D]$/.test(up)) return up;
+            const idx = optTexts.findIndex((t) => t.toLowerCase() === trimmed.toLowerCase());
+            return idx >= 0 && idx < 4 ? String.fromCharCode(65 + idx) : null;
+          })
+          .filter(Boolean)
       )
     ).sort();
     if (letters.length >= 2) {
       d.correctAnswer = letters.join(', ');
+      d.correctAnswers = letters;
+    } else if (letters.length === 1) {
+      d.correctAnswer = letters[0];
       d.correctAnswers = letters;
     }
   } else {

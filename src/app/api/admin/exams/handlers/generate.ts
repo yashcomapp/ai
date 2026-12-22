@@ -63,6 +63,7 @@ export async function GET(req: NextRequest) {
       const topicCodesParam = searchParams.get('topicCodes') ? searchParams.get('topicCodes')!.split(',').map(c => c.trim()).filter(Boolean) : [];
       const questionType = searchParams.get('questionType') || 'objective';
       const examCategory = searchParams.get('examCategory') || 'standard';
+      const verifiedOnly = searchParams.get('verifiedOnly') === 'true';
 
       if (!board || !classNum || (!subject && !subjectCodeParam)) {
         return NextResponse.json({ message: 'Missing parameters (board, classNum, subject/subjectCode).' }, { status: 400 });
@@ -78,7 +79,7 @@ export async function GET(req: NextRequest) {
         rawSubjectInputs.map(s => getCanonicalSubjectCode(canonicalBoard, cleanClass, s)).filter(Boolean)
       ));
 
-      const poolCacheKey = `${canonicalBoard}_${cleanClass}_${canonicalSubjectCodes.slice().sort().join('|')}_${chapterNumbers.slice().sort().join('|')}_${topicNumbers.slice().sort().join('|')}_${questionType}_${examCategory}`;
+      const poolCacheKey = `${canonicalBoard}_${cleanClass}_${canonicalSubjectCodes.slice().sort().join('|')}_${chapterNumbers.slice().sort().join('|')}_${topicNumbers.slice().sort().join('|')}_${questionType}_${examCategory}_${verifiedOnly ? 'v1' : 'v0'}`;
       const cachedPool = POOL_CACHE.get(poolCacheKey);
       if (cachedPool && (Date.now() - cachedPool.timestamp < POOL_CACHE_TTL)) {
         return NextResponse.json(cachedPool.data);
@@ -188,6 +189,7 @@ export async function GET(req: NextRequest) {
       const pool = questionsDocs.map(doc => ({ id: doc.id, ...doc.data() as any }))
         .filter(q => {
           if (isQuestionQuarantined(q)) return false;
+          if (verifiedOnly && q.verified !== true) return false;
           // Pre-publish SSOT integrity gate: never pull a question with answer-key/option/LaTeX defects into an exam
           if (validateQuestion(q, questionType === 'subjective' ? 'subjective' : 'objective').length > 0) return false;
           const consistencyAnomaly = evaluateQuestionConsistency(q, q.id);
@@ -951,6 +953,52 @@ export async function POST(req: NextRequest) {
         }, { status: 400 });
       }
 
+      // Hardened Pre-Flight Exam Boundary Guard (SSOT):
+      // Re-validate every single question selected for the exam immediately before persisting it live.
+      const isObjExamForGate = examType !== 'subjective' && questionDocs.some((q: any) => {
+        const qt = toCanonicalQuestionType(q.type);
+        return CANONICAL_OBJECTIVE_TYPES.includes(qt);
+      });
+      const preflightFailures: Array<{ code: string; reasons: string[] }> = [];
+      let verifiedInExam = 0;
+      for (const q of questionDocs) {
+        const qCode = String(q.questionCode || q.id || '');
+        const reasons: string[] = [];
+        if (q.verified === true) verifiedInExam++;
+        if (isQuestionQuarantined(q)) {
+          reasons.push('Question is quarantined/archived');
+        }
+        const gateErrs = validateQuestion(q, isObjExamForGate ? 'objective' : 'subjective');
+        if (gateErrs.length > 0) {
+          reasons.push(...gateErrs);
+        }
+        const consistencyAnomaly = evaluateQuestionConsistency(q, q.id || qCode);
+        if (consistencyAnomaly && consistencyAnomaly.confidence === 'HIGH') {
+          reasons.push(`High-severity consistency anomaly: ${consistencyAnomaly.reason || 'check answer key/options'}`);
+        }
+        if (reasons.length > 0) {
+          preflightFailures.push({ code: qCode, reasons });
+        }
+      }
+      if (preflightFailures.length > 0) {
+        const summary = preflightFailures
+          .slice(0, 5)
+          .map(f => `${f.code} (${f.reasons[0]})`)
+          .join('; ');
+        return NextResponse.json({
+          message: `[PRE-FLIGHT EXAM GUARD] Cannot save exam: ${preflightFailures.length} question(s) failed live integrity checks: ${summary}${preflightFailures.length > 5 ? '...' : ''}. Replace or repair these questions before publishing.`,
+          preflightFailures,
+        }, { status: 400 });
+      }
+      const preflightReport = {
+        totalQuestions: questionDocs.length,
+        validatedPassed: questionDocs.length,
+        quarantinedBlocked: 0,
+        highSeverityAnomalies: 0,
+        verifiedCount: verifiedInExam,
+        unverifiedCount: questionDocs.length - verifiedInExam,
+      };
+
       const boardCode = getCanonicalBoardCode(board);
       const cleanClass = getCanonicalClass(classNum);
       const subjectCode = getCanonicalSubjectCode(boardCode, cleanClass, subjectName);
@@ -1254,7 +1302,7 @@ export async function POST(req: NextRequest) {
       }
       invalidateCache('admin_exams_full_payload');
       await markSyllabusStatsStale({ type: 'exams', boardCode, classNum: cleanClass, subjectCode });
-      return NextResponse.json({ success: true, examId });
+      return NextResponse.json({ success: true, examId, preflightReport });
     }
 
     return NextResponse.json({ message: 'Action not found.' }, { status: 400 });
