@@ -18,7 +18,8 @@ import {
   ParentActionLedger,
   ParentQuickActions,
   ParentSnapshotModals,
-  ParentNoticeModals
+  ParentNoticeModals,
+  ParentDailyLoopCard
 } from '@/components/parent';
 import { useNotices } from '@/hooks/useNotices';
 import { getGreeting } from '@/lib/dateUtils';
@@ -55,6 +56,7 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
   const [activeModal, setActiveModal] = useState<string | null>(null);
   const [selectedActivity, setSelectedActivity] = useState<any | null>(null);
   const [dismissedOverdue, setDismissedOverdue] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
 
   // Themed Custom Dialogs
   const [showAlert, setShowAlert] = useState(false);
@@ -332,28 +334,60 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
           onSelectChild={setSelectedChildCode}
         />
 
-        {/* CARD 1: Child at a Glance */}
-        <ParentGlanceCard
-          isLoading={isChildDataLoading}
-          selectedChildCode={selectedChildCode}
-          data={data}
-        />
+        {/* HERO: Equal 50/50 SQ & PQ + Today's Live Class Notes + 9:20-10:20 PM IST Camera Check-In */}
+        {selectedChildCode && firebaseUser && (
+          <ParentDailyLoopCard
+            studentCode={selectedChildCode}
+            firebaseUser={firebaseUser}
+          />
+        )}
 
-        {/* SRS Memory Refresher Alert Card */}
-        <ParentSrsCard data={data} />
-
-        {/* CARD 2: Pending Reviews / Action Ledger */}
-        <ParentActionLedger
-          selectedChildCode={selectedChildCode}
-          pendingReviews={pendingReviews}
-        />
-
-        {/* CARD 3: Compact 1-Line Quick Actions Bento Card */}
+        {/* Quick Navigation Card (always 1 tap away) */}
         <ParentQuickActions
           selectedChildCode={selectedChildCode}
           data={data}
           childData={data}
         />
+
+        {/* Collapsible Secondary Details (keeps Home Screen calm & focused) */}
+        <div style={{ marginTop: '10px', textAlign: 'center' }}>
+          <button
+            type="button"
+            onClick={() => setShowMoreDetails((v) => !v)}
+            style={{
+              padding: '8px 18px',
+              borderRadius: '999px',
+              border: '1px solid var(--border)',
+              background: 'var(--surface)',
+              color: 'var(--text-muted)',
+              fontSize: '12px',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            {showMoreDetails ? '▲ Hide Detailed Analytics' : '▼ View Detailed Analytics & Reviews'}
+          </button>
+        </div>
+
+        {showMoreDetails && (
+          <div style={{ marginTop: '10px' }}>
+            {/* CARD 1: Child at a Glance */}
+            <ParentGlanceCard
+              isLoading={isChildDataLoading}
+              selectedChildCode={selectedChildCode}
+              data={data}
+            />
+
+            {/* SRS Memory Refresher Alert Card */}
+            <ParentSrsCard data={data} />
+
+            {/* CARD 2: Pending Reviews / Action Ledger */}
+            <ParentActionLedger
+              selectedChildCode={selectedChildCode}
+              pendingReviews={pendingReviews}
+            />
+          </div>
+        )}
       </div>
 
       {/* Snapshot Details & Custom Dialog Modals */}

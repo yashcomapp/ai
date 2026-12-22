@@ -1,0 +1,664 @@
+'use client';
+
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
+import { useAuth } from '@/context/AuthContext';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
+import { getDateKeyIST, formatTimeIST } from '@/lib/dateUtils';
+import { CLASS_FEEDBACK_PRESETS, FeedbackScope, FeedbackSentiment } from '@/lib/parentLoop';
+
+interface BatchItem {
+  id: string;
+  name: string;
+  className: string;
+}
+
+interface StudentItem {
+  studentCode: string;
+  name: string;
+  className: string;
+  batchIds: string[];
+}
+
+interface NoteItem {
+  id: string;
+  dateKeyIST: string;
+  scope: FeedbackScope;
+  batchId: string;
+  batchName: string;
+  targetStudentCodes: string[];
+  tag: string;
+  tagLabel: string;
+  note: string;
+  sentiment: FeedbackSentiment;
+  createdByName: string;
+  createdAt: string | null;
+}
+
+interface CheckInItem {
+  id: string;
+  dateKeyIST: string;
+  feedbackChips: string[];
+  absentReason: string | null;
+  note: string;
+  evidenceId: string;
+  hasCameraPhoto: boolean;
+  needsTeacherHelp: boolean;
+  teacherAcknowledged: boolean;
+  teacherReply: string;
+  submittedAt: string | null;
+}
+
+export default function AdminClassFeedbackPage() {
+  const { firebaseUser, user, loading: authLoading } = useAuth();
+  const router = useRouter();
+
+  const [dateKey, setDateKey] = useState(() => getDateKeyIST(new Date()));
+  const [batches, setBatches] = useState<BatchItem[]>([]);
+  const [students, setStudents] = useState<StudentItem[]>([]);
+  const [notes, setNotes] = useState<NoteItem[]>([]);
+  const [checkInsByStudent, setCheckInsByStudent] = useState<Record<string, CheckInItem>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' } | null>(null);
+
+  // Composer state
+  const [selectedBatchId, setSelectedBatchId] = useState<string>('');
+  const [scope, setScope] = useState<FeedbackScope>('batch');
+  const [selectedStudentCodes, setSelectedStudentCodes] = useState<string[]>([]);
+  const [selectedTag, setSelectedTag] = useState<string>('');
+  const [noteText, setNoteText] = useState<string>('');
+  const [sentiment, setSentiment] = useState<FeedbackSentiment>('neutral');
+
+  // On-demand evidence photo modal
+  const [photoModal, setPhotoModal] = useState<{ open: boolean; loading: boolean; name: string; url: string | null }>({
+    open: false,
+    loading: false,
+    name: '',
+    url: null,
+  });
+
+  const showToast = (msg: string, type: 'ok' | 'err' = 'ok') => {
+    setToast({ msg, type });
+    setTimeout(() => setToast(null), 3200);
+  };
+
+  useEffect(() => {
+    if (!authLoading && (!firebaseUser || user?.role !== 'admin')) {
+      router.replace('/login');
+    }
+  }, [authLoading, firebaseUser, user, router]);
+
+  const fetchData = useCallback(async (targetDate: string) => {
+    if (!firebaseUser) return;
+    setLoading(true);
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch(`/api/admin/class-feedback?date=${encodeURIComponent(targetDate)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Failed to load live class feedback data');
+      const data = await res.json();
+      setBatches(data.batches || []);
+      setStudents(data.students || []);
+      setNotes(data.notes || []);
+      setCheckInsByStudent(data.checkInsByStudent || {});
+      if (!selectedBatchId && data.batches?.length > 0) {
+        setSelectedBatchId(data.batches[0].id);
+      }
+    } catch (e: any) {
+      showToast(e?.message || 'Error loading data', 'err');
+    } finally {
+      setLoading(false);
+    }
+  }, [firebaseUser, selectedBatchId]);
+
+  useEffect(() => {
+    if (firebaseUser && user?.role === 'admin') {
+      fetchData(dateKey);
+    }
+  }, [firebaseUser, user, dateKey, fetchData]);
+
+  const selectedBatch = useMemo(() => batches.find((b) => b.id === selectedBatchId) || null, [batches, selectedBatchId]);
+
+  const batchStudents = useMemo(() => {
+    if (!selectedBatchId) return students;
+    return students.filter((s) => s.batchIds.includes(selectedBatchId));
+  }, [students, selectedBatchId]);
+
+  const batchNotes = useMemo(() => {
+    if (!selectedBatchId) return notes;
+    return notes.filter((n) => n.batchId === selectedBatchId || (n.scope !== 'batch' && n.targetStudentCodes.some((c) => batchStudents.some((s) => s.studentCode === c))));
+  }, [notes, selectedBatchId, batchStudents]);
+
+  const availablePresets = useMemo(
+    () => CLASS_FEEDBACK_PRESETS.filter((p) => p.scopes.includes(scope)),
+    [scope]
+  );
+
+  const toggleStudentSelection = (code: string) => {
+    if (scope === 'student') {
+      setSelectedStudentCodes([code]);
+      return;
+    }
+    setSelectedStudentCodes((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+    );
+  };
+
+  const applyPreset = (presetId: string) => {
+    const p = CLASS_FEEDBACK_PRESETS.find((x) => x.id === presetId);
+    if (!p) return;
+    setSelectedTag(p.id);
+    setNoteText(p.defaultNote);
+    setSentiment(p.sentiment);
+  };
+
+  const handlePostNote = async () => {
+    if (!firebaseUser) return;
+    if (scope === 'batch' && !selectedBatchId) {
+      showToast('Please select a batch first.', 'err');
+      return;
+    }
+    if ((scope === 'group' || scope === 'student') && selectedStudentCodes.length === 0) {
+      showToast('Please select at least 1 student from the roster.', 'err');
+      return;
+    }
+    if (!noteText.trim()) {
+      showToast('Please pick a preset or enter a short note.', 'err');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/admin/class-feedback', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          dateKeyIST: dateKey,
+          scope,
+          batchId: selectedBatchId,
+          batchName: selectedBatch?.name || '',
+          targetStudentCodes: scope === 'batch' ? [] : selectedStudentCodes,
+          tag: selectedTag || 'custom',
+          note: noteText.trim(),
+          sentiment,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || 'Failed to post note');
+      showToast(
+        scope === 'batch'
+          ? `Posted to ${selectedBatch?.name || 'batch'}!`
+          : `Posted to ${selectedStudentCodes.length} student${selectedStudentCodes.length > 1 ? 's' : ''}!`
+      );
+      setNoteText('');
+      setSelectedTag('');
+      setSelectedStudentCodes([]);
+      await fetchData(dateKey);
+    } catch (e: any) {
+      showToast(e?.message || 'Error posting note', 'err');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAcknowledge = async (checkInId: string) => {
+    if (!firebaseUser) return;
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/admin/class-feedback', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          checkInId,
+          teacherReply: 'Teacher ne aapka note dekh liya hai. Class mein follow-up kiya jayega.',
+          teacherFollowUpSentiment: 'positive',
+        }),
+      });
+      if (!res.ok) throw new Error('Failed to acknowledge');
+      showToast('Acknowledged! Parent will see confirmation.');
+      await fetchData(dateKey);
+    } catch (e: any) {
+      showToast(e?.message || 'Error acknowledging', 'err');
+    }
+  };
+
+  const handleViewPhoto = async (name: string, evidenceId: string) => {
+    if (!firebaseUser) return;
+    setPhotoModal({ open: true, loading: true, name, url: null });
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch(`/api/admin/class-feedback?evidenceId=${encodeURIComponent(evidenceId)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Photo not found');
+      const data = await res.json();
+      setPhotoModal({ open: true, loading: false, name, url: data.photoDataUrl || null });
+    } catch {
+      setPhotoModal({ open: true, loading: false, name, url: null });
+    }
+  };
+
+  const confirmedCount = batchStudents.filter((s) => Boolean(checkInsByStudent[s.studentCode])).length;
+  const helpCount = batchStudents.filter((s) => checkInsByStudent[s.studentCode]?.needsTeacherHelp && !checkInsByStudent[s.studentCode]?.teacherAcknowledged).length;
+
+  return (
+    <div style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--text)', padding: '14px 12px 60px' }}>
+      <div style={{ maxWidth: '920px', margin: '0 auto' }}>
+        {/* Header */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap', marginBottom: '14px' }}>
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <Link href="/admin" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--primary)', textDecoration: 'none' }}>← Admin</Link>
+              <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>•</span>
+              <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#10b981' }}>Parent Window: 9:20–10:20 PM IST</span>
+            </div>
+            <h1 style={{ fontSize: '20px', fontWeight: 900, margin: '4px 0 0' }}>Live Class Feedback</h1>
+          </div>
+          <input
+            type="date"
+            value={dateKey}
+            onChange={(e) => setDateKey(e.target.value)}
+            style={{
+              padding: '7px 10px',
+              borderRadius: '8px',
+              border: '1px solid var(--border)',
+              background: 'var(--surface)',
+              color: 'var(--text)',
+              fontWeight: 700,
+              fontSize: '13px',
+            }}
+          />
+        </div>
+
+        {toast && (
+          <div style={{
+            marginBottom: '12px',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            background: toast.type === 'ok' ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)',
+            border: `1px solid ${toast.type === 'ok' ? '#10b981' : '#ef4444'}`,
+            color: toast.type === 'ok' ? '#10b981' : '#ef4444',
+            fontWeight: 700,
+            fontSize: '13px',
+          }}>
+            {toast.msg}
+          </div>
+        )}
+
+        {/* Batch Pills + Summary */}
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
+          {batches.map((b) => (
+            <button
+              key={b.id}
+              type="button"
+              onClick={() => { setSelectedBatchId(b.id); setSelectedStudentCodes([]); }}
+              style={{
+                padding: '7px 13px',
+                borderRadius: '999px',
+                border: selectedBatchId === b.id ? '1.5px solid #2563eb' : '1px solid var(--border)',
+                background: selectedBatchId === b.id ? '#2563eb' : 'var(--surface)',
+                color: selectedBatchId === b.id ? '#ffffff' : 'var(--text)',
+                fontWeight: 800,
+                fontSize: '12.5px',
+                cursor: 'pointer',
+              }}
+            >
+              {b.name}
+            </button>
+          ))}
+        </div>
+
+        {/* Fast Composer Card */}
+        <div style={{
+          background: 'var(--surface)',
+          border: '1px solid var(--border)',
+          borderRadius: '14px',
+          padding: '14px',
+          marginBottom: '14px',
+        }}>
+          {/* 3-Way Scope Switch */}
+          <div style={{ display: 'flex', gap: '6px', marginBottom: '12px', flexWrap: 'wrap' }}>
+            {([
+              { id: 'batch', label: 'Full Batch' },
+              { id: 'group', label: `Selected Group (${selectedStudentCodes.length})` },
+              { id: 'student', label: 'Personal (1 Student)' },
+            ] as const).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => { setScope(opt.id); setSelectedStudentCodes([]); }}
+                style={{
+                  flex: 1,
+                  minWidth: '120px',
+                  padding: '8px 10px',
+                  borderRadius: '8px',
+                  border: scope === opt.id ? '1.5px solid #0ea5e9' : '1px solid var(--border)',
+                  background: scope === opt.id ? 'rgba(14,165,233,0.16)' : 'transparent',
+                  color: scope === opt.id ? '#0ea5e9' : 'var(--text-muted)',
+                  fontWeight: 800,
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                }}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 1-Tap Preset Chips */}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
+            {availablePresets.map((p) => {
+              const active = selectedTag === p.id;
+              const color = p.sentiment === 'positive' ? '#10b981' : p.sentiment === 'attention' ? '#ef4444' : '#f59e0b';
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => applyPreset(p.id)}
+                  style={{
+                    padding: '6px 10px',
+                    borderRadius: '999px',
+                    border: `1px solid ${active ? color : 'var(--border)'}`,
+                    background: active ? `${color}22` : 'transparent',
+                    color: active ? color : 'var(--text)',
+                    fontSize: '12px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                  }}
+                >
+                  {p.sentiment === 'positive' ? '🟢 ' : p.sentiment === 'attention' ? '🔴 ' : '🟡 '}{p.label}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Note Input (Voice Keyboard Friendly) */}
+          <textarea
+            value={noteText}
+            onChange={(e) => setNoteText(e.target.value)}
+            rows={2}
+            placeholder="Write or speak a short Hinglish note for parents (e.g. Aaj class mein formulas learn nahi kiye)..."
+            style={{
+              width: '100%',
+              padding: '10px 12px',
+              borderRadius: '10px',
+              border: '1px solid var(--border)',
+              background: 'var(--bg)',
+              color: 'var(--text)',
+              fontSize: '13.5px',
+              marginBottom: '10px',
+              resize: 'vertical',
+            }}
+          />
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              {(['attention', 'neutral', 'positive'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setSentiment(st)}
+                  style={{
+                    padding: '4px 10px',
+                    borderRadius: '6px',
+                    border: sentiment === st ? '1.5px solid var(--text)' : '1px solid var(--border)',
+                    background: sentiment === st ? 'rgba(148,163,184,0.2)' : 'transparent',
+                    color: st === 'positive' ? '#10b981' : st === 'attention' ? '#ef4444' : '#f59e0b',
+                    fontSize: '11.5px',
+                    fontWeight: 800,
+                    cursor: 'pointer',
+                    textTransform: 'capitalize',
+                  }}
+                >
+                  {st}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handlePostNote}
+              style={{
+                padding: '9px 18px',
+                borderRadius: '10px',
+                border: 'none',
+                background: '#2563eb',
+                color: '#ffffff',
+                fontWeight: 900,
+                fontSize: '13px',
+                cursor: saving ? 'wait' : 'pointer',
+              }}
+            >
+              {saving ? 'Posting...' : scope === 'batch' ? 'Post to Full Batch' : `Post to ${selectedStudentCodes.length} Selected`}
+            </button>
+          </div>
+        </div>
+
+        {/* Live Parent Check-In Stats Strip */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '14px' }}>
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px', textAlign: 'center' }}>
+            <div style={{ fontSize: '20px', fontWeight: 900, color: '#10b981' }}>{confirmedCount}/{batchStudents.length}</div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700 }}>Parents Confirmed</div>
+          </div>
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px', textAlign: 'center' }}>
+            <div style={{ fontSize: '20px', fontWeight: 900, color: helpCount > 0 ? '#ef4444' : 'var(--text)' }}>{helpCount}</div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700 }}>Help Requested</div>
+          </div>
+          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px', textAlign: 'center' }}>
+            <div style={{ fontSize: '20px', fontWeight: 900, color: '#3b82f6' }}>{batchNotes.length}</div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700 }}>Notes Posted</div>
+          </div>
+        </div>
+
+        {/* Roster with Group/Personal Selection + Parent Confirmation Status */}
+        <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '14px', padding: '14px', marginBottom: '14px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+            <h2 style={{ fontSize: '14.5px', fontWeight: 900, margin: 0 }}>
+              {scope === 'batch' ? 'Batch Roster & Parent Follow-Up' : `Tap Students to Target (${selectedStudentCodes.length} selected)`}
+            </h2>
+            {scope === 'group' && batchStudents.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setSelectedStudentCodes(selectedStudentCodes.length === batchStudents.length ? [] : batchStudents.map((s) => s.studentCode))}
+                style={{ fontSize: '11.5px', fontWeight: 700, color: '#0ea5e9', background: 'none', border: 'none', cursor: 'pointer' }}
+              >
+                {selectedStudentCodes.length === batchStudents.length ? 'Clear All' : 'Select All'}
+              </button>
+            )}
+          </div>
+
+          {loading ? (
+            <div style={{ padding: '18px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>Loading roster...</div>
+          ) : batchStudents.length === 0 ? (
+            <div style={{ padding: '18px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>No active students in this batch.</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {batchStudents.map((s) => {
+                const isSelected = selectedStudentCodes.includes(s.studentCode);
+                const ci = checkInsByStudent[s.studentCode];
+                return (
+                  <div
+                    key={s.studentCode}
+                    onClick={() => { if (scope !== 'batch') toggleStudentSelection(s.studentCode); }}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: '8px',
+                      flexWrap: 'wrap',
+                      padding: '9px 11px',
+                      borderRadius: '10px',
+                      border: isSelected ? '1.5px solid #0ea5e9' : '1px solid var(--border)',
+                      background: isSelected ? 'rgba(14,165,233,0.12)' : 'var(--bg)',
+                      cursor: scope !== 'batch' ? 'pointer' : 'default',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      {scope !== 'batch' && (
+                        <input type="checkbox" checked={isSelected} readOnly style={{ width: '16px', height: '16px' }} />
+                      )}
+                      <div>
+                        <div style={{ fontSize: '13.5px', fontWeight: 800 }}>{s.name}</div>
+                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{s.className}</div>
+                      </div>
+                    </div>
+
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                      {ci ? (
+                        <>
+                          <span style={{
+                            padding: '3px 8px',
+                            borderRadius: '999px',
+                            fontSize: '11px',
+                            fontWeight: 800,
+                            background: ci.needsTeacherHelp && !ci.teacherAcknowledged ? 'rgba(239,68,68,0.16)' : 'rgba(16,185,129,0.16)',
+                            color: ci.needsTeacherHelp && !ci.teacherAcknowledged ? '#ef4444' : '#10b981',
+                          }}>
+                            {ci.needsTeacherHelp && !ci.teacherAcknowledged ? '🙋 Help Requested' : '✓ Confirmed'}
+                          </span>
+                          {ci.hasCameraPhoto && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); handleViewPhoto(s.name, ci.evidenceId); }}
+                              style={{
+                                padding: '3px 8px',
+                                borderRadius: '6px',
+                                fontSize: '11px',
+                                fontWeight: 700,
+                                border: '1px solid var(--border)',
+                                background: 'var(--surface)',
+                                color: 'var(--text)',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              📷 Photo
+                            </button>
+                          )}
+                          {ci.needsTeacherHelp && !ci.teacherAcknowledged && (
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); handleAcknowledge(ci.id); }}
+                              style={{
+                                padding: '3px 9px',
+                                borderRadius: '6px',
+                                fontSize: '11px',
+                                fontWeight: 800,
+                                border: 'none',
+                                background: '#2563eb',
+                                color: '#ffffff',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              Acknowledge
+                            </button>
+                          )}
+                        </>
+                      ) : (
+                        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Pending</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Posted Notes Timeline */}
+        <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '14px', padding: '14px' }}>
+          <h2 style={{ fontSize: '14.5px', fontWeight: 900, margin: '0 0 10px' }}>Notes Posted on {dateKey}</h2>
+          {batchNotes.length === 0 ? (
+            <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>No class notes posted for this date yet.</div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {batchNotes.map((n) => (
+                <div
+                  key={n.id}
+                  style={{
+                    padding: '10px 12px',
+                    borderRadius: '10px',
+                    border: '1px solid var(--border)',
+                    borderLeft: `4px solid ${n.sentiment === 'positive' ? '#10b981' : n.sentiment === 'attention' ? '#ef4444' : '#f59e0b'}`,
+                    background: 'var(--bg)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px' }}>
+                    <span>
+                      {n.scope === 'batch' ? 'Full Batch' : n.scope === 'group' ? `Group (${n.targetStudentCodes.length})` : 'Personal'} • {n.tagLabel}
+                    </span>
+                    <span>{n.createdAt ? formatTimeIST(n.createdAt, { uppercase: true }) : ''}</span>
+                  </div>
+                  <div style={{ fontSize: '13px', fontWeight: 600 }}>{n.note}</div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* On-Demand Check-In Photo Audit Modal */}
+      {photoModal.open && (
+        <div
+          onClick={() => setPhotoModal({ open: false, loading: false, name: '', url: null })}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.72)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+            zIndex: 9999,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+              borderRadius: '14px',
+              padding: '16px',
+              maxWidth: '340px',
+              width: '100%',
+              textAlign: 'center',
+            }}
+          >
+            <h3 style={{ fontSize: '15px', fontWeight: 900, margin: '0 0 10px' }}>{photoModal.name} — Check-In Photo</h3>
+            {photoModal.loading ? (
+              <div style={{ padding: '24px', color: 'var(--text-muted)', fontSize: '13px' }}>Loading snapshot...</div>
+            ) : photoModal.url ? (
+              <img src={photoModal.url} alt="Parent check-in snapshot" style={{ width: '100%', borderRadius: '10px', border: '1px solid var(--border)' }} />
+            ) : (
+              <div style={{ padding: '20px', color: 'var(--text-muted)', fontSize: '13px' }}>Snapshot unavailable.</div>
+            )}
+            <button
+              type="button"
+              onClick={() => setPhotoModal({ open: false, loading: false, name: '', url: null })}
+              style={{
+                marginTop: '12px',
+                padding: '8px 18px',
+                borderRadius: '8px',
+                border: '1px solid var(--border)',
+                background: 'var(--bg)',
+                color: 'var(--text)',
+                fontWeight: 700,
+                cursor: 'pointer',
+              }}
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,228 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { FieldValue } from 'firebase-admin/firestore';
+import { adminDb } from '@/lib/firebase/admin';
+import { verifyRole } from '@/lib/auth';
+import { getDateKeyIST, parseDateInput } from '@/lib/dateUtils';
+import { CLASS_FEEDBACK_PRESETS, FeedbackScope, FeedbackSentiment } from '@/lib/parentLoop';
+
+export const dynamic = 'force-dynamic';
+
+export async function GET(req: NextRequest) {
+  try {
+    const adminAuth = await verifyRole(req, 'admin');
+    if (!adminAuth) {
+      return NextResponse.json({ message: 'Unauthorized. Admin role required.' }, { status: 403 });
+    }
+
+    const { searchParams } = new URL(req.url);
+
+    // On-demand single evidence photo lookup (Rule U — never bundled in list queries)
+    const evidenceId = searchParams.get('evidenceId');
+    if (evidenceId) {
+      const evSnap = await adminDb.collection('parentCheckInEvidence').doc(evidenceId).get();
+      if (!evSnap.exists) {
+        return NextResponse.json({ message: 'Check-in photo not found.' }, { status: 404 });
+      }
+      const ev = evSnap.data() as any;
+      return NextResponse.json({
+        evidenceId,
+        studentCode: ev.studentCode,
+        dateKeyIST: ev.dateKeyIST,
+        photoDataUrl: ev.photoDataUrl || null,
+      });
+    }
+
+    const dateKey = searchParams.get('date') || getDateKeyIST(new Date());
+
+    const [batchesSnap, studentsSnap, notesSnap, checkInsSnap] = await Promise.all([
+      adminDb.collection('batches').select('name', 'batchName', 'className', 'class').get(),
+      adminDb.collection('users')
+        .where('role', '==', 'student')
+        .select('studentCode', 'name', 'displayName', 'className', 'class', 'batchIds', 'batchId', 'status')
+        .get(),
+      adminDb.collection('dailyClassFeedback')
+        .where('dateKeyIST', '==', dateKey)
+        .get(),
+      adminDb.collection('parentDailyCheckIns')
+        .where('dateKeyIST', '==', dateKey)
+        .get(),
+    ]);
+
+    const batches = batchesSnap.docs
+      .map((d) => {
+        const data = d.data() as any;
+        return {
+          id: d.id,
+          name: String(data.name || data.batchName || d.id),
+          className: String(data.className || data.class || ''),
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    // Exclude inactive students (SSOT Rule 2C)
+    const students = studentsSnap.docs
+      .map((d) => {
+        const data = d.data() as any;
+        if (data.status === 'inactive' || !data.studentCode) return null;
+        return {
+          studentCode: String(data.studentCode),
+          name: String(data.name || data.displayName || 'Student'),
+          className: String(data.className || data.class || ''),
+          batchIds: Array.isArray(data.batchIds) ? data.batchIds.filter(Boolean) : (data.batchId ? [data.batchId] : []),
+        };
+      })
+      .filter((s): s is NonNullable<typeof s> => Boolean(s))
+      .sort((a, b) => a.name.localeCompare(b.name));
+
+    const notes = notesSnap.docs
+      .map((d) => {
+        const data = d.data() as any;
+        return {
+          id: d.id,
+          dateKeyIST: String(data.dateKeyIST || dateKey),
+          scope: (data.scope || 'batch') as FeedbackScope,
+          batchId: String(data.batchId || ''),
+          batchName: String(data.batchName || ''),
+          targetStudentCodes: Array.isArray(data.targetStudentCodes) ? data.targetStudentCodes : [],
+          tag: String(data.tag || 'custom'),
+          tagLabel: String(data.tagLabel || 'Class Note'),
+          note: String(data.note || ''),
+          sentiment: (data.sentiment || 'neutral') as FeedbackSentiment,
+          createdByName: String(data.createdByName || 'Teacher'),
+          createdAt: parseDateInput(data.createdAt)?.toISOString() || null,
+        };
+      })
+      .sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+
+    const checkInsByStudent: Record<string, any> = {};
+    for (const d of checkInsSnap.docs) {
+      const data = d.data() as any;
+      if (!data.studentCode) continue;
+      checkInsByStudent[String(data.studentCode)] = {
+        id: d.id,
+        dateKeyIST: String(data.dateKeyIST || dateKey),
+        feedbackChips: Array.isArray(data.feedbackChips) ? data.feedbackChips : [],
+        absentReason: data.absentReason || null,
+        note: String(data.note || ''),
+        evidenceId: data.evidenceId || d.id,
+        hasCameraPhoto: Boolean(data.hasCameraPhoto),
+        needsTeacherHelp: Boolean(data.needsTeacherHelp),
+        teacherAcknowledged: Boolean(data.teacherAcknowledged),
+        teacherReply: String(data.teacherReply || ''),
+        submittedAt: parseDateInput(data.createdAt)?.toISOString() || null,
+      };
+    }
+
+    return NextResponse.json({
+      dateKeyIST: dateKey,
+      batches,
+      students,
+      notes,
+      checkInsByStudent,
+    });
+  } catch (error: any) {
+    console.error('GET /api/admin/class-feedback error:', error);
+    return NextResponse.json({ message: error?.message || 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    const adminAuth = await verifyRole(req, 'admin');
+    if (!adminAuth) {
+      return NextResponse.json({ message: 'Unauthorized. Admin role required.' }, { status: 403 });
+    }
+
+    const body = await req.json();
+    const scope: FeedbackScope = ['batch', 'group', 'student'].includes(body?.scope) ? body.scope : 'batch';
+    const batchId = String(body?.batchId || '').trim();
+    const batchName = String(body?.batchName || '').trim();
+    const targetStudentCodes: string[] = Array.isArray(body?.targetStudentCodes)
+      ? Array.from(new Set(body.targetStudentCodes.map((c: any) => String(c || '').trim()).filter(Boolean)))
+      : [];
+
+    if (scope === 'batch' && !batchId) {
+      return NextResponse.json({ message: 'Please select a batch for Full Batch feedback.' }, { status: 400 });
+    }
+    if ((scope === 'group' || scope === 'student') && targetStudentCodes.length === 0) {
+      return NextResponse.json({ message: 'Please select at least 1 student.' }, { status: 400 });
+    }
+
+    const preset = CLASS_FEEDBACK_PRESETS.find((p) => p.id === body?.tag);
+    const note = String(body?.note || preset?.defaultNote || '').trim().slice(0, 400);
+    if (!note) {
+      return NextResponse.json({ message: 'Please enter a feedback note or pick a preset.' }, { status: 400 });
+    }
+
+    const sentiment: FeedbackSentiment = ['positive', 'neutral', 'attention'].includes(body?.sentiment)
+      ? body.sentiment
+      : (preset?.sentiment || 'neutral');
+    const weight = typeof body?.weight === 'number' ? body.weight : (preset?.weight ?? 0);
+    const tag = preset?.id || String(body?.tag || 'custom');
+    const tagLabel = preset?.label || String(body?.tagLabel || 'Class Note');
+    const dateKeyIST = typeof body?.dateKeyIST === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.dateKeyIST)
+      ? body.dateKeyIST
+      : getDateKeyIST(new Date());
+
+    const ref = await adminDb.collection('dailyClassFeedback').add({
+      dateKeyIST,
+      scope,
+      batchId,
+      batchName,
+      targetStudentCodes: scope === 'batch' ? [] : targetStudentCodes,
+      tag,
+      tagLabel,
+      note,
+      sentiment,
+      weight,
+      createdByEmail: adminAuth.userData?.email || '',
+      createdByName: adminAuth.userData?.name || adminAuth.userData?.displayName || 'Teacher',
+      createdAt: FieldValue.serverTimestamp(),
+    });
+
+    return NextResponse.json({
+      ok: true,
+      id: ref.id,
+      dateKeyIST,
+      scope,
+      targetCount: scope === 'batch' ? 'batch' : targetStudentCodes.length,
+    });
+  } catch (error: any) {
+    console.error('POST /api/admin/class-feedback error:', error);
+    return NextResponse.json({ message: error?.message || 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+export async function PATCH(req: NextRequest) {
+  try {
+    const adminAuth = await verifyRole(req, 'admin');
+    if (!adminAuth) {
+      return NextResponse.json({ message: 'Unauthorized. Admin role required.' }, { status: 403 });
+    }
+
+    const body = await req.json();
+    const checkInId = String(body?.checkInId || '').trim();
+    if (!checkInId) {
+      return NextResponse.json({ message: 'checkInId is required.' }, { status: 400 });
+    }
+
+    const reply = String(body?.teacherReply || '').trim().slice(0, 240);
+    const sentiment = ['positive', 'attention'].includes(body?.teacherFollowUpSentiment)
+      ? body.teacherFollowUpSentiment
+      : undefined;
+
+    const payload: Record<string, any> = {
+      teacherAcknowledged: true,
+      teacherAcknowledgedAt: FieldValue.serverTimestamp(),
+      teacherAcknowledgedBy: adminAuth.userData?.name || adminAuth.userData?.email || 'Teacher',
+    };
+    if (reply) payload.teacherReply = reply;
+    if (sentiment) payload.teacherFollowUpSentiment = sentiment;
+
+    await adminDb.collection('parentDailyCheckIns').doc(checkInId).set(payload, { merge: true });
+    return NextResponse.json({ ok: true, checkInId });
+  } catch (error: any) {
+    console.error('PATCH /api/admin/class-feedback error:', error);
+    return NextResponse.json({ message: error?.message || 'Internal Server Error' }, { status: 500 });
+  }
+}

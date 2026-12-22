@@ -1,0 +1,403 @@
+/**
+ * Single Source of Truth (SSOT) for:
+ * 1. Fixed daily parent feedback window (9:20 PM - 10:20 PM IST)
+ * 2. Live in-class feedback presets & parent Hinglish feedback options
+ * 3. Rolling 30-day 50/50 Student Quotient (SQ) & Parent Quotient (PQ) helpers
+ * 4. Natural Hinglish coaching prompt generator
+ */
+
+import { getISTTimeComponents } from '@/lib/dateUtils';
+
+export const PARENT_CHECKIN_WINDOW = {
+  startHour: 21,
+  startMinute: 20,
+  endHour: 22,
+  endMinute: 20,
+  label: '9:20 PM – 10:20 PM IST',
+} as const;
+
+export type CheckInWindowStatus = 'before' | 'open' | 'closed';
+
+export interface CheckInWindowState {
+  status: CheckInWindowStatus;
+  windowLabel: string;
+  currentTimeLabel: string;
+  secondsToOpen: number;
+  secondsToClose: number;
+  statusTextHinglish: string;
+}
+
+/**
+ * Evaluates whether the fixed 9:20 PM - 10:20 PM IST parent feedback window is active.
+ * Always uses Asia/Kolkata (IST) via getISTTimeComponents (SSOT Rule 2I).
+ */
+export function getParentCheckInWindowState(now: Date = new Date()): CheckInWindowState {
+  const { hours, minutes } = getISTTimeComponents(now);
+  const currentSec = hours * 3600 + minutes * 60 + now.getSeconds();
+  const startSec = PARENT_CHECKIN_WINDOW.startHour * 3600 + PARENT_CHECKIN_WINDOW.startMinute * 60;
+  const endSec = PARENT_CHECKIN_WINDOW.endHour * 3600 + PARENT_CHECKIN_WINDOW.endMinute * 60;
+
+  const hh = hours % 12 === 0 ? 12 : hours % 12;
+  const mm = String(minutes).padStart(2, '0');
+  const ampm = hours >= 12 ? 'PM' : 'AM';
+  const currentTimeLabel = `${hh}:${mm} ${ampm} IST`;
+
+  if (currentSec < startSec) {
+    const secs = startSec - currentSec;
+    const minsLeft = Math.ceil(secs / 60);
+    const hrsLeft = Math.floor(minsLeft / 60);
+    const remMins = minsLeft % 60;
+    const eta = hrsLeft > 0 ? `${hrsLeft}h ${remMins}m` : `${remMins}m`;
+    return {
+      status: 'before',
+      windowLabel: PARENT_CHECKIN_WINDOW.label,
+      currentTimeLabel,
+      secondsToOpen: secs,
+      secondsToClose: endSec - currentSec,
+      statusTextHinglish: `Feedback window 9:20 PM par khulega (${eta} baaki)`,
+    };
+  }
+
+  if (currentSec <= endSec) {
+    const secs = Math.max(0, endSec - currentSec);
+    const minsLeft = Math.ceil(secs / 60);
+    return {
+      status: 'open',
+      windowLabel: PARENT_CHECKIN_WINDOW.label,
+      currentTimeLabel,
+      secondsToOpen: 0,
+      secondsToClose: secs,
+      statusTextHinglish: `Window ABHI OPEN hai (${minsLeft} min baaki)`,
+    };
+  }
+
+  return {
+    status: 'closed',
+    windowLabel: PARENT_CHECKIN_WINDOW.label,
+    currentTimeLabel,
+    secondsToOpen: 0,
+    secondsToClose: 0,
+    statusTextHinglish: 'Aaj ka feedback window 10:20 PM par band ho gaya',
+  };
+}
+
+export type FeedbackScope = 'batch' | 'group' | 'student';
+export type FeedbackSentiment = 'positive' | 'neutral' | 'attention';
+
+export interface ClassFeedbackPreset {
+  id: string;
+  label: string;
+  shortLabel: string;
+  defaultNote: string;
+  sentiment: FeedbackSentiment;
+  weight: number; // SQ teacher nudge weight
+  scopes: FeedbackScope[];
+}
+
+export const CLASS_FEEDBACK_PRESETS: ClassFeedbackPreset[] = [
+  {
+    id: 'formula_not_learned',
+    label: 'Formulas learn nahi kiye',
+    shortLabel: 'Formula',
+    defaultNote: 'Aaj class mein formulas learn nahi kiye. Kal oral test hoga.',
+    sentiment: 'attention',
+    weight: -2,
+    scopes: ['batch', 'group', 'student'],
+  },
+  {
+    id: 'hw_incomplete',
+    label: 'Homework incomplete',
+    shortLabel: 'HW',
+    defaultNote: 'Aaj homework incomplete tha. Please ghar par complete karwayein.',
+    sentiment: 'attention',
+    weight: -2,
+    scopes: ['batch', 'group', 'student'],
+  },
+  {
+    id: 'revision_needed',
+    label: 'Concept revision zaroori',
+    shortLabel: 'Revise',
+    defaultNote: 'Aaj ke topic ka revision zaroori hai. Please 15 min revise karwayein.',
+    sentiment: 'neutral',
+    weight: -1,
+    scopes: ['batch', 'group', 'student'],
+  },
+  {
+    id: 'distracted',
+    label: 'Class mein distracted tha',
+    shortLabel: 'Distracted',
+    defaultNote: 'Aaj class mein dhyan nahi tha. Please study focus par baat karein.',
+    sentiment: 'attention',
+    weight: -2,
+    scopes: ['group', 'student'],
+  },
+  {
+    id: 'notebook_missing',
+    label: 'Notebook / Sheet missing',
+    shortLabel: 'Notebook',
+    defaultNote: 'Aaj notebook / sheet ghar par bhool gaye. Kal zaroor laayein.',
+    sentiment: 'attention',
+    weight: -1,
+    scopes: ['group', 'student'],
+  },
+  {
+    id: 'test_announced',
+    label: 'Test announced',
+    shortLabel: 'Test',
+    defaultNote: 'Kal important test / oral check hoga. Aaj achhi preparation karwayein.',
+    sentiment: 'neutral',
+    weight: 0,
+    scopes: ['batch', 'group', 'student'],
+  },
+  {
+    id: 'great_focus',
+    label: 'Great focus in class',
+    shortLabel: 'Focus',
+    defaultNote: 'Aaj class mein bahut achha focus aur participation raha.',
+    sentiment: 'positive',
+    weight: 2,
+    scopes: ['batch', 'group', 'student'],
+  },
+  {
+    id: 'asked_doubt',
+    label: 'Asked good doubt',
+    shortLabel: 'Doubt',
+    defaultNote: 'Aaj class mein achha doubt poocha aur active learning dikhayi.',
+    sentiment: 'positive',
+    weight: 2,
+    scopes: ['group', 'student'],
+  },
+  {
+    id: 'solved_on_board',
+    label: 'Solved on board',
+    shortLabel: 'Solved',
+    defaultNote: 'Aaj board par question accurately solve kiya. Shabash!',
+    sentiment: 'positive',
+    weight: 3,
+    scopes: ['group', 'student'],
+  },
+];
+
+export const PARENT_CHECKIN_FEEDBACK_OPTIONS = [
+  { id: 'revised', label: 'Revise / Learn karwaya', tone: 'positive' as const },
+  { id: 'discussed', label: 'Aaj ka note discuss kiya', tone: 'positive' as const },
+  { id: 'tomorrow', label: 'Kal revise karwayenge', tone: 'neutral' as const },
+  { id: 'distracted', label: 'Distracted / rushed tha', tone: 'attention' as const },
+  { id: 'needs_help', label: 'Teacher ki help chahiye', tone: 'help' as const },
+] as const;
+
+export const EXAM_ABSENT_REASONS = [
+  { id: 'health', label: 'Health / Fever' },
+  { id: 'family', label: 'Family Function' },
+  { id: 'travel', label: 'Out of Station' },
+  { id: 'unprepared', label: 'Unprepared' },
+  { id: 'other', label: 'Other' },
+] as const;
+
+export interface DailyClassNoteItem {
+  id: string;
+  dateKeyIST: string;
+  scope: FeedbackScope;
+  batchId: string;
+  batchName?: string;
+  targetStudentCodes?: string[];
+  tag: string;
+  tagLabel: string;
+  note: string;
+  sentiment: FeedbackSentiment;
+  weight?: number;
+  createdByName?: string;
+  createdAt?: string | null;
+}
+
+export interface DualQuotientResult {
+  total: number;          // 0-100
+  system50: number;       // 0-50
+  teacher50: number | null; // 0-50 (null if pending)
+  teacherPending: boolean;
+  tierLabel: string;
+  tierColor: string;
+  detailLine?: string;
+}
+
+export interface ParentQuotientParams {
+  checkedInDays: number;
+  expectedDays: number;
+  timelyAckRatio: number; // 0-1
+  teacherFollowupPositive: number;
+  teacherFollowupNegative: number;
+  hasTeacherHistory: boolean;
+  missedStreak: number;
+}
+
+function clamp(num: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, num));
+}
+
+export function getQuotientTier(score: number, kind: 'sq' | 'pq'): { label: string; color: string } {
+  if (kind === 'pq') {
+    if (score >= 85) return { label: 'Role Model Partner', color: '#059669' };
+    if (score >= 70) return { label: 'Strong Rhythm', color: '#2563eb' };
+    if (score >= 50) return { label: 'Building Rhythm', color: '#d97706' };
+    return { label: 'Needs Support', color: '#dc2626' };
+  }
+  if (score >= 85) return { label: 'Excellent', color: '#059669' };
+  if (score >= 70) return { label: 'Strong', color: '#2563eb' };
+  if (score >= 50) return { label: 'Developing', color: '#d97706' };
+  return { label: 'Needs Focus', color: '#dc2626' };
+}
+
+/**
+ * Rolling 30-day Teacher half (0-50) for Student Quotient from daily live class tags.
+ * Starts at a fair neutral baseline (32/50) when tags exist; returns null if zero tags
+ * so the UI scales the System half honestly instead of penalizing with 0.
+ */
+export function computeRollingTeacherSQ(
+  notes: Array<{ sentiment?: FeedbackSentiment; weight?: number }>
+): { teacher50: number | null; tagCount: number; positiveCount: number; attentionCount: number } {
+  let positiveCount = 0;
+  let attentionCount = 0;
+  let netPoints = 0;
+  let scoredCount = 0;
+
+  for (const n of notes) {
+    const w = typeof n.weight === 'number'
+      ? n.weight
+      : (n.sentiment === 'positive' ? 2 : n.sentiment === 'attention' ? -2 : 0);
+    if (w === 0) continue;
+    scoredCount++;
+    netPoints += w;
+    if (w > 0) positiveCount++;
+    else attentionCount++;
+  }
+
+  if (scoredCount === 0) {
+    return { teacher50: null, tagCount: 0, positiveCount: 0, attentionCount: 0 };
+  }
+
+  // Smooth bounded score: neutral baseline 32/50, scaled cleanly by rolling net signal
+  const teacher50 = clamp(Math.round(32 + netPoints * 2.5), 8, 50);
+  return { teacher50, tagCount: scoredCount, positiveCount, attentionCount };
+}
+
+/**
+ * Combines System (0-100) and Teacher (0-50) into an equal 50/50 Dual Quotient (0-100).
+ * When teacher input is pending (null), scales System score to 0-100 honestly.
+ */
+export function computeDualQuotient(
+  systemScore100: number,
+  teacherScore50: number | null,
+  kind: 'sq' | 'pq',
+  detailLine?: string
+): DualQuotientResult {
+  const safeSys100 = clamp(Math.round(Number(systemScore100 || 0)), 0, 100);
+  const system50 = clamp(Math.round(safeSys100 * 0.5), 0, 50);
+
+  if (teacherScore50 === null || teacherScore50 === undefined) {
+    const tier = getQuotientTier(safeSys100, kind);
+    return {
+      total: safeSys100,
+      system50,
+      teacher50: null,
+      teacherPending: true,
+      tierLabel: tier.label,
+      tierColor: tier.color,
+      detailLine,
+    };
+  }
+
+  const safeTeacher50 = clamp(Math.round(teacherScore50), 0, 50);
+  const total = clamp(system50 + safeTeacher50, 0, 100);
+  const tier = getQuotientTier(total, kind);
+  return {
+    total,
+    system50,
+    teacher50: safeTeacher50,
+    teacherPending: false,
+    tierLabel: tier.label,
+    tierColor: tier.color,
+    detailLine,
+  };
+}
+
+/**
+ * Computes the equal 50/50 Parent Quotient (PQ) over a rolling window.
+ * - System half (50 pts): check-in consistency against expected days + timely acknowledgement
+ * - Teacher half (50 pts): rolling responsiveness to live class notes + teacher follow-up tags
+ */
+export function computeParentQuotient(params: ParentQuotientParams): DualQuotientResult & {
+  checkedInDays: number;
+  expectedDays: number;
+  missedStreak: number;
+} {
+  const expectedDays = Math.max(1, params.expectedDays);
+  const checkedInDays = clamp(params.checkedInDays, 0, expectedDays);
+  const consistencyRatio = checkedInDays / expectedDays;
+  const timelyRatio = clamp(params.timelyAckRatio, 0, 1);
+
+  const system100 = clamp(Math.round(consistencyRatio * 75 + timelyRatio * 25), 0, 100);
+
+  let teacher50: number | null = null;
+  if (params.hasTeacherHistory) {
+    const responseBase = Math.round(consistencyRatio * 34);
+    const delta = (params.teacherFollowupPositive * 3) - (params.teacherFollowupNegative * 4);
+    teacher50 = clamp(responseBase + 8 + delta, 5, 50);
+  }
+
+  const detailLine = `${checkedInDays}/${expectedDays} din check-in`;
+  const base = computeDualQuotient(system100, teacher50, 'pq', detailLine);
+  return {
+    ...base,
+    checkedInDays,
+    expectedDays,
+    missedStreak: Math.max(0, params.missedStreak),
+  };
+}
+
+/**
+ * Generates one concise, practical Hinglish coaching sentence for parents based on today's state.
+ */
+export function buildHinglishCoachingPrompt(params: {
+  studentName: string;
+  examAbsentTitle?: string | null;
+  todayNotes: DailyClassNoteItem[];
+  sessionsCount: number;
+  avgAccuracy: number;
+  hasRushedSession: boolean;
+  topTopicName?: string | null;
+}): string {
+  const firstName = (params.studentName || 'Bacche').trim().split(/\s+/)[0];
+
+  if (params.examAbsentTitle) {
+    return `${firstName} aaj ke "${params.examAbsentTitle}" exam mein absent tha/thi. Reason select karein aur revision ka time decide karein.`;
+  }
+
+  const urgentNote = params.todayNotes.find((n) => n.sentiment === 'attention');
+  if (urgentNote) {
+    if (urgentNote.tag === 'formula_not_learned') {
+      return `${firstName} ko paas bithakar aaj ke 5 main formulas suniye — kal oral check mein help milegi.`;
+    }
+    if (urgentNote.tag === 'hw_incomplete') {
+      return `Aaj raat ${firstName} se incomplete homework check karwayein aur kal ke liye ready karein.`;
+    }
+    return `Aaj ke class note par ${firstName} se shaanti se 2 minute baat karein aur kal ka plan banayein.`;
+  }
+
+  if (params.sessionsCount === 0) {
+    return `Aaj abhi tak koi Practice nahi hui hai — 1 chhota 6-question set (~6 min) ke liye time fix karein.`;
+  }
+
+  if (params.hasRushedSession) {
+    return `Score par daantein nahi — ${firstName} se poochhein: "Kaun-sa question bina poora padhe solve kiya?"`;
+  }
+
+  if (params.avgAccuracy < 60) {
+    return `Effort ki tareef karein, phir ${params.topTopicName || 'aaj ke topic'} ka 1 wrong question saath mein padh kar samjhein.`;
+  }
+
+  if (params.avgAccuracy >= 85) {
+    return `${firstName} se kahein ki ${params.topTopicName || 'aaj ke topic'} ka 1 tricky question 30 second mein aapko samjhaye!`;
+  }
+
+  return `${firstName} se aaj ki Practice ke 2 doubts poochhein aur kal ke liye revise karwayein.`;
+}
