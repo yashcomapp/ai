@@ -8,6 +8,8 @@
 
 import { getISTTimeComponents } from '@/lib/dateUtils';
 
+export const PARENT_LOOP_LAUNCH_DATE_IST = '2026-12-23';
+
 export const PARENT_CHECKIN_WINDOW = {
   startHour: 21,
   startMinute: 20,

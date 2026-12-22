@@ -13,6 +13,8 @@ import { formatTimeIST } from '@/lib/dateUtils';
 
 interface DailyLoopResponse {
   dateKeyIST: string;
+  launchDateIST?: string;
+  isLaunchPending?: boolean;
   windowState: CheckInWindowState;
   studentInfo: { studentCode: string; name: string; className: string };
   sq: DualQuotientResult;
@@ -481,7 +483,21 @@ export function ParentDailyLoopCard({
         </div>
 
         {/* Fixed Window Action Bar (9:20 PM - 10:20 PM IST) */}
-        {alreadyCheckedIn ? (
+        {loop.isLaunchPending ? (
+          <div style={{
+            width: '100%',
+            padding: '11px 14px',
+            borderRadius: '12px',
+            background: 'rgba(37,99,235,0.10)',
+            border: '1px solid rgba(37,99,235,0.35)',
+            textAlign: 'center',
+            fontSize: '12.5px',
+            fontWeight: 800,
+            color: '#2563eb',
+          }}>
+            🚀 Daily Check-In kal (23/12/2026) se {PARENT_CHECKIN_WINDOW.label} par start hoga.
+          </div>
+        ) : alreadyCheckedIn ? (
           <div style={{
             padding: '11px 14px',
             borderRadius: '12px',

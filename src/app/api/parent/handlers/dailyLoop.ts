@@ -14,6 +14,7 @@ import {
   DailyClassNoteItem,
   PARENT_CHECKIN_FEEDBACK_OPTIONS,
   EXAM_ABSENT_REASONS,
+  PARENT_LOOP_LAUNCH_DATE_IST,
 } from '@/lib/parentLoop';
 
 const MAX_PHOTO_DATA_URL_CHARS = 18000; // ~12 KB JPEG base64 ceiling (Rule U)
@@ -93,7 +94,9 @@ export async function GET(req: NextRequest) {
     }
 
     const todayKey = getDateKeyIST(new Date());
-    const start30Key = getDateKeyDaysAgoIST(29);
+    const isLaunchPending = todayKey < PARENT_LOOP_LAUNCH_DATE_IST;
+    const rawStart30Key = getDateKeyDaysAgoIST(29);
+    const start30Key = rawStart30Key < PARENT_LOOP_LAUNCH_DATE_IST ? PARENT_LOOP_LAUNCH_DATE_IST : rawStart30Key;
     const batchIdSet = new Set<string>(student.batchIds);
 
     // Parallel lean reads (strictly bounded, zero heavy blobs)
@@ -270,11 +273,11 @@ export async function GET(req: NextRequest) {
         }
       : null;
 
-    // Streak & expected days (count days in last 30d where a note existed or student checked in)
-    const noteDaysSet = new Set(allNotes30d.map((n) => n.dateKeyIST).filter(Boolean));
+    // Streak & expected days (strictly from launch date onwards so no pre-launch penalties)
+    const noteDaysSet = new Set(allNotes30d.map((n) => n.dateKeyIST).filter((dk) => dk && dk >= PARENT_LOOP_LAUNCH_DATE_IST));
     const expectedDaysSet = new Set<string>([...noteDaysSet]);
     checkInByDate.forEach((_, dk) => {
-      if (dk >= start30Key) expectedDaysSet.add(dk);
+      if (dk >= start30Key && dk >= PARENT_LOOP_LAUNCH_DATE_IST) expectedDaysSet.add(dk);
     });
     const expectedDays = Math.max(1, expectedDaysSet.size || 1);
     let checkedInDays = 0;
@@ -287,14 +290,16 @@ export async function GET(req: NextRequest) {
     const startOffset = todayCheckIn ? 0 : 1;
     for (let i = startOffset; i < 60; i++) {
       const dk = getDateKeyDaysAgoIST(i);
+      if (dk < PARENT_LOOP_LAUNCH_DATE_IST) break;
       if (checkInByDate.has(dk)) streak++;
       else break;
     }
 
-    // Missed streak (days with a note but no check-in)
+    // Missed streak (days >= launch date with a note but no check-in)
     let missedStreak = 0;
     for (let i = 1; i <= 30; i++) {
       const dk = getDateKeyDaysAgoIST(i);
+      if (dk < PARENT_LOOP_LAUNCH_DATE_IST) break;
       if (!noteDaysSet.has(dk)) continue;
       if (!checkInByDate.has(dk)) missedStreak++;
       else break;
@@ -349,6 +354,8 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({
       dateKeyIST: todayKey,
+      launchDateIST: PARENT_LOOP_LAUNCH_DATE_IST,
+      isLaunchPending,
       windowState,
       studentInfo: {
         studentCode: student.studentCode,
@@ -383,6 +390,14 @@ export async function POST(req: NextRequest) {
     const parentAuth = await verifyRole(req, 'parent');
     if (!parentAuth) {
       return NextResponse.json({ message: 'Unauthorized. Parent role required.' }, { status: 403 });
+    }
+
+    const todayKey = getDateKeyIST(new Date());
+    if (todayKey < PARENT_LOOP_LAUNCH_DATE_IST) {
+      return NextResponse.json(
+        { message: 'Yeh feature kal (23/12/2026) se 9:20 PM – 10:20 PM IST par start hoga.' },
+        { status: 403 }
+      );
     }
 
     // Strict fixed window enforcement: 9:20 PM – 10:20 PM IST
@@ -441,7 +456,6 @@ export async function POST(req: NextRequest) {
       ? body.acknowledgedNoteIds.map((id: any) => String(id)).slice(0, 30)
       : [];
 
-    const todayKey = getDateKeyIST(new Date());
     const docId = `${student.studentCode}_${todayKey}`;
 
     // Rule U: Strictly segregate photo blob into on-demand evidence collection
