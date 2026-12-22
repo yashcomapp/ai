@@ -1084,6 +1084,19 @@ export default function DailyPracticeSummaryPage() {
     const exportBatchMeans = computeBatchPracticeMeans(targetActive);
     const exportClassLeaderCode = resolveClassLeaderStudentCode(targetActive, durationDays);
 
+    // Proportional red-shade badge for metrics below batch average
+    const renderBelowAvgRedChip = (label: string, value: number, avg: number): string | null => {
+      if (totalActive < 2 || avg <= 0 || value >= avg) return null;
+      const ratio = value / avg;
+      const palette =
+        ratio < 0.7
+          ? { bg: '#fecaca', border: '#ef4444', color: '#7f1d1d' }
+          : ratio < 0.85
+            ? { bg: '#fee2e2', border: '#f87171', color: '#991b1b' }
+            : { bg: '#fff1f2', border: '#fda4af', color: '#be123c' };
+      return `<span style="display:inline-block; padding:3px 9px; border-radius:6px; font-weight:800; font-size:12px; background:${palette.bg}; color:${palette.color}; border:1px solid ${palette.border}; white-space:nowrap; font-variant-numeric:tabular-nums;">${label}</span>`;
+    };
+
     const activeRowsHtml = targetSortedActive.map((s, idx) => {
       const rank = idx + 1;
       const displayName = formatReportStudentName(s.name);
@@ -1138,11 +1151,11 @@ export default function DailyPracticeSummaryPage() {
           ${hasField('topicCoverage') ? `<td style="padding: 10px 12px; text-align: center; vertical-align: middle;">${topicCoverageChip}</td>` : ''}
           ${hasField('sessions') ? `<td style="padding: 11px 8px; font-weight: 800; text-align: center; color: #2563eb; vertical-align: middle; font-variant-numeric: tabular-nums;">${s.sessionsCount}</td>` : ''}
           ${hasField('questions') ? `<td style="padding: 11px 8px; font-weight: 800; text-align: center; color: #4f46e5; vertical-align: middle; font-variant-numeric: tabular-nums;">${s.totalQuestions}</td>` : ''}
-          ${hasField('accuracy') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${getScoreChip(s.avgAccuracy)}</td>` : ''}
+          ${hasField('accuracy') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${renderBelowAvgRedChip(`${Math.round(s.avgAccuracy)}%`, s.avgAccuracy, targetAvgAccuracy) ?? getScoreChip(s.avgAccuracy)}</td>` : ''}
           ${hasField('honesty') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${getScoreChip(Math.round(s.avgHonesty ?? 100))}</td>` : ''}
-          ${hasField('efforts') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${getScoreChip(effortPercent)}</td>` : ''}
+          ${hasField('efforts') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${renderBelowAvgRedChip(`${effortPercent}%`, effortPercent, targetAvgEfforts) ?? getScoreChip(effortPercent)}</td>` : ''}
           ${hasField('mastery') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${getScoreChip(s.avgMastery)}</td>` : ''}
-          ${hasField('time') ? `<td style="padding: 11px 10px; font-weight: 800; text-align: center; color: #334155; font-size: 12px; white-space: nowrap; vertical-align: middle; font-variant-numeric: tabular-nums;"><span style="display:inline-block; padding:3px 8px; border-radius:6px; background:#f1f5f9; border:1px solid #e2e8f0;">${formatTimeSpent(s.totalTimeSpent)}</span></td>` : ''}
+          ${hasField('time') ? `<td style="padding: 11px 10px; font-weight: 800; text-align: center; color: #334155; font-size: 12px; white-space: nowrap; vertical-align: middle; font-variant-numeric: tabular-nums;">${renderBelowAvgRedChip(formatTimeSpent(s.totalTimeSpent), s.totalTimeSpent, exportBatchMeans.meanTimeSpent) ?? `<span style="display:inline-block; padding:3px 9px; border-radius:6px; background:#f1f5f9; border:1px solid #e2e8f0;">${formatTimeSpent(s.totalTimeSpent)}</span>`}</td>` : ''}
           ${hasField('remark') ? `<td style="padding: 11px 14px; text-align: left; white-space: nowrap; vertical-align: middle;">${remarkHtml}</td>` : ''}
         </tr>
       `;
@@ -1257,9 +1270,9 @@ export default function DailyPracticeSummaryPage() {
             </div>
           `) : ''}
 
-          <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 10.5px; font-weight: 700; color: #94a3b8;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px; border-top: 1px solid #e2e8f0; font-size: 10.5px; font-weight: 700; color: #64748b;">
             <span>Yashcom Learning OS • Practice Progress Snapshot</span>
-            <span>Green bar: all assigned topics covered</span>
+            <span>${totalActive >= 2 ? `Class Avg — Accuracy: ${targetAvgAccuracy}% • Efforts: ${targetAvgEfforts}% • Time: ${formatTimeSpent(Math.round(exportBatchMeans.meanTimeSpent))} <span style="color:#be123c;">(Red shades = below avg)</span>` : 'Green bar: all assigned topics covered'}</span>
           </div>
         </div>
       </div>
