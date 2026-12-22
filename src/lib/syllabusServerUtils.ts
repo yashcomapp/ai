@@ -2,7 +2,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { getCachedSyllabus, getFromCache, setInCache } from '@/lib/firebase/cache';
 import { getCanonicalClass, buildSyllabusHierarchyFromDocs, getCanonicalBoardName, getCanonicalBoardCode } from './syllabusUtils';
 import { cleanStringForMatch } from './questionTypes';
-import { getMasteryUnitQuota } from './syllabusStats';
+import { getMasteryUnitQuota, getMasteryUnitPracticeConfig } from './syllabusStats';
 
 /**
  * Cached SSOT helper to group syllabus documents by canonical class (or fetch for a single class).
@@ -94,6 +94,7 @@ export async function getCachedSyllabusTopicsMap(classCodes: string[] = []): Pro
           (s: any) => !(s && typeof s === 'object' && s.isStandaloneMastery === true)
         ).length;
         const unitQuota = getMasteryUnitQuota(groupedCount || 1);
+        const unitPractice = getMasteryUnitPracticeConfig(groupedCount || 1);
         const topicTarget = hasSubs
           ? (groupedCount > 0 ? unitQuota.total : 0)
           : (Number(t.targetQuestions) || unitQuota.total);
@@ -121,6 +122,9 @@ export async function getCachedSyllabusTopicsMap(classCodes: string[] = []): Pro
           examQuota: hasSubs && groupedCount === 0 ? 0 : unitQuota.exam,
           practiceQuota: hasSubs && groupedCount === 0 ? 0 : unitQuota.practice,
           groupedSubtopicCount: groupedCount,
+          setsRequired: hasSubs && groupedCount === 0 ? 0 : unitPractice.setsRequired,
+          questionsPerSet: hasSubs && groupedCount === 0 ? 0 : unitPractice.questionsPerSet,
+          requiredConfidence: hasSubs && groupedCount === 0 ? 0 : unitPractice.requiredConfidence,
           topicClassification,
           hasSubtopics: hasSubs,
           subtopics

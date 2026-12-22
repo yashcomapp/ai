@@ -422,9 +422,9 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
 
     const isAbsentExam = normAbsentTopicCodes.has(tCode);
 
-    const targetQuestions = Number(sData?.targetQuestions || sData?.totalQuestions || sData?.questionCount || 90);
+    const targetQuestions = Number(sData?.targetQuestions || sData?.totalQuestions || sData?.questionCount || 65);
     const topicClassification = 'standard';
-    const reqConf = 12; // Standard 2 practice sets x 6 Qs
+    const reqConf = Number(sData?.requiredConfidence || mData?.requiredConfidence || 12); // Dynamic SSOT: 12 / 16 / 18 / 24 Qs by grouped subtopic count
 
     const parsed = parseTopicCode(tCode);
     const subCode = sData?.subjectCode || mData?.subjectCode || parsed?.subjectCode || (tCode.includes('-') ? tCode.split('-')[2] : '') || '';
