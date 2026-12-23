@@ -61,31 +61,34 @@ function QuotientHeroCard({
   q,
 }: {
   title: string;
-  subtitle: string;
+  subtitle?: string;
   q: DualQuotientResult & { detailLine?: string };
 }) {
   const sysPct = q.teacherPending ? 100 : Math.min(100, Math.round((q.system50 / 50) * 100));
   const tchPct = q.teacherPending ? 0 : Math.min(100, Math.round(((q.teacher50 ?? 0) / 50) * 100));
 
   return (
-    <div style={{
-      background: 'var(--surface)',
-      border: '1px solid var(--border)',
-      borderRadius: '14px',
-      padding: '12px 14px',
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '6px',
-    }}>
+    <div
+      className="liquid-glass-card"
+      style={{
+        borderRadius: '18px',
+        padding: '13px 15px',
+        display: 'flex',
+        flexDirection: 'column',
+        gap: '6px',
+      }}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
         <div>
           <div style={{ fontSize: '12px', fontWeight: 900, color: 'var(--text)', letterSpacing: '0.2px' }}>{title}</div>
-          <div style={{ fontSize: '10.5px', fontWeight: 600, color: 'var(--text-muted)' }}>{subtitle}</div>
+          {subtitle && (
+            <div style={{ fontSize: '10.5px', fontWeight: 600, color: 'var(--text-muted)' }}>{subtitle}</div>
+          )}
         </div>
         <span style={{
-          fontSize: '10px',
+          fontSize: '10.5px',
           fontWeight: 800,
-          padding: '2px 7px',
+          padding: '3px 8px',
           borderRadius: '999px',
           background: `${q.tierColor}1a`,
           color: q.tierColor,
@@ -337,7 +340,6 @@ export function ParentDailyLoopCard({
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
         <QuotientHeroCard
           title="Student Quotient (SQ)"
-          subtitle="50% System • 50% Teacher"
           q={loop.sq}
         />
         <QuotientHeroCard
@@ -395,15 +397,16 @@ export function ParentDailyLoopCard({
       )}
 
       {/* 3. Main Daily Check-In Card: Today's Live Notes + Practice + Window CTA */}
-      <div style={{
-        background: 'var(--surface)',
-        border: '1px solid var(--border)',
-        borderRadius: '16px',
-        padding: '14px',
-        display: 'flex',
-        flexDirection: 'column',
-        gap: '12px',
-      }}>
+      <div
+        className="liquid-glass-card"
+        style={{
+          borderRadius: '18px',
+          padding: '14px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '12px',
+        }}
+      >
         {/* Today's Live Class Notes Timeline */}
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
@@ -536,7 +539,7 @@ export function ParentDailyLoopCard({
               ✅ Aaj Confirm Hua {loop.streak > 1 ? `• 🔥 ${loop.streak}-day streak` : ''}
             </span>
             <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#059669' }}>
-              {loop.todayCheckIn?.needsTeacherHelp ? 'Help request bhej di gayi hai' : 'Thank you!'}
+              {loop.todayCheckIn?.feedbackChips?.includes('extra_revision') ? 'Extra revision noted' : 'Thank you!'}
             </span>
           </div>
         ) : windowOpen ? (
@@ -708,7 +711,7 @@ export function ParentDailyLoopCard({
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
               {PARENT_CHECKIN_FEEDBACK_OPTIONS.map((opt) => {
                 const active = selectedChips.includes(opt.id);
-                const c = opt.tone === 'positive' ? '#10b981' : opt.tone === 'help' ? '#ef4444' : opt.tone === 'attention' ? '#f59e0b' : '#3b82f6';
+                const c = opt.tone === 'positive' ? '#10b981' : opt.tone === 'attention' ? '#f59e0b' : '#3b82f6';
                 return (
                   <button
                     key={opt.id}

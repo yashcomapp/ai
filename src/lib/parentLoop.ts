@@ -185,7 +185,7 @@ export const PARENT_CHECKIN_FEEDBACK_OPTIONS = [
   { id: 'discussed', label: 'Aaj ka note discuss kiya', tone: 'positive' as const },
   { id: 'tomorrow', label: 'Kal revise karwayenge', tone: 'neutral' as const },
   { id: 'distracted', label: 'Distracted / rushed tha', tone: 'attention' as const },
-  { id: 'needs_help', label: 'Teacher ki help chahiye', tone: 'help' as const },
+  { id: 'extra_revision', label: 'Aaj extra revision zaroori hai', tone: 'attention' as const },
 ] as const;
 
 export const EXAM_ABSENT_REASONS = [
@@ -238,15 +238,15 @@ function clamp(num: number, min: number, max: number): number {
 
 export function getQuotientTier(score: number, kind: 'sq' | 'pq'): { label: string; color: string } {
   if (kind === 'pq') {
-    if (score >= 85) return { label: 'Role Model Partner', color: '#059669' };
-    if (score >= 70) return { label: 'Strong Rhythm', color: '#2563eb' };
-    if (score >= 50) return { label: 'Building Rhythm', color: '#d97706' };
-    return { label: 'Needs Support', color: '#dc2626' };
+    if (score >= 85) return { label: '🏆 Role Model Partner', color: '#059669' };
+    if (score >= 70) return { label: '💪 Strong Rhythm', color: '#2563eb' };
+    if (score >= 50) return { label: '🌱 Building Rhythm', color: '#d97706' };
+    return { label: '🚨 चिंताजनक', color: '#dc2626' };
   }
-  if (score >= 85) return { label: 'Excellent', color: '#059669' };
-  if (score >= 70) return { label: 'Strong', color: '#2563eb' };
-  if (score >= 50) return { label: 'Developing', color: '#d97706' };
-  return { label: 'Needs Focus', color: '#dc2626' };
+  if (score >= 85) return { label: '🌟 Excellent', color: '#059669' };
+  if (score >= 70) return { label: '💪 Strong', color: '#2563eb' };
+  if (score >= 50) return { label: '📈 Developing', color: '#d97706' };
+  return { label: '⚠️ Needs Focus', color: '#dc2626' };
 }
 
 /**

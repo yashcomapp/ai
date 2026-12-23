@@ -401,7 +401,7 @@ export async function saveDailyCheckIn(params: {
     createdAt: FieldValue.serverTimestamp(),
   });
 
-  const needsTeacherHelp = feedbackChips.includes('needs_help');
+  const needsTeacherHelp = feedbackChips.includes('extra_revision') || feedbackChips.includes('needs_help');
 
   await adminDb.collection('parentDailyCheckIns').doc(docId).set(
     {
