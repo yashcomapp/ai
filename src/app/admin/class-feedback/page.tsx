@@ -379,33 +379,34 @@ export default function AdminClassFeedbackPage() {
           </div>
         )}
 
-        {/* Batch Pills + Summary */}
+        {/* Batch Pills + Summary (sorted numerically by class via SSOT) */}
         <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginBottom: '12px' }}>
-          {batches.map((b) => (
-            <button
-              key={b.id}
-              type="button"
-              onClick={() => { setSelectedBatchId(b.id); setSelectedStudentCodes([]); }}
-              style={{
-                padding: '7px 13px',
-                borderRadius: '999px',
-                border: selectedBatchId === b.id ? '1.5px solid #3b6699' : '1px solid var(--border)',
-                background: selectedBatchId === b.id ? '#3b6699' : 'var(--surface)',
-                color: selectedBatchId === b.id ? '#ffffff' : 'var(--text)',
-                fontWeight: 800,
-                fontSize: '12.5px',
-                cursor: 'pointer',
-              }}
-            >
-              {b.name}
-            </button>
-          ))}
+          {batches.map((b) => {
+            const active = selectedBatchId === b.id;
+            return (
+              <button
+                key={b.id}
+                type="button"
+                className="liquid-glass-pill"
+                onClick={() => { setSelectedBatchId(b.id); setSelectedStudentCodes([]); }}
+                style={{
+                  padding: '7px 14px',
+                  border: active ? '1px solid rgba(110, 152, 194, 0.42)' : '1px solid var(--glass-border)',
+                  background: active ? 'rgba(75, 118, 160, 0.20)' : undefined,
+                  color: active ? '#bdd0e3' : 'var(--text)',
+                  fontWeight: 700,
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                }}
+              >
+                {b.name}
+              </button>
+            );
+          })}
         </div>
 
         {/* Fast Composer Card */}
-        <div style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
+        <div className="card card-blue" style={{
           borderRadius: '14px',
           padding: '14px',
           marginBottom: '14px',
@@ -424,12 +425,12 @@ export default function AdminClassFeedbackPage() {
                 style={{
                   flex: 1,
                   minWidth: '120px',
-                  padding: '8px 10px',
-                  borderRadius: '8px',
-                  border: scope === opt.id ? '1.5px solid #4b9dc8' : '1px solid var(--border)',
-                  background: scope === opt.id ? 'rgba(14,165,233,0.16)' : 'transparent',
-                  color: scope === opt.id ? '#4b9dc8' : 'var(--text-muted)',
-                  fontWeight: 800,
+                  padding: '7px 10px',
+                  borderRadius: '999px',
+                  border: scope === opt.id ? '1px solid rgba(110, 152, 194, 0.38)' : '1px solid rgba(255,255,255,0.08)',
+                  background: scope === opt.id ? 'rgba(75, 118, 160, 0.14)' : 'transparent',
+                  color: scope === opt.id ? '#a9c0d8' : 'var(--text-muted)',
+                  fontWeight: 700,
                   fontSize: '12px',
                   cursor: 'pointer',
                 }}
@@ -513,13 +514,13 @@ export default function AdminClassFeedbackPage() {
               disabled={saving}
               onClick={handlePostNote}
               style={{
-                padding: '9px 18px',
-                borderRadius: '10px',
-                border: 'none',
-                background: '#3b6699',
-                color: '#ffffff',
-                fontWeight: 900,
-                fontSize: '13px',
+                padding: '8px 18px',
+                borderRadius: '999px',
+                border: '1px solid rgba(110, 152, 194, 0.38)',
+                background: '#27384d',
+                color: '#cbd7e3',
+                fontWeight: 700,
+                fontSize: '12.5px',
                 cursor: saving ? 'wait' : 'pointer',
               }}
             >
@@ -530,17 +531,17 @@ export default function AdminClassFeedbackPage() {
 
         {/* Live Parent Check-In Stats Strip */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '14px' }}>
-          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px', textAlign: 'center' }}>
-            <div style={{ fontSize: '20px', fontWeight: 900, color: '#2aa66a' }}>{confirmedCount}/{batchStudents.length}</div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700 }}>Parents Confirmed</div>
+          <div className="liquid-glass-card" style={{ borderRadius: '12px', padding: '10px', textAlign: 'center' }}>
+            <div style={{ fontSize: '19px', fontWeight: 800, color: '#58a380' }}>{confirmedCount}/{batchStudents.length}</div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Parents Confirmed</div>
           </div>
-          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px', textAlign: 'center' }}>
-            <div style={{ fontSize: '20px', fontWeight: 900, color: helpCount > 0 ? '#e07070' : 'var(--text)' }}>{helpCount}</div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700 }}>Help Requested</div>
+          <div className="liquid-glass-card" style={{ borderRadius: '12px', padding: '10px', textAlign: 'center' }}>
+            <div style={{ fontSize: '19px', fontWeight: 800, color: helpCount > 0 ? '#c47a7a' : 'var(--text)' }}>{helpCount}</div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Help Requested</div>
           </div>
-          <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px', textAlign: 'center' }}>
-            <div style={{ fontSize: '20px', fontWeight: 900, color: '#5a87ba' }}>{batchNotes.length}</div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700 }}>Notes Posted</div>
+          <div className="liquid-glass-card" style={{ borderRadius: '12px', padding: '10px', textAlign: 'center' }}>
+            <div style={{ fontSize: '19px', fontWeight: 800, color: '#789aba' }}>{batchNotes.length}</div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Notes Posted</div>
           </div>
         </div>
 

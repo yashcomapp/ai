@@ -7,6 +7,7 @@ import { CLASS_FEEDBACK_PRESETS, FeedbackScope, FeedbackSentiment } from '@/lib/
 import { getStudentMode } from '@/types/user.types';
 import { invalidateDailyLoopFeedbackCache, invalidateDailyLoopStudentCache } from '@/lib/dailyLoopServer';
 import { ReportCacheManager } from '@/lib/reportCache';
+import { sortBatchesAscending } from '@/lib/batchUtils';
 
 export const dynamic = 'force-dynamic';
 
@@ -57,8 +58,8 @@ export async function GET(req: NextRequest) {
       overridesByStudent.set(d.id, d.data());
     });
 
-    const batches = batchesSnap.docs
-      .map((d) => {
+    const batches = sortBatchesAscending(
+      batchesSnap.docs.map((d) => {
         const data = d.data() as any;
         return {
           id: d.id,
@@ -66,7 +67,7 @@ export async function GET(req: NextRequest) {
           className: String(data.className || data.class || ''),
         };
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
+    );
 
     // Exclude inactive and limited-mode students (SSOT Rule 2C + mode policy)
     const students = studentsSnap.docs
