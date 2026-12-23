@@ -230,6 +230,8 @@ export interface ParentQuotientParams {
   teacherFollowupNegative: number;
   hasTeacherHistory: boolean;
   missedStreak: number;
+  teacherOverride50?: number | null;
+  teacherOverrideNote?: string;
 }
 
 function clamp(num: number, min: number, max: number): number {
@@ -340,13 +342,17 @@ export function computeParentQuotient(params: ParentQuotientParams): DualQuotien
   const system100 = clamp(Math.round(consistencyRatio * 75 + timelyRatio * 25), 0, 100);
 
   let teacher50: number | null = null;
-  if (params.hasTeacherHistory) {
+  if (typeof params.teacherOverride50 === 'number') {
+    teacher50 = clamp(Math.round(params.teacherOverride50), 0, 50);
+  } else if (params.hasTeacherHistory) {
     const responseBase = Math.round(consistencyRatio * 34);
     const delta = (params.teacherFollowupPositive * 3) - (params.teacherFollowupNegative * 4);
     teacher50 = clamp(responseBase + 8 + delta, 5, 50);
   }
 
-  const detailLine = `${checkedInDays}/${expectedDays} din check-in`;
+  const detailLine = params.teacherOverrideNote
+    ? params.teacherOverrideNote
+    : `${checkedInDays}/${expectedDays} din check-in`;
   const base = computeDualQuotient(system100, teacher50, 'pq', detailLine);
   return {
     ...base,

@@ -37,7 +37,7 @@ export async function GET(req: NextRequest) {
 
     const dateKey = searchParams.get('date') || getDateKeyIST(new Date());
 
-    const [batchesSnap, studentsSnap, notesSnap, checkInsSnap] = await Promise.all([
+    const [batchesSnap, studentsSnap, notesSnap, checkInsSnap, overridesSnap] = await Promise.all([
       adminDb.collection('batches').select('name', 'batchName', 'className', 'class').get(),
       adminDb.collection('users')
         .where('role', '==', 'student')
@@ -49,7 +49,13 @@ export async function GET(req: NextRequest) {
       adminDb.collection('parentDailyCheckIns')
         .where('dateKeyIST', '==', dateKey)
         .get(),
+      adminDb.collection('teacherQuotientOverrides').get().catch(() => ({ docs: [] as any[] })),
     ]);
+
+    const overridesByStudent = new Map<string, any>();
+    overridesSnap.docs.forEach((d: any) => {
+      overridesByStudent.set(d.id, d.data());
+    });
 
     const batches = batchesSnap.docs
       .map((d) => {
@@ -76,6 +82,9 @@ export async function GET(req: NextRequest) {
           ? dlCached.sq.total
           : (typeof lqCached?.quotient?.score === 'number' ? Math.round(lqCached.quotient.score) : (typeof lqCached?.score === 'number' ? Math.round(lqCached.score) : null));
         const pqScore = typeof dlCached?.pq?.total === 'number' ? dlCached.pq.total : null;
+        const ov = overridesByStudent.get(sc) || null;
+        const teacherSQ50 = typeof ov?.teacherSQ50 === 'number' ? ov.teacherSQ50 : null;
+        const teacherPQ50 = typeof ov?.teacherPQ50 === 'number' ? ov.teacherPQ50 : null;
         return {
           studentCode: sc,
           name: String(data.name || data.displayName || 'Student'),
@@ -83,6 +92,10 @@ export async function GET(req: NextRequest) {
           studentMode: mode,
           sq: sqScore,
           pq: pqScore,
+          teacherSQ50,
+          teacherPQ50,
+          teacherSQNote: String(ov?.teacherSQNote || ''),
+          teacherPQNote: String(ov?.teacherPQNote || ''),
           batchIds: Array.isArray(data.batchIds) ? data.batchIds.filter(Boolean) : (data.batchId ? [data.batchId] : []),
         };
       })
@@ -246,6 +259,60 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ ok: true, checkInId });
   } catch (error: any) {
     console.error('PATCH /api/admin/class-feedback error:', error);
+    return NextResponse.json({ message: error?.message || 'Internal Server Error' }, { status: 500 });
+  }
+}
+
+export async function PUT(req: NextRequest) {
+  try {
+    const adminAuth = await verifyRole(req, 'admin');
+    if (!adminAuth) {
+      return NextResponse.json({ message: 'Unauthorized. Admin role required.' }, { status: 403 });
+    }
+
+    const body = await req.json();
+    const studentCode = String(body?.studentCode || '').trim();
+    if (!studentCode) {
+      return NextResponse.json({ message: 'studentCode is required.' }, { status: 400 });
+    }
+
+    const clamp50 = (val: any): number | null => {
+      if (val === null || val === undefined || val === '') return null;
+      const n = Number(val);
+      if (!Number.isFinite(n)) return null;
+      return Math.max(0, Math.min(50, Math.round(n)));
+    };
+
+    const teacherSQ50 = clamp50(body?.teacherSQ50);
+    const teacherPQ50 = clamp50(body?.teacherPQ50);
+    const teacherSQNote = String(body?.teacherSQNote || '').trim().slice(0, 200);
+    const teacherPQNote = String(body?.teacherPQNote || '').trim().slice(0, 200);
+
+    await adminDb.collection('teacherQuotientOverrides').doc(studentCode).set(
+      {
+        studentCode,
+        teacherSQ50,
+        teacherPQ50,
+        teacherSQNote,
+        teacherPQNote,
+        updatedBy: adminAuth.userData?.name || adminAuth.userData?.email || 'Teacher',
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    invalidateDailyLoopStudentCache(studentCode);
+
+    return NextResponse.json({
+      ok: true,
+      studentCode,
+      teacherSQ50,
+      teacherPQ50,
+      teacherSQNote,
+      teacherPQNote,
+    });
+  } catch (error: any) {
+    console.error('PUT /api/admin/class-feedback error:', error);
     return NextResponse.json({ message: error?.message || 'Internal Server Error' }, { status: 500 });
   }
 }

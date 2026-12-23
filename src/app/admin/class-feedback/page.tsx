@@ -20,6 +20,10 @@ interface StudentItem {
   studentMode?: 'regular' | 'autonomous' | 'limited';
   sq?: number | null;
   pq?: number | null;
+  teacherSQ50?: number | null;
+  teacherPQ50?: number | null;
+  teacherSQNote?: string;
+  teacherPQNote?: string;
   batchIds: string[];
 }
 
@@ -84,6 +88,65 @@ export default function AdminClassFeedbackPage() {
     name: '',
     url: null,
   });
+
+  // Manual Teacher SQ & PQ rating modal (0-50 personal observation overrides)
+  const [ratingTarget, setRatingTarget] = useState<StudentItem | null>(null);
+  const [editTeacherSQ, setEditTeacherSQ] = useState<string>('');
+  const [editTeacherPQ, setEditTeacherPQ] = useState<string>('');
+  const [editSQNote, setEditSQNote] = useState<string>('');
+  const [editPQNote, setEditPQNote] = useState<string>('');
+  const [savingRating, setSavingRating] = useState(false);
+
+  const openRatingModal = (s: StudentItem) => {
+    setRatingTarget(s);
+    setEditTeacherSQ(typeof s.teacherSQ50 === 'number' ? String(s.teacherSQ50) : '');
+    setEditTeacherPQ(typeof s.teacherPQ50 === 'number' ? String(s.teacherPQ50) : '');
+    setEditSQNote(s.teacherSQNote || '');
+    setEditPQNote(s.teacherPQNote || '');
+  };
+
+  const handleSaveRatings = async () => {
+    if (!firebaseUser || !ratingTarget) return;
+    setSavingRating(true);
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch('/api/admin/class-feedback', {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          studentCode: ratingTarget.studentCode,
+          teacherSQ50: editTeacherSQ === '' ? null : Number(editTeacherSQ),
+          teacherPQ50: editTeacherPQ === '' ? null : Number(editTeacherPQ),
+          teacherSQNote: editSQNote.trim(),
+          teacherPQNote: editPQNote.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.message || 'Failed to save ratings');
+      setStudents((prev) =>
+        prev.map((st) =>
+          st.studentCode === ratingTarget.studentCode
+            ? {
+                ...st,
+                teacherSQ50: json.teacherSQ50,
+                teacherPQ50: json.teacherPQ50,
+                teacherSQNote: json.teacherSQNote,
+                teacherPQNote: json.teacherPQNote,
+              }
+            : st
+        )
+      );
+      showToast(`Saved teacher SQ/PQ observation for ${ratingTarget.name}`);
+      setRatingTarget(null);
+    } catch (e: any) {
+      showToast(e?.message || 'Error saving ratings', 'err');
+    } finally {
+      setSavingRating(false);
+    }
+  };
 
   const showToast = (msg: string, type: 'ok' | 'err' = 'ok') => {
     setToast({ msg, type });
@@ -601,17 +664,19 @@ export default function AdminClassFeedbackPage() {
                       {scope !== 'batch' && (
                         <input type="checkbox" checked={isSelected} readOnly style={{ width: '14px', height: '14px', flexShrink: 0 }} />
                       )}
-                      <span
-                        title={`SQ: ${s.sq ?? '—'} | PQ: ${s.pq ?? '—'}`}
-                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0, fontSize: '10px', fontWeight: 800 }}
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); openRatingModal(s); }}
+                        title="Click to enter your manual Teacher SQ & PQ observation (0–50)"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0, fontSize: '10px', fontWeight: 800, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
                       >
-                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.09)', color: sqColor }}>
-                          SQ {s.sq ?? '—'}
+                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherSQ50 === 'number' ? 'rgba(42,166,106,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherSQ50 === 'number' ? 'rgba(42,166,106,0.35)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherSQ50 === 'number' ? '#2aa66a' : sqColor }}>
+                          SQ {typeof s.teacherSQ50 === 'number' ? `${s.teacherSQ50}/50` : (s.sq ?? '—')}
                         </span>
-                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.09)', color: pqColor }}>
-                          PQ {s.pq ?? '—'}
+                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherPQ50 === 'number' ? 'rgba(75,157,200,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherPQ50 === 'number' ? 'rgba(75,157,200,0.35)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherPQ50 === 'number' ? '#4b9dc8' : pqColor }}>
+                          PQ {typeof s.teacherPQ50 === 'number' ? `${s.teacherPQ50}/50` : (s.pq ?? '—')}
                         </span>
-                      </span>
+                      </button>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {s.name}
@@ -785,6 +850,180 @@ export default function AdminClassFeedbackPage() {
             >
               Close
             </button>
+          </div>
+        </div>
+      )}
+      {/* Manual Teacher SQ & PQ Observation Modal */}
+      {ratingTarget && (
+        <div
+          onClick={() => setRatingTarget(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.72)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+            zIndex: 9999,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="liquid-glass-card"
+            style={{
+              borderRadius: '16px',
+              padding: '16px',
+              maxWidth: '400px',
+              width: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '12px',
+            }}
+          >
+            <div>
+              <h3 style={{ fontSize: '15px', fontWeight: 900, margin: 0, color: 'var(--text)' }}>
+                Teacher Observation — {ratingTarget.name}
+              </h3>
+              <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                Your manual rating (0–50) overrides automatic tags for the Teacher half of SQ & PQ.
+              </div>
+            </div>
+
+            {/* Teacher SQ */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 800 }}>
+                <span style={{ color: '#2aa66a' }}>Teacher SQ (0–50)</span>
+                <span style={{ color: 'var(--text)' }}>{editTeacherSQ === '' ? 'Auto' : `${editTeacherSQ}/50`}</span>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {[45, 38, 30, 20, 10].map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setEditTeacherSQ(String(v))}
+                    className="liquid-glass-pill"
+                    style={{
+                      padding: '4px 10px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      color: editTeacherSQ === String(v) ? '#2aa66a' : 'var(--text)',
+                      borderColor: editTeacherSQ === String(v) ? 'rgba(42,166,106,0.5)' : undefined,
+                    }}
+                  >
+                    {v}
+                  </button>
+                ))}
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={editTeacherSQ}
+                  onChange={(e) => setEditTeacherSQ(e.target.value)}
+                  placeholder="0-50"
+                  className="liquid-glass-pill"
+                  style={{ width: '68px', padding: '4px 8px', fontSize: '11.5px', color: 'var(--text)', outline: 'none' }}
+                />
+              </div>
+              <input
+                type="text"
+                value={editSQNote}
+                onChange={(e) => setEditSQNote(e.target.value)}
+                placeholder="Optional SQ observation note..."
+                style={{
+                  width: '100%',
+                  padding: '6px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg)',
+                  color: 'var(--text)',
+                  fontSize: '11.5px',
+                }}
+              />
+            </div>
+
+            {/* Teacher PQ */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 800 }}>
+                <span style={{ color: '#4b9dc8' }}>Teacher PQ (0–50)</span>
+                <span style={{ color: 'var(--text)' }}>{editTeacherPQ === '' ? 'Auto' : `${editTeacherPQ}/50`}</span>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                {[45, 38, 30, 20, 10].map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setEditTeacherPQ(String(v))}
+                    className="liquid-glass-pill"
+                    style={{
+                      padding: '4px 10px',
+                      fontSize: '11px',
+                      fontWeight: 700,
+                      cursor: 'pointer',
+                      color: editTeacherPQ === String(v) ? '#4b9dc8' : 'var(--text)',
+                      borderColor: editTeacherPQ === String(v) ? 'rgba(75,157,200,0.5)' : undefined,
+                    }}
+                  >
+                    {v}
+                  </button>
+                ))}
+                <input
+                  type="number"
+                  min={0}
+                  max={50}
+                  value={editTeacherPQ}
+                  onChange={(e) => setEditTeacherPQ(e.target.value)}
+                  placeholder="0-50"
+                  className="liquid-glass-pill"
+                  style={{ width: '68px', padding: '4px 8px', fontSize: '11.5px', color: 'var(--text)', outline: 'none' }}
+                />
+              </div>
+              <input
+                type="text"
+                value={editPQNote}
+                onChange={(e) => setEditPQNote(e.target.value)}
+                placeholder="Optional PQ observation note..."
+                style={{
+                  width: '100%',
+                  padding: '6px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid var(--border)',
+                  background: 'var(--bg)',
+                  color: 'var(--text)',
+                  fontSize: '11.5px',
+                }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
+              <button
+                type="button"
+                onClick={() => setRatingTarget(null)}
+                className="liquid-glass-pill"
+                style={{ flex: 1, padding: '8px', fontSize: '12px', fontWeight: 700, color: 'var(--text)', cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={savingRating}
+                onClick={handleSaveRatings}
+                style={{
+                  flex: 2,
+                  padding: '8px',
+                  borderRadius: '999px',
+                  border: 'none',
+                  background: '#3b6699',
+                  color: '#ffffff',
+                  fontSize: '12px',
+                  fontWeight: 800,
+                  cursor: savingRating ? 'wait' : 'pointer',
+                }}
+              >
+                {savingRating ? 'Saving...' : 'Save Observation'}
+              </button>
+            </div>
           </div>
         </div>
       )}

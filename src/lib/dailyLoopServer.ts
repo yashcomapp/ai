@@ -105,6 +105,7 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
     examsTodaySnap,
     attemptsSnap,
     sqResult,
+    overrideSnap,
   ] = await Promise.all([
     getCachedFeedbackDocs30d(start30Key, todayKey),
     adminDb.collection('parentDailyCheckIns')
@@ -135,6 +136,7 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
       .get()
       .catch(() => ({ docs: [] as any[] })),
     QuotientService.calculateStudentQuotient(student.studentCode, 'monthly').catch(() => null),
+    adminDb.collection('teacherQuotientOverrides').doc(student.studentCode).get().catch(() => null),
   ]);
 
   const allNotes30d: DailyClassNoteItem[] = [];
@@ -307,13 +309,19 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
     }
   }
 
+  const overrideData = overrideSnap?.exists ? (overrideSnap.data() as any) : null;
+  const manualSQ50 = typeof overrideData?.teacherSQ50 === 'number' ? overrideData.teacherSQ50 : null;
+  const manualPQ50 = typeof overrideData?.teacherPQ50 === 'number' ? overrideData.teacherPQ50 : null;
+
   const systemSQ100 = Number(sqResult?.overallQuotient ?? 0);
   const teacherSQInfo = computeRollingTeacherSQ(allNotes30d);
   const sq = computeDualQuotient(
     systemSQ100,
-    teacherSQInfo.teacher50,
+    manualSQ50 !== null ? manualSQ50 : teacherSQInfo.teacher50,
     'sq',
-    teacherSQInfo.tagCount > 0 ? `${teacherSQInfo.tagCount} class notes (30d)` : undefined
+    manualSQ50 !== null
+      ? (overrideData?.teacherSQNote ? String(overrideData.teacherSQNote) : 'Teacher manual rating')
+      : (teacherSQInfo.tagCount > 0 ? `${teacherSQInfo.tagCount} class notes (30d)` : undefined)
   );
 
   const hasTeacherPQHistory = noteDaysSet.size > 0 || hasTeacherAckAny || teacherFollowupPositive > 0 || teacherFollowupNegative > 0;
@@ -325,6 +333,8 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
     teacherFollowupNegative,
     hasTeacherHistory: hasTeacherPQHistory,
     missedStreak,
+    teacherOverride50: manualPQ50,
+    teacherOverrideNote: manualPQ50 !== null && overrideData?.teacherPQNote ? String(overrideData.teacherPQNote) : undefined,
   });
 
   const coachingPrompt = buildHinglishCoachingPrompt({
