@@ -73,7 +73,7 @@ async function getCachedFeedbackDocs30d(start30Key: string, todayKey: string): P
 }
 
 /**
- * Single Source of Truth (SSOT) builder for Daily Live Feedback + 50/50 SQ & PQ payload.
+ * Single Source of Truth (SSOT) builder for Daily Live Feedback + 30/70 SQ & PQ payload.
  * Shared by both `/api/parent/daily-loop` (regular) and `/api/student/daily-loop` (autonomous).
  * Strictly backed by in-memory caching (Rule U: zero extra Firestore cost on repeated loads).
  */
@@ -310,16 +310,21 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
   }
 
   const overrideData = overrideSnap?.exists ? (overrideSnap.data() as any) : null;
-  const manualSQ50 = typeof overrideData?.teacherSQ50 === 'number' ? overrideData.teacherSQ50 : null;
-  const manualPQ50 = typeof overrideData?.teacherPQ50 === 'number' ? overrideData.teacherPQ50 : null;
+  // Support new 0-70 fields and cleanly scale legacy 0-50 docs if present
+  const manualSQ70 = typeof overrideData?.teacherSQ === 'number'
+    ? overrideData.teacherSQ
+    : (typeof overrideData?.teacherSQ50 === 'number' ? Math.round((overrideData.teacherSQ50 * 70) / 50) : null);
+  const manualPQ70 = typeof overrideData?.teacherPQ === 'number'
+    ? overrideData.teacherPQ
+    : (typeof overrideData?.teacherPQ50 === 'number' ? Math.round((overrideData.teacherPQ50 * 70) / 50) : null);
 
   const systemSQ100 = Number(sqResult?.overallQuotient ?? 0);
   const teacherSQInfo = computeRollingTeacherSQ(allNotes30d);
   const sq = computeDualQuotient(
     systemSQ100,
-    manualSQ50 !== null ? manualSQ50 : teacherSQInfo.teacher50,
+    manualSQ70 !== null ? manualSQ70 : teacherSQInfo.teacher70,
     'sq',
-    manualSQ50 !== null
+    manualSQ70 !== null
       ? (overrideData?.teacherSQNote ? String(overrideData.teacherSQNote) : 'Teacher manual rating')
       : (teacherSQInfo.tagCount > 0 ? `${teacherSQInfo.tagCount} class notes (30d)` : undefined)
   );
@@ -333,8 +338,8 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
     teacherFollowupNegative,
     hasTeacherHistory: hasTeacherPQHistory,
     missedStreak,
-    teacherOverride50: manualPQ50,
-    teacherOverrideNote: manualPQ50 !== null && overrideData?.teacherPQNote ? String(overrideData.teacherPQNote) : undefined,
+    teacherOverride70: manualPQ70,
+    teacherOverrideNote: manualPQ70 !== null && overrideData?.teacherPQNote ? String(overrideData.teacherPQNote) : undefined,
   });
 
   const coachingPrompt = buildHinglishCoachingPrompt({

@@ -65,8 +65,8 @@ function QuotientHeroCard({
   subtitle?: string;
   q: DualQuotientResult & { detailLine?: string };
 }) {
-  const sysPct = q.teacherPending ? 100 : Math.min(100, Math.round((q.system50 / 50) * 100));
-  const tchPct = q.teacherPending ? 0 : Math.min(100, Math.round(((q.teacher50 ?? 0) / 50) * 100));
+  const sysWidthPct = q.teacherPending ? Math.min(100, q.total) : Math.min(30, q.system30);
+  const tchWidthPct = q.teacherPending ? 0 : Math.min(70, q.teacher70 ?? 0);
 
   return (
     <div
@@ -105,11 +105,11 @@ function QuotientHeroCard({
         <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>/ 100</span>
       </div>
 
-      {/* Equal 50/50 Split Bar */}
+      {/* 30/70 Split Bar (30% System + 70% Teacher) */}
       <div style={{ display: 'flex', gap: '3px', height: '6px', borderRadius: '999px', overflow: 'hidden', background: 'rgba(148,163,184,0.2)' }}>
-        <div style={{ width: `${sysPct / (q.teacherPending ? 1 : 2)}%`, background: '#5a87ba', borderRadius: '999px' }} />
+        <div style={{ width: `${sysWidthPct}%`, background: '#5a87ba', borderRadius: '999px' }} />
         {!q.teacherPending && (
-          <div style={{ width: `${tchPct / 2}%`, background: '#2aa66a', borderRadius: '999px' }} />
+          <div style={{ width: `${tchWidthPct}%`, background: '#2aa66a', borderRadius: '999px' }} />
         )}
       </div>
 
@@ -118,8 +118,8 @@ function QuotientHeroCard({
           <span>System-based • Teacher input pending</span>
         ) : (
           <>
-            <span style={{ color: '#5a87ba' }}>System: {q.system50}/50</span>
-            <span style={{ color: '#2aa66a' }}>Teacher: {q.teacher50}/50</span>
+            <span style={{ color: '#5a87ba' }}>System: {q.system30}/30</span>
+            <span style={{ color: '#2aa66a' }}>Teacher: {q.teacher70}/70</span>
           </>
         )}
       </div>
@@ -465,7 +465,7 @@ export function ParentDailyLoopCard({
           <span>{PARENT_CHECKIN_WINDOW.label}</span>
         </div>
       )}
-      {/* 1. Hero Dual Quotient Cards (Equal 50/50 System + Teacher) */}
+      {/* 1. Hero Dual Quotient Cards (30% System + 70% Teacher) */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '10px' }}>
         <QuotientHeroCard
           title="Student Quotient (SQ)"

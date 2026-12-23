@@ -21,8 +21,8 @@ interface StudentItem {
   sq?: number | null;
   systemSQ100?: number | null;
   pq?: number | null;
-  teacherSQ50?: number | null;
-  teacherPQ50?: number | null;
+  teacherSQ?: number | null;
+  teacherPQ?: number | null;
   teacherSQNote?: string;
   teacherPQNote?: string;
   batchIds: string[];
@@ -100,8 +100,8 @@ export default function AdminClassFeedbackPage() {
 
   const openRatingModal = (s: StudentItem) => {
     setRatingTarget(s);
-    setEditTeacherSQ(typeof s.teacherSQ50 === 'number' ? String(s.teacherSQ50) : '');
-    setEditTeacherPQ(typeof s.teacherPQ50 === 'number' ? String(s.teacherPQ50) : '');
+    setEditTeacherSQ(typeof s.teacherSQ === 'number' ? String(s.teacherSQ) : '');
+    setEditTeacherPQ(typeof s.teacherPQ === 'number' ? String(s.teacherPQ) : '');
     setEditSQNote(s.teacherSQNote || '');
     setEditPQNote(s.teacherPQNote || '');
   };
@@ -119,8 +119,8 @@ export default function AdminClassFeedbackPage() {
         },
         body: JSON.stringify({
           studentCode: ratingTarget.studentCode,
-          teacherSQ50: editTeacherSQ === '' ? null : Number(editTeacherSQ),
-          teacherPQ50: editTeacherPQ === '' ? null : Number(editTeacherPQ),
+          teacherSQ: editTeacherSQ === '' ? null : Number(editTeacherSQ),
+          teacherPQ: editTeacherPQ === '' ? null : Number(editTeacherPQ),
           teacherSQNote: editSQNote.trim(),
           teacherPQNote: editPQNote.trim(),
         }),
@@ -128,17 +128,21 @@ export default function AdminClassFeedbackPage() {
       const json = await res.json();
       if (!res.ok) throw new Error(json.message || 'Failed to save ratings');
       setStudents((prev) =>
-        prev.map((st) =>
-          st.studentCode === ratingTarget.studentCode
-            ? {
-                ...st,
-                teacherSQ50: json.teacherSQ50,
-                teacherPQ50: json.teacherPQ50,
-                teacherSQNote: json.teacherSQNote,
-                teacherPQNote: json.teacherPQNote,
-              }
-            : st
-        )
+        prev.map((st) => {
+          if (st.studentCode !== ratingTarget.studentCode) return st;
+          const sys30 = st.systemSQ100 != null ? Math.round(st.systemSQ100 * 0.30) : null;
+          const nextSQ = sys30 !== null && typeof json.teacherSQ === 'number'
+            ? Math.max(0, Math.min(100, sys30 + json.teacherSQ))
+            : st.sq;
+          return {
+            ...st,
+            sq: nextSQ,
+            teacherSQ: json.teacherSQ,
+            teacherPQ: json.teacherPQ,
+            teacherSQNote: json.teacherSQNote,
+            teacherPQNote: json.teacherPQNote,
+          };
+        })
       );
       showToast(`Saved teacher SQ/PQ observation for ${ratingTarget.name}`);
       setRatingTarget(null);
@@ -669,14 +673,14 @@ export default function AdminClassFeedbackPage() {
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); openRatingModal(s); }}
-                        title="Click to enter your manual Teacher SQ & PQ observation (0–50)"
+                        title="Click to enter your manual Teacher SQ & PQ observation (0–70)"
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0, fontSize: '10px', fontWeight: 800, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
                       >
-                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherSQ50 === 'number' ? 'rgba(74,158,116,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherSQ50 === 'number' ? 'rgba(74,158,116,0.32)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherSQ50 === 'number' ? '#58a380' : sqColor }}>
+                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherSQ === 'number' ? 'rgba(74,158,116,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherSQ === 'number' ? 'rgba(74,158,116,0.32)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherSQ === 'number' ? '#58a380' : sqColor }}>
                           SQ {s.sq ?? (s.systemSQ100 ?? '—')}
                         </span>
-                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherPQ50 === 'number' ? 'rgba(93,150,181,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherPQ50 === 'number' ? 'rgba(93,150,181,0.32)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherPQ50 === 'number' ? '#789aba' : pqColor }}>
-                          PQ {typeof s.teacherPQ50 === 'number' ? `${s.teacherPQ50}/50` : (s.pq ?? '—')}
+                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherPQ === 'number' ? 'rgba(93,150,181,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherPQ === 'number' ? 'rgba(93,150,181,0.32)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherPQ === 'number' ? '#789aba' : pqColor }}>
+                          PQ {typeof s.teacherPQ === 'number' ? `${s.teacherPQ}/70` : (s.pq ?? '—')}
                         </span>
                       </button>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -888,21 +892,21 @@ export default function AdminClassFeedbackPage() {
                 Teacher Observation — {ratingTarget.name}
               </h3>
               <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                Your manual rating (0–50) overrides automatic tags for the Teacher half of SQ & PQ.
+                Your manual rating (0–70) overrides automatic tags for the Teacher part (70% Teacher + 30% System).
               </div>
             </div>
 
             {/* Teacher SQ */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 800 }}>
-                <span style={{ color: '#58a380' }}>Teacher SQ (0–50)</span>
+                <span style={{ color: '#58a380' }}>Teacher SQ (0–70)</span>
                 <span style={{ color: 'var(--text)' }}>
-                  {ratingTarget.systemSQ100 != null ? `System: ${Math.round(ratingTarget.systemSQ100 * 0.5)}/50 • ` : ''}
-                  {editTeacherSQ === '' ? 'Teacher: Auto' : `Teacher: ${editTeacherSQ}/50`}
+                  {ratingTarget.systemSQ100 != null ? `System: ${Math.round(ratingTarget.systemSQ100 * 0.30)}/30 • ` : ''}
+                  {editTeacherSQ === '' ? 'Teacher: Auto' : `Teacher: ${editTeacherSQ}/70`}
                 </span>
               </div>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {[45, 38, 30, 25, 20, 10, 0].map((v) => (
+                {[65, 55, 45, 35, 25, 10, 0].map((v) => (
                   <button
                     key={v}
                     type="button"
@@ -923,10 +927,10 @@ export default function AdminClassFeedbackPage() {
                 <input
                   type="number"
                   min={0}
-                  max={50}
+                  max={70}
                   value={editTeacherSQ}
                   onChange={(e) => setEditTeacherSQ(e.target.value)}
-                  placeholder="0-50"
+                  placeholder="0-70"
                   className="liquid-glass-pill"
                   style={{ width: '68px', padding: '4px 8px', fontSize: '11.5px', color: 'var(--text)', outline: 'none' }}
                 />
@@ -951,11 +955,11 @@ export default function AdminClassFeedbackPage() {
             {/* Teacher PQ */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 800 }}>
-                <span style={{ color: '#4b9dc8' }}>Teacher PQ (0–50)</span>
-                <span style={{ color: 'var(--text)' }}>{editTeacherPQ === '' ? 'Auto' : `${editTeacherPQ}/50`}</span>
+                <span style={{ color: '#4b9dc8' }}>Teacher PQ (0–70)</span>
+                <span style={{ color: 'var(--text)' }}>{editTeacherPQ === '' ? 'Auto' : `${editTeacherPQ}/70`}</span>
               </div>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {[45, 38, 30, 25, 20, 10, 0].map((v) => (
+                {[65, 55, 45, 35, 25, 10, 0].map((v) => (
                   <button
                     key={v}
                     type="button"
@@ -976,10 +980,10 @@ export default function AdminClassFeedbackPage() {
                 <input
                   type="number"
                   min={0}
-                  max={50}
+                  max={70}
                   value={editTeacherPQ}
                   onChange={(e) => setEditTeacherPQ(e.target.value)}
-                  placeholder="0-50"
+                  placeholder="0-70"
                   className="liquid-glass-pill"
                   style={{ width: '68px', padding: '4px 8px', fontSize: '11.5px', color: 'var(--text)', outline: 'none' }}
                 />

@@ -83,17 +83,21 @@ export async function GET(req: NextRequest) {
         const bulkEntry = bulkLqMap && bulkLqMap[sc] ? bulkLqMap[sc] : null;
         const systemSQ100 = typeof bulkEntry?.overallQuotient === 'number'
           ? Math.round(bulkEntry.overallQuotient)
-          : (typeof dlCached?.sq?.system50 === 'number' ? Math.round(dlCached.sq.system50 * 2) : null);
+          : (typeof dlCached?.sq?.system30 === 'number' ? Math.round((dlCached.sq.system30 * 100) / 30) : null);
         const sqScore = typeof dlCached?.sq?.total === 'number'
           ? dlCached.sq.total
           : systemSQ100;
         const pqScore = typeof dlCached?.pq?.total === 'number' ? dlCached.pq.total : null;
         const ov = overridesByStudent.get(sc) || null;
-        const teacherSQ50 = typeof ov?.teacherSQ50 === 'number' ? ov.teacherSQ50 : null;
-        const teacherPQ50 = typeof ov?.teacherPQ50 === 'number' ? ov.teacherPQ50 : null;
-        const systemSQ50 = systemSQ100 !== null ? Math.round(systemSQ100 * 0.5) : null;
-        const combinedSQ = systemSQ50 !== null && teacherSQ50 !== null
-          ? Math.max(0, Math.min(100, systemSQ50 + teacherSQ50))
+        const teacherSQ = typeof ov?.teacherSQ === 'number'
+          ? ov.teacherSQ
+          : (typeof ov?.teacherSQ50 === 'number' ? Math.round((ov.teacherSQ50 * 70) / 50) : null);
+        const teacherPQ = typeof ov?.teacherPQ === 'number'
+          ? ov.teacherPQ
+          : (typeof ov?.teacherPQ50 === 'number' ? Math.round((ov.teacherPQ50 * 70) / 50) : null);
+        const systemSQ30 = systemSQ100 !== null ? Math.round(systemSQ100 * 0.30) : null;
+        const combinedSQ = systemSQ30 !== null && teacherSQ !== null
+          ? Math.max(0, Math.min(100, systemSQ30 + teacherSQ))
           : sqScore;
         return {
           studentCode: sc,
@@ -103,8 +107,8 @@ export async function GET(req: NextRequest) {
           sq: combinedSQ,
           systemSQ100,
           pq: pqScore,
-          teacherSQ50,
-          teacherPQ50,
+          teacherSQ,
+          teacherPQ,
           teacherSQNote: String(ov?.teacherSQNote || ''),
           teacherPQNote: String(ov?.teacherPQNote || ''),
           batchIds: Array.isArray(data.batchIds) ? data.batchIds.filter(Boolean) : (data.batchId ? [data.batchId] : []),
@@ -287,23 +291,23 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ message: 'studentCode is required.' }, { status: 400 });
     }
 
-    const clamp50 = (val: any): number | null => {
+    const clamp70 = (val: any): number | null => {
       if (val === null || val === undefined || val === '') return null;
       const n = Number(val);
       if (!Number.isFinite(n)) return null;
-      return Math.max(0, Math.min(50, Math.round(n)));
+      return Math.max(0, Math.min(70, Math.round(n)));
     };
 
-    const teacherSQ50 = clamp50(body?.teacherSQ50);
-    const teacherPQ50 = clamp50(body?.teacherPQ50);
+    const teacherSQ = clamp70(body?.teacherSQ ?? body?.teacherSQ50);
+    const teacherPQ = clamp70(body?.teacherPQ ?? body?.teacherPQ50);
     const teacherSQNote = String(body?.teacherSQNote || '').trim().slice(0, 200);
     const teacherPQNote = String(body?.teacherPQNote || '').trim().slice(0, 200);
 
     await adminDb.collection('teacherQuotientOverrides').doc(studentCode).set(
       {
         studentCode,
-        teacherSQ50,
-        teacherPQ50,
+        teacherSQ,
+        teacherPQ,
         teacherSQNote,
         teacherPQNote,
         updatedBy: adminAuth.userData?.name || adminAuth.userData?.email || 'Teacher',
@@ -317,8 +321,8 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       studentCode,
-      teacherSQ50,
-      teacherPQ50,
+      teacherSQ,
+      teacherPQ,
       teacherSQNote,
       teacherPQNote,
     });

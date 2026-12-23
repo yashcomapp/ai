@@ -2,7 +2,8 @@
  * Single Source of Truth (SSOT) for:
  * 1. Fixed daily parent feedback window (9:20 PM - 10:20 PM IST)
  * 2. Live in-class feedback presets & parent Hinglish feedback options
- * 3. Rolling 30-day 50/50 Student Quotient (SQ) & Parent Quotient (PQ) helpers
+ * 3. Rolling 30-day 30/70 Student Quotient (SQ) & Parent Quotient (PQ) helpers
+ *    (30% System + 70% Teacher personal observation)
  * 4. Natural Hinglish coaching prompt generator
  */
 
@@ -212,10 +213,13 @@ export interface DailyClassNoteItem {
   createdAt?: string | null;
 }
 
+export const QUOTIENT_SYSTEM_MAX = 30;
+export const QUOTIENT_TEACHER_MAX = 70;
+
 export interface DualQuotientResult {
-  total: number;          // 0-100
-  system50: number;       // 0-50
-  teacher50: number | null; // 0-50 (null if pending)
+  total: number;            // 0-100
+  system30: number;         // 0-30
+  teacher70: number | null; // 0-70 (null if pending)
   teacherPending: boolean;
   tierLabel: string;
   tierColor: string;
@@ -230,7 +234,7 @@ export interface ParentQuotientParams {
   teacherFollowupNegative: number;
   hasTeacherHistory: boolean;
   missedStreak: number;
-  teacherOverride50?: number | null;
+  teacherOverride70?: number | null;
   teacherOverrideNote?: string;
 }
 
@@ -252,13 +256,13 @@ export function getQuotientTier(score: number, kind: 'sq' | 'pq'): { label: stri
 }
 
 /**
- * Rolling 30-day Teacher half (0-50) for Student Quotient from daily live class tags.
- * Starts at a fair neutral baseline (32/50) when tags exist; returns null if zero tags
- * so the UI scales the System half honestly instead of penalizing with 0.
+ * Rolling 30-day Teacher weight (0-70) for Student Quotient from daily live class tags.
+ * Starts at a fair neutral baseline (45/70) when tags exist; returns null if zero tags
+ * so the UI scales the System part honestly instead of penalizing with 0.
  */
 export function computeRollingTeacherSQ(
   notes: Array<{ sentiment?: FeedbackSentiment; weight?: number }>
-): { teacher50: number | null; tagCount: number; positiveCount: number; attentionCount: number } {
+): { teacher70: number | null; tagCount: number; positiveCount: number; attentionCount: number } {
   let positiveCount = 0;
   let attentionCount = 0;
   let netPoints = 0;
@@ -276,33 +280,33 @@ export function computeRollingTeacherSQ(
   }
 
   if (scoredCount === 0) {
-    return { teacher50: null, tagCount: 0, positiveCount: 0, attentionCount: 0 };
+    return { teacher70: null, tagCount: 0, positiveCount: 0, attentionCount: 0 };
   }
 
-  // Smooth bounded score: neutral baseline 32/50, scaled cleanly by rolling net signal
-  const teacher50 = clamp(Math.round(32 + netPoints * 2.5), 8, 50);
-  return { teacher50, tagCount: scoredCount, positiveCount, attentionCount };
+  // Smooth bounded score: neutral baseline 45/70, scaled cleanly by rolling net signal
+  const teacher70 = clamp(Math.round(45 + netPoints * 3.5), 11, QUOTIENT_TEACHER_MAX);
+  return { teacher70, tagCount: scoredCount, positiveCount, attentionCount };
 }
 
 /**
- * Combines System (0-100) and Teacher (0-50) into an equal 50/50 Dual Quotient (0-100).
+ * Combines System (0-100 -> 0-30) and Teacher (0-70) into a 30/70 Dual Quotient (0-100).
  * When teacher input is pending (null), scales System score to 0-100 honestly.
  */
 export function computeDualQuotient(
   systemScore100: number,
-  teacherScore50: number | null,
+  teacherScore70: number | null,
   kind: 'sq' | 'pq',
   detailLine?: string
 ): DualQuotientResult {
   const safeSys100 = clamp(Math.round(Number(systemScore100 || 0)), 0, 100);
-  const system50 = clamp(Math.round(safeSys100 * 0.5), 0, 50);
+  const system30 = clamp(Math.round(safeSys100 * (QUOTIENT_SYSTEM_MAX / 100)), 0, QUOTIENT_SYSTEM_MAX);
 
-  if (teacherScore50 === null || teacherScore50 === undefined) {
+  if (teacherScore70 === null || teacherScore70 === undefined) {
     const tier = getQuotientTier(safeSys100, kind);
     return {
       total: safeSys100,
-      system50,
-      teacher50: null,
+      system30,
+      teacher70: null,
       teacherPending: true,
       tierLabel: tier.label,
       tierColor: tier.color,
@@ -310,13 +314,13 @@ export function computeDualQuotient(
     };
   }
 
-  const safeTeacher50 = clamp(Math.round(teacherScore50), 0, 50);
-  const total = clamp(system50 + safeTeacher50, 0, 100);
+  const safeTeacher70 = clamp(Math.round(teacherScore70), 0, QUOTIENT_TEACHER_MAX);
+  const total = clamp(system30 + safeTeacher70, 0, 100);
   const tier = getQuotientTier(total, kind);
   return {
     total,
-    system50,
-    teacher50: safeTeacher50,
+    system30,
+    teacher70: safeTeacher70,
     teacherPending: false,
     tierLabel: tier.label,
     tierColor: tier.color,
@@ -325,9 +329,9 @@ export function computeDualQuotient(
 }
 
 /**
- * Computes the equal 50/50 Parent Quotient (PQ) over a rolling window.
- * - System half (50 pts): check-in consistency against expected days + timely acknowledgement
- * - Teacher half (50 pts): rolling responsiveness to live class notes + teacher follow-up tags
+ * Computes the 30/70 Parent Quotient (PQ) over a rolling window.
+ * - System part (30 pts): check-in consistency against expected days + timely acknowledgement
+ * - Teacher part (70 pts): manual teacher observation (priority) or rolling responsiveness
  */
 export function computeParentQuotient(params: ParentQuotientParams): DualQuotientResult & {
   checkedInDays: number;
@@ -341,19 +345,19 @@ export function computeParentQuotient(params: ParentQuotientParams): DualQuotien
 
   const system100 = clamp(Math.round(consistencyRatio * 75 + timelyRatio * 25), 0, 100);
 
-  let teacher50: number | null = null;
-  if (typeof params.teacherOverride50 === 'number') {
-    teacher50 = clamp(Math.round(params.teacherOverride50), 0, 50);
+  let teacher70: number | null = null;
+  if (typeof params.teacherOverride70 === 'number') {
+    teacher70 = clamp(Math.round(params.teacherOverride70), 0, QUOTIENT_TEACHER_MAX);
   } else if (params.hasTeacherHistory) {
-    const responseBase = Math.round(consistencyRatio * 34);
-    const delta = (params.teacherFollowupPositive * 3) - (params.teacherFollowupNegative * 4);
-    teacher50 = clamp(responseBase + 8 + delta, 5, 50);
+    const responseBase = Math.round(consistencyRatio * 48);
+    const delta = (params.teacherFollowupPositive * 4) - (params.teacherFollowupNegative * 5);
+    teacher70 = clamp(responseBase + 11 + delta, 7, QUOTIENT_TEACHER_MAX);
   }
 
   const detailLine = params.teacherOverrideNote
     ? params.teacherOverrideNote
     : `${checkedInDays}/${expectedDays} din check-in`;
-  const base = computeDualQuotient(system100, teacher50, 'pq', detailLine);
+  const base = computeDualQuotient(system100, teacher70, 'pq', detailLine);
   return {
     ...base,
     checkedInDays,
