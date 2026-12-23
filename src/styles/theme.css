@@ -117,15 +117,15 @@ html.dark {
     --radius-lg: 18px;
     --radius-pill: 999px;
 
-    /* Liquid Glass Effect Tokens (Neutral Matte Obsidian Charcoal — Curved Frosted Bezel) */
-    --glass-bg: radial-gradient(120% 120% at 50% 0%, rgba(255, 255, 255, 0.07) 0%, rgba(20, 22, 28, 0.56) 45%, rgba(15, 17, 22, 0.72) 100%);
-    --glass-pill-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(20, 22, 28, 0.52) 50%, rgba(255, 255, 255, 0.05) 100%);
-    --glass-border: rgba(255, 255, 255, 0.19);
-    --glass-highlight: inset 0 1px 1px rgba(255, 255, 255, 0.34), inset 0 -1px 1px rgba(255, 255, 255, 0.14), inset 0 0 14px rgba(255, 255, 255, 0.05);
-    --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.48), 0 1px 2px rgba(0, 0, 0, 0.32);
+    /* Liquid Glass Effect Tokens (Soft Low-Glare Matte Obsidian Charcoal) */
+    --glass-bg: radial-gradient(120% 120% at 50% 0%, rgba(255, 255, 255, 0.04) 0%, rgba(20, 22, 28, 0.62) 45%, rgba(15, 17, 22, 0.78) 100%);
+    --glass-pill-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(22, 25, 32, 0.62) 55%, rgba(255, 255, 255, 0.02) 100%);
+    --glass-border: rgba(255, 255, 255, 0.11);
+    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.05), inset 0 0 10px rgba(255, 255, 255, 0.025);
+    --glass-shadow: 0 8px 22px rgba(0, 0, 0, 0.38), 0 1px 2px rgba(0, 0, 0, 0.25);
 
     /* Frosted Liquid Glass Blur */
-    --glass-blur: blur(22px) saturate(160%);
+    --glass-blur: blur(22px) saturate(150%);
 
     /* Layered Soft Natural Drop Shadows */
     --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);

@@ -150,21 +150,16 @@ export default function AdminDashboard() {
                 justifyContent: 'center'
               }}>
                 {/* Chip 1: Batches (Students) */}
-                <div 
+                <div
+                  className="liquid-glass-pill"
                   onClick={() => router.push('/admin/batches')}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    padding: '6px 10px',
-                    background: 'var(--surface-2)',
-                    borderRadius: 'var(--radius-sm)',
+                    padding: '6px 12px',
                     cursor: 'pointer',
-                    transition: 'all 0.18s ease',
-                    border: '1px solid var(--border)'
                   }}
-                  onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
                 >
                   <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     Batches (Students)
@@ -175,21 +170,16 @@ export default function AdminDashboard() {
                 </div>
 
                 {/* Chip 2: Exams - Practice */}
-                <div 
+                <div
+                  className="liquid-glass-pill"
                   onClick={() => router.push('/admin/exams')}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    padding: '6px 10px',
-                    background: 'var(--surface-2)',
-                    borderRadius: 'var(--radius-sm)',
+                    padding: '6px 12px',
                     cursor: 'pointer',
-                    transition: 'all 0.18s ease',
-                    border: '1px solid var(--border)'
                   }}
-                  onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
                 >
                   <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     Exams - Practice
@@ -211,21 +201,16 @@ export default function AdminDashboard() {
                 justifyContent: 'center'
               }}>
                 {/* Chip 1: Chat */}
-                <div 
+                <div
+                  className="liquid-glass-pill"
                   onClick={() => router.push('/admin/chat')}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    padding: '6px 10px',
-                    background: 'var(--surface-2)',
-                    borderRadius: 'var(--radius-sm)',
+                    padding: '6px 12px',
                     cursor: 'pointer',
-                    transition: 'all 0.18s ease',
-                    border: '1px solid var(--border)'
                   }}
-                  onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
                 >
                   <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     Chat
@@ -236,21 +221,16 @@ export default function AdminDashboard() {
                 </div>
 
                 {/* Chip 2: Fees Pending */}
-                <div 
+                <div
+                  className="liquid-glass-pill"
                   onClick={() => router.push('/admin/fees')}
                   style={{
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    padding: '6px 10px',
-                    background: 'var(--surface-2)',
-                    borderRadius: 'var(--radius-sm)',
+                    padding: '6px 12px',
                     cursor: 'pointer',
-                    transition: 'all 0.18s ease',
-                    border: '1px solid var(--border)'
                   }}
-                  onMouseEnter={(e) => { e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.transform = 'translateY(-1px)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
                 >
                   <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
                     Fees Pending
@@ -277,7 +257,7 @@ export default function AdminDashboard() {
                 <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/attendance')}>Attendance Sheet</button>
                 <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/fault-register')}>📋 Fault Register</button>
                 <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/fees')}>Fees Manager</button>
-                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/chat')}>Live Chat Center</button>
+                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/class-feedback')}>📣 Live Feedback</button>
               </div>
             </div>
 
