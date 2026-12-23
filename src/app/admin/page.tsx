@@ -141,12 +141,9 @@ export default function AdminDashboard() {
               marginBottom: '10px'
             }}>
               {/* Card 1: Academic & Attendance Stats */}
-              <div className="card" style={{
-                background: 'var(--surface)',
+              <div className="card card-purple" style={{
                 padding: '8px 10px',
                 borderRadius: 'var(--radius)',
-                border: '1px solid var(--border)',
-                boxShadow: 'var(--shadow-sm)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '6px',
@@ -205,12 +202,9 @@ export default function AdminDashboard() {
               </div>
 
               {/* Card 2: Communication & Accounts Stats */}
-              <div className="card" style={{
-                background: 'var(--surface)',
+              <div className="card card-rose" style={{
                 padding: '8px 10px',
                 borderRadius: 'var(--radius)',
-                border: '1px solid var(--border)',
-                boxShadow: 'var(--shadow-sm)',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '6px',
@@ -269,21 +263,21 @@ export default function AdminDashboard() {
             </div>
 
             {/* Quick Actions Panel */}
-            <div className="card" style={{ background: 'var(--surface)', padding: '10px 12px', borderRadius: 'var(--radius)', border: '1px solid var(--border)', marginBottom: '10px', boxShadow: 'var(--shadow-sm)' }}>
+            <div className="card card-amber" style={{ padding: '10px 12px', borderRadius: 'var(--radius)', marginBottom: '10px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '8px' }}>
                 <h3 style={{ fontSize: '14px', fontWeight: 800, margin: 0, color: 'var(--text)' }}>Quick Actions</h3>
               </div>
               <div className="admin-quick-actions-grid">
-                <button className="btn btn-secondary" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '6px 8px', whiteSpace: 'nowrap', borderRadius: 'var(--radius-sm)', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }} onClick={() => router.push('/admin/exams')}>Exams Scheduler</button>
-                <button className="btn btn-secondary" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '6px 8px', whiteSpace: 'nowrap', borderRadius: 'var(--radius-sm)', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }} onClick={() => router.push('/admin/exam-generator')}>Exam Generator</button>
-                <button className="btn btn-secondary" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '6px 8px', whiteSpace: 'nowrap', borderRadius: 'var(--radius-sm)', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }} onClick={() => router.push('/admin/question-bank')}>Question Bank</button>
-                <button className="btn btn-secondary" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '6px 8px', whiteSpace: 'nowrap', borderRadius: 'var(--radius-sm)', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }} onClick={() => router.push('/admin/syllabus')}>Syllabus Manager</button>
-                <button className="btn btn-secondary" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '6px 8px', whiteSpace: 'nowrap', borderRadius: 'var(--radius-sm)', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }} onClick={() => router.push('/admin/live-exam-monitor')}>Live Monitor</button>
-                <button className="btn btn-secondary" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '6px 8px', whiteSpace: 'nowrap', borderRadius: 'var(--radius-sm)', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }} onClick={() => router.push('/admin/notices')}>Notices Manager</button>
-                <button className="btn btn-secondary" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '6px 8px', whiteSpace: 'nowrap', borderRadius: 'var(--radius-sm)', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }} onClick={() => router.push('/admin/attendance')}>Attendance Sheet</button>
-                <button className="btn btn-secondary" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '6px 8px', whiteSpace: 'nowrap', borderRadius: 'var(--radius-sm)', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }} onClick={() => router.push('/admin/fault-register')}>📋 Fault Register</button>
-                <button className="btn btn-secondary" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '6px 8px', whiteSpace: 'nowrap', borderRadius: 'var(--radius-sm)', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }} onClick={() => router.push('/admin/fees')}>Fees Manager</button>
-                <button className="btn btn-secondary" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '6px 8px', whiteSpace: 'nowrap', borderRadius: 'var(--radius-sm)', background: 'var(--surface-2)', color: 'var(--text)', border: '1px solid var(--border)' }} onClick={() => router.push('/admin/chat')}>Live Chat Center</button>
+                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/exams')}>Exams Scheduler</button>
+                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/exam-generator')}>Exam Generator</button>
+                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/question-bank')}>Question Bank</button>
+                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/syllabus')}>Syllabus Manager</button>
+                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/live-exam-monitor')}>Live Monitor</button>
+                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/notices')}>Notices Manager</button>
+                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/attendance')}>Attendance Sheet</button>
+                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/fault-register')}>📋 Fault Register</button>
+                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/fees')}>Fees Manager</button>
+                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/chat')}>Live Chat Center</button>
               </div>
             </div>
 

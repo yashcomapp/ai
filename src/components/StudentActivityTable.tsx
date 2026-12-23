@@ -123,13 +123,10 @@ export default function StudentActivityTable() {
   const columnTitle = roleFilter === 'student' ? 'Student' : roleFilter === 'parent' ? 'Parent' : 'User';
 
   return (
-    <div className="card" style={{
-      background: 'var(--surface)',
+    <div className="card card-emerald" style={{
       padding: '14px 16px',
       borderRadius: 'var(--radius)',
-      border: '1px solid var(--border-light)',
       marginTop: '12px',
-      boxShadow: 'var(--shadow-sm)'
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px', marginBottom: '14px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>

@@ -129,9 +129,12 @@
 .card-emerald,
 .card-mastery,
 .card-success {
-    background: var(--surface) !important;
-    border: 1px solid var(--border) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    -webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    border: 1px solid var(--glass-border, var(--border)) !important;
     border-left: 3.5px solid var(--success) !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 .card-emerald .card-header,
 .card-mastery .card-header,
@@ -144,9 +147,12 @@
 .card-amber,
 .card-pending,
 .card-attention {
-    background: var(--surface) !important;
-    border: 1px solid var(--border) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    -webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    border: 1px solid var(--glass-border, var(--border)) !important;
     border-left: 3.5px solid var(--warning) !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 .card-amber .card-header,
 .card-pending .card-header,
@@ -159,9 +165,12 @@
 .card-purple,
 .card-insights,
 .card-ai {
-    background: var(--surface) !important;
-    border: 1px solid var(--border) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    -webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    border: 1px solid var(--glass-border, var(--border)) !important;
     border-left: 3.5px solid var(--purple) !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 .card-purple .card-header,
 .card-insights .card-header,
@@ -174,9 +183,12 @@
 .card-cyan,
 .card-practice,
 .card-schedule {
-    background: var(--surface) !important;
-    border: 1px solid var(--border) !important;
-    border-left: 3.5px solid var(--info) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    -webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    border: 1px solid var(--glass-border, var(--border)) !important;
+    border-left: 3.5px solid #22d3ee !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 .card-cyan .card-header,
 .card-practice .card-header,
@@ -189,9 +201,12 @@
 .card-indigo,
 .card-overview,
 .card-attendance {
-    background: var(--surface) !important;
-    border: 1px solid var(--border) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    -webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    border: 1px solid var(--glass-border, var(--border)) !important;
     border-left: 3.5px solid #818cf8 !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 .card-indigo .card-header,
 .card-overview .card-header,
@@ -204,9 +219,12 @@
 .card-rose,
 .card-danger,
 .card-alert {
-    background: var(--surface) !important;
-    border: 1px solid var(--border) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    -webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(160%)) !important;
+    border: 1px solid var(--glass-border, var(--border)) !important;
     border-left: 3.5px solid var(--danger) !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 .card-rose .card-header,
 .card-danger .card-header,
@@ -216,13 +234,14 @@
     color: var(--text) !important;
 }
 
-/* Dark mode theme adaptations (Zero Glare & Zero Halation) */
+/* Dark mode theme adaptations (Liquid Glass + Distinct Colored Left Accent Bars) */
 [data-theme="dark"] .card-blue,
 [data-theme="dark"] .card-academic,
 [data-theme="dark"] .card-exams {
-    background: var(--surface) !important;
-    border-color: var(--border) !important;
-    border-left-color: var(--info) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    border-color: var(--glass-border, var(--border)) !important;
+    border-left: 3.5px solid var(--info) !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 [data-theme="dark"] .card-blue .card-header,
 [data-theme="dark"] .card-academic .card-header,
@@ -235,9 +254,10 @@
 [data-theme="dark"] .card-emerald,
 [data-theme="dark"] .card-mastery,
 [data-theme="dark"] .card-success {
-    background: var(--surface) !important;
-    border-color: var(--border) !important;
-    border-left-color: var(--success) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    border-color: var(--glass-border, var(--border)) !important;
+    border-left: 3.5px solid var(--success) !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 [data-theme="dark"] .card-emerald .card-header,
 [data-theme="dark"] .card-mastery .card-header,
@@ -250,9 +270,10 @@
 [data-theme="dark"] .card-amber,
 [data-theme="dark"] .card-pending,
 [data-theme="dark"] .card-attention {
-    background: var(--surface) !important;
-    border-color: var(--border) !important;
-    border-left-color: var(--warning) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    border-color: var(--glass-border, var(--border)) !important;
+    border-left: 3.5px solid var(--warning) !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 [data-theme="dark"] .card-amber .card-header,
 [data-theme="dark"] .card-pending .card-header,
@@ -265,9 +286,10 @@
 [data-theme="dark"] .card-purple,
 [data-theme="dark"] .card-insights,
 [data-theme="dark"] .card-ai {
-    background: var(--surface) !important;
-    border-color: var(--border) !important;
-    border-left-color: var(--purple) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    border-color: var(--glass-border, var(--border)) !important;
+    border-left: 3.5px solid var(--purple) !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 [data-theme="dark"] .card-purple .card-header,
 [data-theme="dark"] .card-insights .card-header,
@@ -280,9 +302,10 @@
 [data-theme="dark"] .card-cyan,
 [data-theme="dark"] .card-practice,
 [data-theme="dark"] .card-schedule {
-    background: var(--surface) !important;
-    border-color: var(--border) !important;
-    border-left-color: var(--info) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    border-color: var(--glass-border, var(--border)) !important;
+    border-left: 3.5px solid #22d3ee !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 [data-theme="dark"] .card-cyan .card-header,
 [data-theme="dark"] .card-practice .card-header,
@@ -295,9 +318,10 @@
 [data-theme="dark"] .card-indigo,
 [data-theme="dark"] .card-overview,
 [data-theme="dark"] .card-attendance {
-    background: var(--surface) !important;
-    border-color: var(--border) !important;
-    border-left-color: #818cf8 !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    border-color: var(--glass-border, var(--border)) !important;
+    border-left: 3.5px solid #818cf8 !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 [data-theme="dark"] .card-indigo .card-header,
 [data-theme="dark"] .card-overview .card-header,
@@ -310,9 +334,10 @@
 [data-theme="dark"] .card-rose,
 [data-theme="dark"] .card-danger,
 [data-theme="dark"] .card-alert {
-    background: var(--surface) !important;
-    border-color: var(--border) !important;
-    border-left-color: var(--danger) !important;
+    background: var(--glass-bg, var(--surface)) !important;
+    border-color: var(--glass-border, var(--border)) !important;
+    border-left: 3.5px solid var(--danger) !important;
+    box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
 }
 [data-theme="dark"] .card-rose .card-header,
 [data-theme="dark"] .card-danger .card-header,
@@ -2414,6 +2439,38 @@ button, a, .brand, .tab, .btn, [role="button"], .settings-toggle, .theme-toggle,
     inset 0 -1px 1px rgba(255, 255, 255, 0.16),
     inset 0 0 16px rgba(255, 255, 255, 0.06),
     0 10px 28px rgba(0, 0, 0, 0.48);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease, background 0.18s ease;
+}
+
+.liquid-glass-pill:hover {
+  border-color: rgba(255, 255, 255, 0.34);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.13) 0%, rgba(28, 31, 39, 0.58) 50%, rgba(255, 255, 255, 0.08) 100%);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+/* Global frosted pill styling for secondary buttons in dark mode */
+html[data-theme="dark"] .btn-secondary,
+html.dark .btn-secondary {
+  background: var(--glass-pill-bg, linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(20, 22, 28, 0.52) 50%, rgba(255, 255, 255, 0.05) 100%));
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.19));
+  border-radius: 999px;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.30),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.12),
+    inset 0 0 10px rgba(255, 255, 255, 0.04),
+    0 4px 12px rgba(0, 0, 0, 0.32);
+  color: var(--text);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.15s ease, color 0.15s ease;
+}
+
+html[data-theme="dark"] .btn-secondary:hover,
+html.dark .btn-secondary:hover {
+  border-color: rgba(255, 255, 255, 0.32);
+  color: #ffffff;
+  transform: translateY(-1px);
 }
 
 html[data-theme="light"] .liquid-glass-card,
