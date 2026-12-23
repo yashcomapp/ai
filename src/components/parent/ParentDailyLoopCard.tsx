@@ -8,6 +8,7 @@ import {
   PARENT_CHECKIN_FEEDBACK_OPTIONS,
   EXAM_ABSENT_REASONS,
   PARENT_CHECKIN_WINDOW,
+  getParentCheckInWindowState,
 } from '@/lib/parentLoop';
 import { formatTimeIST } from '@/lib/dateUtils';
 
@@ -143,6 +144,16 @@ export function ParentDailyLoopCard({
   const [loop, setLoop] = useState<DailyLoopResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [expandNotes, setExpandNotes] = useState(false);
+  const [manualExpanded, setManualExpanded] = useState(false);
+  const [liveWindow, setLiveWindow] = useState<CheckInWindowState>(() => getParentCheckInWindowState());
+
+  // Live 30s IST clock tick so the card wakes up automatically at 9:20 PM IST and sleeps after 10:20 PM IST
+  useEffect(() => {
+    const id = setInterval(() => {
+      setLiveWindow(getParentCheckInWindowState());
+    }, 30000);
+    return () => clearInterval(id);
+  }, []);
 
   // Camera check-in modal state
   const [modalOpen, setModalOpen] = useState(false);
@@ -312,11 +323,109 @@ export function ParentDailyLoopCard({
   if (!loop) return null;
 
   const visibleNotes = expandNotes ? loop.todayNotes : loop.todayNotes.slice(0, 2);
-  const windowOpen = loop.windowState.status === 'open';
+  const activeWindow = liveWindow || loop.windowState;
+  const windowOpen = !loop.isLaunchPending && activeWindow.status === 'open';
   const alreadyCheckedIn = Boolean(loop.todayCheckIn);
+  const isProminent = windowOpen && !alreadyCheckedIn;
+  const showFullCard = isProminent || manualExpanded;
+
+  // Outside 9:20 PM – 10:20 PM IST (or after check-in), stay calm & compact unless tapped open.
+  if (!showFullCard) {
+    const statusLabel = loop.isLaunchPending
+      ? 'Starts 9:20 PM'
+      : alreadyCheckedIn
+        ? '✅ Done'
+        : activeWindow.status === 'before'
+          ? '🕒 9:20 PM'
+          : 'Closed';
+    const statusColor = alreadyCheckedIn
+      ? '#2aa66a'
+      : activeWindow.status === 'before'
+        ? '#c98d28'
+        : '#cf6666';
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
+        {loop.examAbsentAlert && (
+          <div style={{
+            padding: '10px 13px',
+            borderRadius: '12px',
+            background: 'rgba(224,112,112,0.12)',
+            border: '1px solid #e07070',
+            fontSize: '12.5px',
+            fontWeight: 700,
+            color: 'var(--text)',
+          }}>
+            <strong style={{ color: '#cf6666' }}>🔴 Absent Today:</strong> {loop.examAbsentAlert.studentName} — &ldquo;{loop.examAbsentAlert.title}&rdquo;
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setManualExpanded(true)}
+          className="liquid-glass-pill"
+          style={{
+            width: '100%',
+            padding: '9px 14px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '8px',
+            flexWrap: 'wrap',
+            cursor: 'pointer',
+            color: 'var(--text)',
+            textAlign: 'left',
+          }}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '12px', fontWeight: 800 }}>
+            <span>
+              SQ <strong style={{ color: loop.sq.tierColor }}>{loop.sq.total}</strong>
+            </span>
+            <span style={{ color: 'var(--text-muted)' }}>•</span>
+            <span>
+              PQ <strong style={{ color: loop.pq.tierColor }}>{loop.pq.total}</strong>
+            </span>
+            {loop.todayNotes.length > 0 && (
+              <span style={{
+                padding: '1px 7px',
+                borderRadius: '999px',
+                background: 'rgba(75,157,200,0.14)',
+                color: '#4b9dc8',
+                fontSize: '10.5px',
+                fontWeight: 800,
+              }}>
+                {loop.todayNotes.length} note{loop.todayNotes.length > 1 ? 's' : ''}
+              </span>
+            )}
+          </span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', fontWeight: 800 }}>
+            <span style={{ color: statusColor }}>{statusLabel}</span>
+            <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>View ▾</span>
+          </span>
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '14px' }}>
+      {!isProminent && manualExpanded && (
+        <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            onClick={() => setManualExpanded(false)}
+            className="liquid-glass-pill"
+            style={{
+              padding: '4px 10px',
+              fontSize: '11px',
+              fontWeight: 700,
+              color: 'var(--text-muted)',
+              cursor: 'pointer',
+            }}
+          >
+            Hide ▴
+          </button>
+        </div>
+      )}
       {autonomousMode && (
         <div style={{
           padding: '7px 12px',
@@ -559,7 +668,7 @@ export function ParentDailyLoopCard({
               boxShadow: '0 4px 14px rgba(16,185,129,0.32)',
             }}
           >
-            📷 Discuss & Confirm Now ({loop.windowState.statusTextHinglish})
+            📷 Discuss & Confirm Now ({activeWindow.statusTextHinglish})
           </button>
         ) : (
           <div style={{
@@ -571,9 +680,9 @@ export function ParentDailyLoopCard({
             textAlign: 'center',
             fontSize: '12.5px',
             fontWeight: 800,
-            color: loop.windowState.status === 'before' ? '#bd8224' : '#cf6666',
+            color: activeWindow.status === 'before' ? '#bd8224' : '#cf6666',
           }}>
-            🕒 {loop.windowState.statusTextHinglish}
+            🕒 {activeWindow.statusTextHinglish}
           </div>
         )}
       </div>
