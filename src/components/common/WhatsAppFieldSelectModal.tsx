@@ -174,7 +174,7 @@ export default function WhatsAppFieldSelectModal({
               borderRadius: 'var(--radius-sm, 6px)',
               border: '1px solid rgba(16, 185, 129, 0.4)',
               background: allSelected ? 'rgba(239, 68, 68, 0.12)' : 'rgba(16, 185, 129, 0.15)',
-              color: allSelected ? '#ef4444' : '#10b981',
+              color: allSelected ? '#e07070' : '#2aa66a',
               cursor: 'pointer',
             }}
           >
@@ -221,7 +221,7 @@ export default function WhatsAppFieldSelectModal({
                     marginTop: '2px',
                     width: '15px',
                     height: '15px',
-                    accentColor: '#10b981',
+                    accentColor: '#2aa66a',
                     cursor: 'pointer',
                   }}
                 />
@@ -270,7 +270,7 @@ export default function WhatsAppFieldSelectModal({
               background:
                 selected.length === 0
                   ? 'rgba(100,116,139,0.3)'
-                  : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  : 'linear-gradient(135deg, #2aa66a 0%, #258c5b 100%)',
               borderColor: 'transparent',
               color: '#ffffff',
               cursor: selected.length === 0 ? 'not-allowed' : 'pointer',

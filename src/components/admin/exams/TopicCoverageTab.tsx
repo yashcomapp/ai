@@ -313,7 +313,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
               borderRadius: '6px',
               background: '#0f172a',
               color: '#f8fafc',
-              border: '1px solid #3b82f6',
+              border: '1px solid #5a87ba',
               fontWeight: 600,
               fontSize: '12px',
               cursor: 'pointer'
@@ -384,7 +384,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
           <div style={{ fontSize: '10.5px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 700 }}>
             Batch Mastery Average
           </div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: summaryMetrics.batchAvg >= 75 ? '#22c55e' : (summaryMetrics.batchAvg >= 50 ? '#eab308' : '#ef4444'), marginTop: '2px' }}>
+          <div style={{ fontSize: '20px', fontWeight: 800, color: summaryMetrics.batchAvg >= 75 ? '#22c55e' : (summaryMetrics.batchAvg >= 50 ? '#eab308' : '#e07070'), marginTop: '2px' }}>
             {summaryMetrics.batchAvg}%
           </div>
           <div style={{ fontSize: '10px', color: '#64748b', marginTop: '1px' }}>
@@ -427,7 +427,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
               fontWeight: 700,
               cursor: 'pointer',
               border: 'none',
-              background: subjectFilter === 'all' ? '#3b82f6' : '#1e293b',
+              background: subjectFilter === 'all' ? '#5a87ba' : '#1e293b',
               color: subjectFilter === 'all' ? '#ffffff' : '#94a3b8'
             }}
           >
@@ -446,7 +446,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                   fontWeight: 700,
                   cursor: 'pointer',
                   border: 'none',
-                  background: subjectFilter === sub ? '#3b82f6' : '#1e293b',
+                  background: subjectFilter === sub ? '#5a87ba' : '#1e293b',
                   color: subjectFilter === sub ? '#ffffff' : '#94a3b8'
                 }}
               >
@@ -469,7 +469,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
         <div style={{
           padding: '10px 14px',
           background: 'rgba(239, 68, 68, 0.1)',
-          border: '1px solid #ef4444',
+          border: '1px solid #e07070',
           borderRadius: '6px',
           color: '#f87171',
           marginBottom: '12px',
@@ -599,7 +599,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                             width: '36px',
                             fontWeight: 800,
                             fontSize: '13px',
-                            color: topic.batchAvgScore >= 75 ? '#22c55e' : (topic.batchAvgScore >= 50 ? '#eab308' : '#ef4444')
+                            color: topic.batchAvgScore >= 75 ? '#22c55e' : (topic.batchAvgScore >= 50 ? '#eab308' : '#e07070')
                           }}>
                             {topic.batchAvgScore}%
                           </div>
@@ -607,7 +607,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                             <div style={{
                               width: `${topic.batchAvgScore}%`,
                               height: '100%',
-                              background: topic.batchAvgScore >= 75 ? '#22c55e' : (topic.batchAvgScore >= 50 ? '#eab308' : '#ef4444'),
+                              background: topic.batchAvgScore >= 75 ? '#22c55e' : (topic.batchAvgScore >= 50 ? '#eab308' : '#e07070'),
                               borderRadius: '2px'
                             }} />
                           </div>
@@ -687,7 +687,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                         <button
                           onClick={() => handleOpenAssignModal(topic)}
                           style={{
-                            background: 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+                            background: 'linear-gradient(135deg, #3b6699, #2d4872)',
                             color: '#ffffff',
                             border: 'none',
                             padding: '6px 14px',
@@ -717,7 +717,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                             <button
                               onClick={() => handleOpenAssignModal(topic)}
                               style={{
-                                background: '#3b82f6',
+                                background: '#5a87ba',
                                 color: '#ffffff',
                                 border: 'none',
                                 padding: '4px 10px',
@@ -801,7 +801,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
           <div style={{
             background: '#1e293b',
             borderRadius: '16px',
-            border: '1px solid #3b82f6',
+            border: '1px solid #5a87ba',
             width: '100%',
             maxWidth: '620px',
             maxHeight: '90vh',
@@ -854,7 +854,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                       cursor: 'pointer',
                       textAlign: 'left',
                       background: targetAudience === 'needsAttention' ? 'rgba(239, 68, 68, 0.2)' : '#0f172a',
-                      border: targetAudience === 'needsAttention' ? '1.5px solid #ef4444' : '1px solid #334155',
+                      border: targetAudience === 'needsAttention' ? '1.5px solid #e07070' : '1px solid #334155',
                       color: targetAudience === 'needsAttention' ? '#f87171' : '#cbd5e1'
                     }}
                   >
@@ -896,7 +896,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                       cursor: 'pointer',
                       textAlign: 'left',
                       background: targetAudience === 'struggling' ? 'rgba(59, 130, 246, 0.2)' : '#0f172a',
-                      border: targetAudience === 'struggling' ? '1.5px solid #3b82f6' : '1px solid #334155',
+                      border: targetAudience === 'struggling' ? '1.5px solid #5a87ba' : '1px solid #334155',
                       color: targetAudience === 'struggling' ? '#60a5fa' : '#cbd5e1'
                     }}
                   >
@@ -1018,9 +1018,9 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                         fontSize: '12px',
                         fontWeight: 700,
                         cursor: 'pointer',
-                        background: setsCount === n ? '#3b82f6' : '#0f172a',
+                        background: setsCount === n ? '#5a87ba' : '#0f172a',
                         color: setsCount === n ? '#ffffff' : '#94a3b8',
-                        border: setsCount === n ? '1px solid #3b82f6' : '1px solid #334155'
+                        border: setsCount === n ? '1px solid #5a87ba' : '1px solid #334155'
                       }}
                     >
                       {n} Set{n > 1 ? 's' : ''} ({n * 6} Qs)
@@ -1091,7 +1091,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                 </div>
               )}
               {assignErrorMsg && (
-                <div style={{ padding: '10px', background: 'rgba(239, 68, 68, 0.2)', border: '1px solid #ef4444', borderRadius: '6px', color: '#f87171', fontSize: '12px', marginBottom: '12px' }}>
+                <div style={{ padding: '10px', background: 'rgba(239, 68, 68, 0.2)', border: '1px solid #e07070', borderRadius: '6px', color: '#f87171', fontSize: '12px', marginBottom: '12px' }}>
                   ⚠️ {assignErrorMsg}
                 </div>
               )}
@@ -1120,7 +1120,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                 disabled={isAssigning || selectedStudentCodes.length === 0}
                 onClick={handleDispatchPractice}
                 style={{
-                  background: selectedStudentCodes.length === 0 ? '#475569' : 'linear-gradient(135deg, #2563eb, #1d4ed8)',
+                  background: selectedStudentCodes.length === 0 ? '#475569' : 'linear-gradient(135deg, #3b6699, #2d4872)',
                   color: '#ffffff',
                   border: 'none',
                   padding: '8px 20px',

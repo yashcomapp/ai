@@ -844,7 +844,7 @@ export default function LearningQuotientReportPage() {
                 fontSize: '12px', 
                 fontWeight: 700, 
                 padding: '6px 14px',
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                background: 'linear-gradient(135deg, #2aa66a 0%, #258c5b 100%)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: 'var(--radius-sm, 6px)',

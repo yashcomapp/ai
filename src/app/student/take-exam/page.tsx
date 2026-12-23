@@ -1415,7 +1415,7 @@ function TakeExamContent() {
               </div>
             </div>
 
-            <div style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: '8px', padding: '10px 14px', color: '#ef4444', fontSize: '12.5px', fontWeight: 600, marginBottom: '16px' }}>
+            <div style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)', borderRadius: '8px', padding: '10px 14px', color: '#e07070', fontSize: '12.5px', fontWeight: 600, marginBottom: '16px' }}>
               {submitErrorMessage || 'Failed to connect to the examination server.'}
             </div>
 

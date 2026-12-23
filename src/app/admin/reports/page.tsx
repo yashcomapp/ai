@@ -179,7 +179,7 @@ export default function AdminReportsHubPage() {
                 padding: '1px 6px',
                 borderRadius: '6px',
                 background: 'rgba(239, 68, 68, 0.12)',
-                color: 'var(--danger, #ef4444)'
+                color: 'var(--danger, #e07070)'
               }}>
                 Teaching & Concept Doubts
               </span>
@@ -195,7 +195,7 @@ export default function AdminReportsHubPage() {
                 onClick={handleCopyClassroomAgenda}
                 style={{
                   background: copiedAgenda ? 'rgba(16, 185, 129, 0.15)' : 'var(--accent)',
-                  color: copiedAgenda ? 'var(--success, #10b981)' : '#ffffff',
+                  color: copiedAgenda ? 'var(--success, #2aa66a)' : '#ffffff',
                   border: copiedAgenda ? '1px solid var(--success)' : 'none',
                   borderRadius: '6px',
                   padding: '5px 12px',
@@ -248,7 +248,7 @@ export default function AdminReportsHubPage() {
             onClick={() => setSelectedCategory('conceptual_block')}
             style={{
               background: 'var(--surface)',
-              border: selectedCategory === 'conceptual_block' ? '2px solid var(--danger, #ef4444)' : '1px solid var(--border-light)',
+              border: selectedCategory === 'conceptual_block' ? '2px solid var(--danger, #e07070)' : '1px solid var(--border-light)',
               borderRadius: '8px',
               padding: '10px 12px',
               cursor: 'pointer',
@@ -256,14 +256,14 @@ export default function AdminReportsHubPage() {
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--danger, #ef4444)' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--danger, #e07070)' }}>
                 🔴 1. Needs Re-Teach (Topics)
               </span>
-              <span style={{ fontSize: '9.5px', fontWeight: 700, padding: '1px 5px', borderRadius: '4px', background: 'rgba(239, 68, 68, 0.15)', color: 'var(--danger, #ef4444)' }}>
+              <span style={{ fontSize: '9.5px', fontWeight: 700, padding: '1px 5px', borderRadius: '4px', background: 'rgba(239, 68, 68, 0.15)', color: 'var(--danger, #e07070)' }}>
                 Classroom Action
               </span>
             </div>
-            <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--danger, #ef4444)' }}>
+            <div style={{ fontSize: '20px', fontWeight: 800, color: 'var(--danger, #e07070)' }}>
               {data?.conceptualBlockCount ?? (loading ? '...' : 0)}
               <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', marginLeft: '6px' }}>
                 ({data?.reTeachStudentCount ?? 0} students)
@@ -431,7 +431,7 @@ export default function AdminReportsHubPage() {
           <div style={{
             background: 'rgba(239, 68, 68, 0.1)',
             border: '1px solid rgba(239, 68, 68, 0.3)',
-            color: 'var(--danger, #ef4444)',
+            color: 'var(--danger, #e07070)',
             padding: '10px 14px',
             borderRadius: '6px',
             fontSize: '12px',
@@ -478,7 +478,7 @@ export default function AdminReportsHubPage() {
               const isNeglect = item.category === 'neglected_topic';
               const isMissed = item.category === 'missed_exam';
 
-              const badgeColor = isBlock ? 'var(--danger, #ef4444)' : (isNeglect ? '#eab308' : '#64748b');
+              const badgeColor = isBlock ? 'var(--danger, #e07070)' : (isNeglect ? '#eab308' : '#64748b');
               const badgeBg = isBlock ? 'rgba(239, 68, 68, 0.12)' : (isNeglect ? 'rgba(234, 179, 8, 0.12)' : 'rgba(100, 116, 139, 0.12)');
               const categoryLabel = isBlock ? '🔴 Needs Re-Teach' : (isNeglect ? '🟡 0 Practice' : '⚪ Missed Exam');
 
@@ -532,7 +532,7 @@ export default function AdminReportsHubPage() {
                             padding: '1px 5px',
                             borderRadius: '4px',
                             background: 'rgba(59, 130, 246, 0.1)',
-                            color: '#3b82f6',
+                            color: '#5a87ba',
                             border: '1px solid rgba(59, 130, 246, 0.25)'
                           }}>
                             {item.topicCode}
@@ -631,7 +631,7 @@ export default function AdminReportsHubPage() {
                             <span style={{ fontWeight: 700 }}>{s.studentName}</span>
                             <span style={{
                               fontWeight: 800,
-                              color: s.mastery < 30 ? '#ef4444' : '#f59e0b',
+                              color: s.mastery < 30 ? '#e07070' : '#c98d28',
                               fontSize: '10.5px'
                             }}>
                               {s.mastery}%

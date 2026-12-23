@@ -106,9 +106,9 @@ function QuotientHeroCard({
 
       {/* Equal 50/50 Split Bar */}
       <div style={{ display: 'flex', gap: '3px', height: '6px', borderRadius: '999px', overflow: 'hidden', background: 'rgba(148,163,184,0.2)' }}>
-        <div style={{ width: `${sysPct / (q.teacherPending ? 1 : 2)}%`, background: '#3b82f6', borderRadius: '999px' }} />
+        <div style={{ width: `${sysPct / (q.teacherPending ? 1 : 2)}%`, background: '#5a87ba', borderRadius: '999px' }} />
         {!q.teacherPending && (
-          <div style={{ width: `${tchPct / 2}%`, background: '#10b981', borderRadius: '999px' }} />
+          <div style={{ width: `${tchPct / 2}%`, background: '#2aa66a', borderRadius: '999px' }} />
         )}
       </div>
 
@@ -117,8 +117,8 @@ function QuotientHeroCard({
           <span>System-based • Teacher input pending</span>
         ) : (
           <>
-            <span style={{ color: '#3b82f6' }}>System: {q.system50}/50</span>
-            <span style={{ color: '#10b981' }}>Teacher: {q.teacher50}/50</span>
+            <span style={{ color: '#5a87ba' }}>System: {q.system50}/50</span>
+            <span style={{ color: '#2aa66a' }}>Teacher: {q.teacher50}/50</span>
           </>
         )}
       </div>
@@ -323,7 +323,7 @@ export function ParentDailyLoopCard({
           borderRadius: '10px',
           background: 'rgba(245,158,11,0.12)',
           border: '1px solid rgba(245,158,11,0.35)',
-          color: '#d97706',
+          color: '#bd8224',
           fontSize: '11.5px',
           fontWeight: 800,
           display: 'flex',
@@ -355,8 +355,8 @@ export function ParentDailyLoopCard({
           padding: '10px 13px',
           borderRadius: '12px',
           background: loop.pq.missedStreak >= 7 ? 'rgba(239,68,68,0.12)' : 'rgba(245,158,11,0.12)',
-          border: `1px solid ${loop.pq.missedStreak >= 7 ? '#ef4444' : '#f59e0b'}`,
-          color: loop.pq.missedStreak >= 7 ? '#dc2626' : '#d97706',
+          border: `1px solid ${loop.pq.missedStreak >= 7 ? '#e07070' : '#c98d28'}`,
+          color: loop.pq.missedStreak >= 7 ? '#cf6666' : '#bd8224',
           fontSize: '12.5px',
           fontWeight: 700,
         }}>
@@ -371,7 +371,7 @@ export function ParentDailyLoopCard({
           borderRadius: '10px',
           background: 'rgba(16,185,129,0.12)',
           border: '1px solid rgba(16,185,129,0.45)',
-          color: '#059669',
+          color: '#258c5b',
           fontSize: '12px',
           fontWeight: 700,
         }}>
@@ -385,9 +385,9 @@ export function ParentDailyLoopCard({
           padding: '12px 14px',
           borderRadius: '12px',
           background: 'rgba(239,68,68,0.12)',
-          border: '1.5px solid #ef4444',
+          border: '1.5px solid #e07070',
         }}>
-          <div style={{ fontSize: '12px', fontWeight: 900, color: '#dc2626', marginBottom: '3px' }}>
+          <div style={{ fontSize: '12px', fontWeight: 900, color: '#cf6666', marginBottom: '3px' }}>
             🔴 Exam Absent Alert (Today)
           </div>
           <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)' }}>
@@ -433,7 +433,7 @@ export function ParentDailyLoopCard({
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {visibleNotes.map((n) => {
-                const accent = n.sentiment === 'positive' ? '#10b981' : n.sentiment === 'attention' ? '#ef4444' : '#f59e0b';
+                const accent = n.sentiment === 'positive' ? '#2aa66a' : n.sentiment === 'attention' ? '#e07070' : '#c98d28';
                 const scopeBadge = n.scope === 'student' ? 'Personal' : n.scope === 'group' ? 'Group' : 'Class';
                 return (
                   <div
@@ -462,7 +462,7 @@ export function ParentDailyLoopCard({
                     alignSelf: 'flex-start',
                     fontSize: '11.5px',
                     fontWeight: 800,
-                    color: '#2563eb',
+                    color: '#3b6699',
                     background: 'none',
                     border: 'none',
                     cursor: 'pointer',
@@ -479,11 +479,11 @@ export function ParentDailyLoopCard({
         {/* Today's Practice Summary (3 clear numbers) */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
           <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '10px', padding: '9px', textAlign: 'center' }}>
-            <div style={{ fontSize: '18px', fontWeight: 900, color: '#2563eb' }}>{loop.todayPractice.sessionsCount}</div>
+            <div style={{ fontSize: '18px', fontWeight: 900, color: '#3b6699' }}>{loop.todayPractice.sessionsCount}</div>
             <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)' }}>Practice Sets</div>
           </div>
           <div style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: '10px', padding: '9px', textAlign: 'center' }}>
-            <div style={{ fontSize: '18px', fontWeight: 900, color: loop.todayPractice.sessionsCount > 0 && loop.todayPractice.avgAccuracy < 60 ? '#ef4444' : '#10b981' }}>
+            <div style={{ fontSize: '18px', fontWeight: 900, color: loop.todayPractice.sessionsCount > 0 && loop.todayPractice.avgAccuracy < 60 ? '#e07070' : '#2aa66a' }}>
               {loop.todayPractice.sessionsCount > 0 ? `${loop.todayPractice.avgAccuracy}%` : '—'}
             </div>
             <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)' }}>Accuracy</div>
@@ -505,7 +505,7 @@ export function ParentDailyLoopCard({
           color: 'var(--text)',
           lineHeight: 1.4,
         }}>
-          💡 <strong style={{ color: '#2563eb' }}>Parents ke liye:</strong> {loop.coachingPrompt}
+          💡 <strong style={{ color: '#3b6699' }}>Parents ke liye:</strong> {loop.coachingPrompt}
         </div>
 
         {/* Fixed Window Action Bar (9:20 PM - 10:20 PM IST) */}
@@ -519,7 +519,7 @@ export function ParentDailyLoopCard({
             textAlign: 'center',
             fontSize: '12.5px',
             fontWeight: 800,
-            color: '#2563eb',
+            color: '#3b6699',
           }}>
             🚀 Daily Check-In kal (23/12/2026) se {PARENT_CHECKIN_WINDOW.label} par start hoga.
           </div>
@@ -528,17 +528,17 @@ export function ParentDailyLoopCard({
             padding: '11px 14px',
             borderRadius: '12px',
             background: 'rgba(16,185,129,0.14)',
-            border: '1px solid #10b981',
+            border: '1px solid #2aa66a',
             display: 'flex',
             justifyContent: 'space-between',
             alignItems: 'center',
             gap: '8px',
             flexWrap: 'wrap',
           }}>
-            <span style={{ fontSize: '13px', fontWeight: 900, color: '#059669' }}>
+            <span style={{ fontSize: '13px', fontWeight: 900, color: '#258c5b' }}>
               ✅ Aaj Confirm Hua {loop.streak > 1 ? `• 🔥 ${loop.streak}-day streak` : ''}
             </span>
-            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#059669' }}>
+            <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#258c5b' }}>
               {loop.todayCheckIn?.feedbackChips?.includes('extra_revision') ? 'Extra revision noted' : 'Thank you!'}
             </span>
           </div>
@@ -551,7 +551,7 @@ export function ParentDailyLoopCard({
               padding: '12px 16px',
               borderRadius: '12px',
               border: 'none',
-              background: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+              background: 'linear-gradient(135deg, #258c5b 0%, #2aa66a 100%)',
               color: '#ffffff',
               fontSize: '14px',
               fontWeight: 900,
@@ -571,7 +571,7 @@ export function ParentDailyLoopCard({
             textAlign: 'center',
             fontSize: '12.5px',
             fontWeight: 800,
-            color: loop.windowState.status === 'before' ? '#d97706' : '#dc2626',
+            color: loop.windowState.status === 'before' ? '#bd8224' : '#cf6666',
           }}>
             🕒 {loop.windowState.statusTextHinglish}
           </div>
@@ -643,9 +643,9 @@ export function ParentDailyLoopCard({
                   width: '100%',
                   padding: '8px',
                   borderRadius: '8px',
-                  border: '1px solid #10b981',
+                  border: '1px solid #2aa66a',
                   background: 'rgba(16,185,129,0.14)',
-                  color: '#10b981',
+                  color: '#2aa66a',
                   fontWeight: 800,
                   fontSize: '12.5px',
                   marginBottom: '10px',
@@ -679,7 +679,7 @@ export function ParentDailyLoopCard({
             {/* Absent Reason (if exam absent today) */}
             {loop.examAbsentAlert && (
               <div style={{ marginBottom: '10px' }}>
-                <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#dc2626', marginBottom: '5px' }}>
+                <div style={{ fontSize: '11.5px', fontWeight: 800, color: '#cf6666', marginBottom: '5px' }}>
                   Exam Absent Reason:
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
@@ -693,9 +693,9 @@ export function ParentDailyLoopCard({
                         borderRadius: '999px',
                         fontSize: '11.5px',
                         fontWeight: 700,
-                        border: absentReason === r.id ? '1.5px solid #dc2626' : '1px solid var(--border)',
+                        border: absentReason === r.id ? '1.5px solid #cf6666' : '1px solid var(--border)',
                         background: absentReason === r.id ? 'rgba(239,68,68,0.15)' : 'transparent',
-                        color: absentReason === r.id ? '#dc2626' : 'var(--text)',
+                        color: absentReason === r.id ? '#cf6666' : 'var(--text)',
                         cursor: 'pointer',
                       }}
                     >
@@ -711,7 +711,7 @@ export function ParentDailyLoopCard({
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
               {PARENT_CHECKIN_FEEDBACK_OPTIONS.map((opt) => {
                 const active = selectedChips.includes(opt.id);
-                const c = opt.tone === 'positive' ? '#10b981' : opt.tone === 'attention' ? '#f59e0b' : '#3b82f6';
+                const c = opt.tone === 'positive' ? '#2aa66a' : opt.tone === 'attention' ? '#c98d28' : '#5a87ba';
                 return (
                   <button
                     key={opt.id}
@@ -752,7 +752,7 @@ export function ParentDailyLoopCard({
             />
 
             {submitError && (
-              <div style={{ color: '#dc2626', fontSize: '12px', fontWeight: 700, marginBottom: '8px' }}>
+              <div style={{ color: '#cf6666', fontSize: '12px', fontWeight: 700, marginBottom: '8px' }}>
                 {submitError}
               </div>
             )}
@@ -783,7 +783,7 @@ export function ParentDailyLoopCard({
                   padding: '10px',
                   borderRadius: '10px',
                   border: 'none',
-                  background: '#059669',
+                  background: '#258c5b',
                   color: '#ffffff',
                   fontWeight: 900,
                   cursor: submitting ? 'wait' : 'pointer',

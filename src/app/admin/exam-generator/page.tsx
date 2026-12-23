@@ -1569,7 +1569,7 @@ Return ONLY valid JSON. No markdown wrappers or extra commentary.`;
                   className="btn btn-sm"
                   onClick={handleOpenCreateQBForSelectedTopics}
                   style={{
-                    background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
+                    background: 'linear-gradient(135deg, #e07070 0%, #cf6666 100%)',
                     color: '#ffffff',
                     border: 'none',
                     padding: '4px 10px',

@@ -113,7 +113,7 @@ export function TodayTomorrowExamsTable({
                             border: 'none',
                             padding: 0,
                             fontWeight: 600,
-                            color: 'var(--primary, #3b82f6)',
+                            color: 'var(--primary, #5a87ba)',
                             cursor: 'pointer',
                             textAlign: 'left',
                             textDecoration: 'none',

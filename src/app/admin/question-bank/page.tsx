@@ -1060,7 +1060,7 @@ ${JSON.stringify(missingList, null, 2)}`;
                 Total: <strong>{totalCount}</strong> questions
               </span>
               {isTruncated && (
-                <span style={{ fontSize: '11px', color: '#f59e0b', background: 'rgba(245,158,11,0.1)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(245,158,11,0.3)', fontWeight: 600 }}>
+                <span style={{ fontSize: '11px', color: '#c98d28', background: 'rgba(245,158,11,0.1)', padding: '2px 8px', borderRadius: '4px', border: '1px solid rgba(245,158,11,0.3)', fontWeight: 600 }}>
                   ⚠️ Cap reached ({totalCount}). Scope by Chapter or Topic.
                 </span>
               )}
@@ -1121,7 +1121,7 @@ ${JSON.stringify(missingList, null, 2)}`;
                             <span className="badge" style={{ fontSize: '9.5px', padding: '1px 6px', borderRadius: '4px', background: 'rgba(59, 130, 246, 0.15)', color: '#38bdf8', fontWeight: 700 }}>Exam Pool</span>
                           )}
                           {q.vault === 'practice' && (
-                            <span className="badge" style={{ fontSize: '9.5px', padding: '1px 6px', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', fontWeight: 700 }}>Practice Pool</span>
+                            <span className="badge" style={{ fontSize: '9.5px', padding: '1px 6px', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.15)', color: '#2aa66a', fontWeight: 700 }}>Practice Pool</span>
                           )}
                           {q.usedInClassroomTest ? (
                             <span className="badge" style={{ fontSize: '9.5px', padding: '1px 6px', borderRadius: '4px', background: 'rgba(107, 70, 193, 0.1)', color: 'var(--accent)', fontWeight: 700 }}>Used</span>

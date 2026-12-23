@@ -489,14 +489,14 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                   flexWrap: 'wrap',
                   gap: '6px'
                 }}>
-                  <div style={{ fontSize: '12px', color: isWithin60Min ? 'var(--text, #1e293b)' : 'var(--danger, #dc2626)', fontWeight: 600 }}>
+                  <div style={{ fontSize: '12px', color: isWithin60Min ? 'var(--text, #1e293b)' : 'var(--danger, #cf6666)', fontWeight: 600 }}>
                     {isWithin60Min ? (
                       <span>⏱️ <strong>60-Min Review Window:</strong> {remainingMins}m remaining to verify mistakes without being flagged in Fault Register!</span>
                     ) : (
                       <span>⚠️ <strong>Review Window Expired:</strong> {elapsedMinutes}m elapsed since exam. Review will be recorded as Late.</span>
                     )}
                   </div>
-                  <div style={{ fontSize: '11px', color: 'var(--warning, #d97706)', fontWeight: 700 }}>
+                  <div style={{ fontSize: '11px', color: 'var(--warning, #bd8224)', fontWeight: 700 }}>
                     🏆 Spot question/key errors to earn +2 Diligence points!
                   </div>
                 </div>
@@ -534,7 +534,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                 )}
                 <div style={{ fontSize: '12px', lineHeight: '1.3' }}>
                   <strong style={{ color: 'var(--text-muted, #64748b)' }}>Score:</strong>{' '}
-                  <span style={{ fontWeight: 800, color: scorecard.percentage >= 80 ? 'var(--success, #16a34a)' : scorecard.percentage >= 50 ? 'var(--warning, #d97706)' : 'var(--danger, #dc2626)' }}>
+                  <span style={{ fontWeight: 800, color: scorecard.percentage >= 80 ? 'var(--success, #16a34a)' : scorecard.percentage >= 50 ? 'var(--warning, #bd8224)' : 'var(--danger, #cf6666)' }}>
                     {scorecard.score} / {scorecard.totalMarks} ({scorecard.percentage}%)
                   </span>
                 </div>
@@ -544,7 +544,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                 </div>
                 <div style={{ fontSize: '12px', lineHeight: '1.3' }}>
                   <strong style={{ color: 'var(--text-muted, #64748b)' }}>Integrity:</strong>{' '}
-                  <span style={{ fontWeight: 700, color: scorecard.integrityScore < 70 ? 'var(--danger, #dc2626)' : 'var(--success, #16a34a)' }}>
+                  <span style={{ fontWeight: 700, color: scorecard.integrityScore < 70 ? 'var(--danger, #cf6666)' : 'var(--success, #16a34a)' }}>
                     {scorecard.integrityScore} / 100
                   </span>
                 </div>
@@ -560,7 +560,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                     fontSize: '12px',
                     fontWeight: 800,
                     borderRadius: '20px',
-                    border: questionFilterTab === 'needs_review' ? '2px solid var(--warning, #d97706)' : '1px solid var(--border-light, #cbd5e1)',
+                    border: questionFilterTab === 'needs_review' ? '2px solid var(--warning, #bd8224)' : '1px solid var(--border-light, #cbd5e1)',
                     background: questionFilterTab === 'needs_review' ? 'var(--warning-bg, #fefce8)' : 'transparent',
                     color: questionFilterTab === 'needs_review' ? 'var(--warning, #b45309)' : 'var(--text-muted, #64748b)',
                     cursor: 'pointer'
@@ -576,9 +576,9 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                     fontSize: '12px',
                     fontWeight: 700,
                     borderRadius: '20px',
-                    border: questionFilterTab === 'incorrect' ? '2px solid var(--danger, #dc2626)' : '1px solid var(--border-light, #cbd5e1)',
+                    border: questionFilterTab === 'incorrect' ? '2px solid var(--danger, #cf6666)' : '1px solid var(--border-light, #cbd5e1)',
                     background: questionFilterTab === 'incorrect' ? 'var(--danger-bg, #fef2f2)' : 'transparent',
-                    color: questionFilterTab === 'incorrect' ? 'var(--danger, #dc2626)' : 'var(--text-muted, #64748b)',
+                    color: questionFilterTab === 'incorrect' ? 'var(--danger, #cf6666)' : 'var(--text-muted, #64748b)',
                     cursor: 'pointer'
                   }}
                 >
@@ -659,7 +659,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                                 ? 'var(--text-muted, #64748b)' 
                                 : q.isCorrect 
                                   ? 'var(--success, #16a34a)' 
-                                  : 'var(--danger, #dc2626)',
+                                  : 'var(--danger, #cf6666)',
                             transform: isCur ? 'scale(1.05)' : 'scale(1)',
                             transition: 'all 0.15s ease'
                           }}
@@ -778,7 +778,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                               padding: '3px 10px',
                               borderRadius: '12px',
                               background: isUnanswered ? 'var(--bg-soft, #f1f5f9)' : (q.isCorrect ? 'var(--success-bg, #f0fdf4)' : 'var(--danger-bg, #fef2f2)'),
-                              color: isUnanswered ? 'var(--text-muted, #64748b)' : (q.isCorrect ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)') 
+                              color: isUnanswered ? 'var(--text-muted, #64748b)' : (q.isCorrect ? 'var(--success, #16a34a)' : 'var(--danger, #cf6666)') 
                             }}>
                               {isUnanswered ? '⚪ Unattempted • अनुत्तरित' : (q.isCorrect ? '🟢 Correct • सही' : '🔴 Incorrect • गलत')}
                             </span>
@@ -1150,7 +1150,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                                 padding: '2px 8px',
                                 borderRadius: '10px',
                                 background: isUnanswered ? 'var(--bg-soft, #f1f5f9)' : (q.isCorrect ? 'var(--success-bg, #f0fdf4)' : 'var(--danger-bg, #fef2f2)'),
-                                color: isUnanswered ? 'var(--text-muted, #64748b)' : (q.isCorrect ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)') 
+                                color: isUnanswered ? 'var(--text-muted, #64748b)' : (q.isCorrect ? 'var(--success, #16a34a)' : 'var(--danger, #cf6666)') 
                               }}>
                                 {isUnanswered ? 'Unattempted' : (q.isCorrect ? 'Correct' : 'Incorrect')}
                               </span>

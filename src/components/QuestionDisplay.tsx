@@ -854,10 +854,10 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
           )}
           <div style={{ background: 'var(--bg-soft, #f8fafc)', border: '1px solid var(--border-light, #e2e8f0)', borderRadius: '6px', padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div>
-              <strong style={{ color: 'var(--accent, #3b82f6)' }}>Assertion (A):</strong> <RichMathText content={assertion} inline onDiagramClick={handleDiagramClick} />
+              <strong style={{ color: 'var(--accent, #5a87ba)' }}>Assertion (A):</strong> <RichMathText content={assertion} inline onDiagramClick={handleDiagramClick} />
             </div>
             <div>
-              <strong style={{ color: 'var(--accent, #3b82f6)' }}>Reason (R):</strong> <RichMathText content={reason} inline onDiagramClick={handleDiagramClick} />
+              <strong style={{ color: 'var(--accent, #5a87ba)' }}>Reason (R):</strong> <RichMathText content={reason} inline onDiagramClick={handleDiagramClick} />
             </div>
           </div>
         </div>
@@ -950,7 +950,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
                 gap: '12px',
                 padding: '10px 14px',
                 borderRadius: '8px',
-                border: isSelected ? '1.5px solid var(--accent, #2563eb)' : '1px solid var(--border-light, #e2e8f0)',
+                border: isSelected ? '1.5px solid var(--accent, #3b6699)' : '1px solid var(--border-light, #e2e8f0)',
                 background: isSelected ? 'var(--accent-soft, rgba(37,99,235,0.08))' : 'var(--surface, #fff)',
                 cursor: 'pointer',
                 transition: 'border 0.15s, background 0.15s'
@@ -962,7 +962,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
                 readOnly
                 style={{ width: '17px', height: '17px', cursor: 'pointer' }}
               />
-              <span style={{ fontWeight: 700, color: isSelected ? 'var(--accent, #2563eb)' : 'inherit' }}>
+              <span style={{ fontWeight: 700, color: isSelected ? 'var(--accent, #3b6699)' : 'inherit' }}>
                 ({letter})
               </span>
               <RichMathText content={stripOptionLabel(optText)} inline style={{ flex: 1 }} />
@@ -997,7 +997,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
                 border: isSubmitted
                   ? isCorrectInput
                     ? '1.5px solid var(--success, #16a34a)'
-                    : '1.5px solid var(--danger, #dc2626)'
+                    : '1.5px solid var(--danger, #cf6666)'
                   : '1.5px solid var(--border-light, #e2e8f0)',
                 borderRadius: '6px',
                 fontSize: '14px',
@@ -1014,7 +1014,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
                 {isCorrectInput ? (
                   <span style={{ color: 'var(--success, #16a34a)' }}>✓ Correct Answer: {qCorrectAnswer}</span>
                 ) : (
-                  <span style={{ color: 'var(--danger, #dc2626)' }}>
+                  <span style={{ color: 'var(--danger, #cf6666)' }}>
                     ✗ Incorrect. Correct Answer: <strong style={{ color: 'var(--success, #16a34a)' }}>{qCorrectAnswer}</strong>
                   </span>
                 )}
@@ -1080,9 +1080,9 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
                 bg = 'rgba(22, 163, 74, 0.08)';
                 badge = <span style={{ marginLeft: 'auto', fontSize: '11px', color: 'var(--success, #16a34a)', fontWeight: 700 }}>✓ Selected (Correct)</span>;
               } else {
-                border = '1.5px solid var(--danger, #dc2626)';
+                border = '1.5px solid var(--danger, #cf6666)';
                 bg = 'rgba(220, 38, 38, 0.08)';
-                badge = <span style={{ marginLeft: 'auto', fontSize: '11px', color: 'var(--danger, #dc2626)', fontWeight: 700 }}>✗ Selected (Incorrect)</span>;
+                badge = <span style={{ marginLeft: 'auto', fontSize: '11px', color: 'var(--danger, #cf6666)', fontWeight: 700 }}>✗ Selected (Incorrect)</span>;
               }
             } else if (isThisCorrect) {
               border = '1.5px dashed var(--success, #16a34a)';
@@ -1090,7 +1090,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
               badge = <span style={{ marginLeft: 'auto', fontSize: '11px', color: 'var(--success, #16a34a)', fontWeight: 700 }}>✓ Correct Choice</span>;
             }
           } else if (isSelected) {
-            border = '1.5px solid var(--accent, #2563eb)';
+            border = '1.5px solid var(--accent, #3b6699)';
             bg = 'var(--accent-soft, rgba(37,99,235,0.08))';
           }
 
@@ -1161,9 +1161,9 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
             color = 'var(--success, #16a34a)';
             prefixIcon = isUserOpt ? '🎯 ' : '✅ ';
           } else if (isUserOpt) {
-            border = '1.5px solid var(--danger, #dc2626)';
+            border = '1.5px solid var(--danger, #cf6666)';
             background = 'rgba(220, 38, 38, 0.08)';
-            color = 'var(--danger, #dc2626)';
+            color = 'var(--danger, #cf6666)';
             prefixIcon = '❌ ';
           }
 
@@ -1194,7 +1194,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
         <div style={{ display: 'flex', flexDirection: 'column', gap: '3px', fontSize: '11.5px', background: 'var(--surface-3, #f1f5f9)', padding: '6px 10px', borderRadius: '6px', border: '1px solid var(--border-light, #e2e8f0)', marginTop: '4px' }}>
           <div>
             <strong style={{ color: 'var(--text-muted, #64748b)', marginRight: '6px' }}>Student Answer:</strong>
-            <span style={{ color: effectiveIsCorrect ? 'var(--success, #16a34a)' : 'var(--danger, #dc2626)', fontWeight: 700 }}>
+            <span style={{ color: effectiveIsCorrect ? 'var(--success, #16a34a)' : 'var(--danger, #cf6666)', fontWeight: 700 }}>
               {isUnanswered ? '(blank / unattempted)' : <RichMathText content={stripOptionLabel(String(qUserAnswer))} inline onDiagramClick={handleDiagramClick} />}
             </span>
           </div>

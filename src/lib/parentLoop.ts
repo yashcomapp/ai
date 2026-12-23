@@ -238,15 +238,15 @@ function clamp(num: number, min: number, max: number): number {
 
 export function getQuotientTier(score: number, kind: 'sq' | 'pq'): { label: string; color: string } {
   if (kind === 'pq') {
-    if (score >= 85) return { label: '🏆 Role Model Partner', color: '#059669' };
-    if (score >= 70) return { label: '💪 Strong Rhythm', color: '#2563eb' };
-    if (score >= 50) return { label: '🌱 Building Rhythm', color: '#d97706' };
-    return { label: '🚨 चिंताजनक', color: '#dc2626' };
+    if (score >= 85) return { label: '🏆 Role Model Partner', color: '#258c5b' };
+    if (score >= 70) return { label: '💪 Strong Rhythm', color: '#3b6699' };
+    if (score >= 50) return { label: '🌱 Building Rhythm', color: '#bd8224' };
+    return { label: '🚨 चिंताजनक', color: '#cf6666' };
   }
-  if (score >= 85) return { label: '🌟 Excellent', color: '#059669' };
-  if (score >= 70) return { label: '💪 Strong', color: '#2563eb' };
-  if (score >= 50) return { label: '📈 Developing', color: '#d97706' };
-  return { label: '🚨 चिंताजनक', color: '#dc2626' };
+  if (score >= 85) return { label: '🌟 Excellent', color: '#258c5b' };
+  if (score >= 70) return { label: '💪 Strong', color: '#3b6699' };
+  if (score >= 50) return { label: '📈 Developing', color: '#bd8224' };
+  return { label: '🚨 चिंताजनक', color: '#cf6666' };
 }
 
 /**

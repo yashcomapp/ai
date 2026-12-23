@@ -213,12 +213,12 @@ export default function LockedTopicsModal({
         </div>
 
         {msg && (
-          <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(16,185,129,0.14)', border: '1px solid #10b981', color: '#10b981', fontSize: '12px', fontWeight: 700, marginBottom: '10px' }}>
+          <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(16,185,129,0.14)', border: '1px solid #2aa66a', color: '#2aa66a', fontSize: '12px', fontWeight: 700, marginBottom: '10px' }}>
             ✅ {msg}
           </div>
         )}
         {err && (
-          <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(239,68,68,0.14)', border: '1px solid #ef4444', color: '#ef4444', fontSize: '12px', fontWeight: 700, marginBottom: '10px' }}>
+          <div style={{ padding: '8px 12px', borderRadius: '8px', background: 'rgba(239,68,68,0.14)', border: '1px solid #e07070', color: '#e07070', fontSize: '12px', fontWeight: 700, marginBottom: '10px' }}>
             {err}
           </div>
         )}
@@ -228,7 +228,7 @@ export default function LockedTopicsModal({
         ) : (
           <>
             {lockedRows.length === 0 ? (
-              <div style={{ padding: '18px', textAlign: 'center', color: '#10b981', fontSize: '13px', fontWeight: 700 }}>
+              <div style={{ padding: '18px', textAlign: 'center', color: '#2aa66a', fontSize: '13px', fontWeight: 700 }}>
                 All locked topics have been unlocked!
               </div>
             ) : (
@@ -254,13 +254,13 @@ export default function LockedTopicsModal({
                         {r.subjectName ? `${r.subjectName} • ` : ''}{r.chapterName ? `${r.chapterName} • ` : ''}<span>{r.topicCode}</span>
                       </div>
                       <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px', fontSize: '11px', fontWeight: 700 }}>
-                        <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(239,68,68,0.14)', color: '#ef4444' }}>
+                        <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(239,68,68,0.14)', color: '#e07070' }}>
                           {r.lockLabel}
                         </span>
-                        <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(245,158,11,0.14)', color: '#d97706' }}>
+                        <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(245,158,11,0.14)', color: '#bd8224' }}>
                           Mastery: {r.mastery}%
                         </span>
-                        <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(59,130,246,0.14)', color: '#3b82f6' }}>
+                        <span style={{ padding: '2px 7px', borderRadius: '6px', background: 'rgba(59,130,246,0.14)', color: '#5a87ba' }}>
                           {r.unseenPracticeQuestions}/{r.totalPracticeQuestions} unseen Qs (up to {r.maxFreshSets} fresh set{r.maxFreshSets === 1 ? '' : 's'})
                         </span>
                       </div>
@@ -294,7 +294,7 @@ export default function LockedTopicsModal({
                           padding: '6px 11px',
                           borderRadius: '8px',
                           border: 'none',
-                          background: '#2563eb',
+                          background: '#3b6699',
                           color: '#ffffff',
                           fontSize: '11.5px',
                           fontWeight: 800,
@@ -312,7 +312,7 @@ export default function LockedTopicsModal({
                             padding: '6px 11px',
                             borderRadius: '8px',
                             border: 'none',
-                            background: '#059669',
+                            background: '#258c5b',
                             color: '#ffffff',
                             fontSize: '11.5px',
                             fontWeight: 800,
@@ -331,7 +331,7 @@ export default function LockedTopicsModal({
             {/* Separate Unlocked & Queued Section */}
             {unlockedRows.length > 0 && (
               <div style={{ marginTop: '16px', paddingTop: '14px', borderTop: '1px solid var(--border)' }}>
-                <div style={{ fontSize: '12.5px', fontWeight: 900, color: '#10b981', marginBottom: '8px' }}>
+                <div style={{ fontSize: '12.5px', fontWeight: 900, color: '#2aa66a', marginBottom: '8px' }}>
                   🔓 Unlocked & Queued ({unlockedRows.length})
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -353,7 +353,7 @@ export default function LockedTopicsModal({
                       <div>
                         <div style={{ fontSize: '12.5px', fontWeight: 800 }}>{u.topicName}</div>
                         <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                          {u.topicCode} • Mastery {u.mastery}% • <strong style={{ color: '#10b981' }}>{u.pendingUnlockedSets} set{u.pendingUnlockedSets === 1 ? '' : 's'} queued</strong>
+                          {u.topicCode} • Mastery {u.mastery}% • <strong style={{ color: '#2aa66a' }}>{u.pendingUnlockedSets} set{u.pendingUnlockedSets === 1 ? '' : 's'} queued</strong>
                         </div>
                       </div>
                       <button
@@ -365,7 +365,7 @@ export default function LockedTopicsModal({
                           borderRadius: '7px',
                           border: '1px solid rgba(239,68,68,0.4)',
                           background: 'transparent',
-                          color: '#ef4444',
+                          color: '#e07070',
                           fontSize: '11px',
                           fontWeight: 700,
                           cursor: busyTopic === u.topicCode ? 'wait' : 'pointer',

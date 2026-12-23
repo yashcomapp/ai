@@ -567,7 +567,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                         position: 'absolute',
                         top: '4px',
                         right: '6px',
-                        background: '#ef4444',
+                        background: '#e07070',
                         color: '#fff',
                         fontSize: '9px',
                         fontWeight: 800,
@@ -607,7 +607,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
                   {item.url === '/admin/chat' && unreadChatCount > 0 && (
                     <span 
                       style={{
-                        background: '#ef4444',
+                        background: '#e07070',
                         color: '#ffffff',
                         fontSize: '10px',
                         fontWeight: 800,

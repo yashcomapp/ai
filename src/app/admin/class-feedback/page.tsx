@@ -260,7 +260,7 @@ export default function AdminClassFeedbackPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Link href="/admin" style={{ fontSize: '12px', fontWeight: 700, color: 'var(--primary)', textDecoration: 'none' }}>← Admin</Link>
               <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>•</span>
-              <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#10b981' }}>Parent Window: 9:20–10:20 PM IST</span>
+              <span style={{ fontSize: '11.5px', fontWeight: 700, color: '#2aa66a' }}>Parent Window: 9:20–10:20 PM IST</span>
             </div>
             <h1 style={{ fontSize: '20px', fontWeight: 900, margin: '4px 0 0' }}>Live Class Feedback</h1>
           </div>
@@ -286,8 +286,8 @@ export default function AdminClassFeedbackPage() {
             padding: '10px 14px',
             borderRadius: '10px',
             background: toast.type === 'ok' ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)',
-            border: `1px solid ${toast.type === 'ok' ? '#10b981' : '#ef4444'}`,
-            color: toast.type === 'ok' ? '#10b981' : '#ef4444',
+            border: `1px solid ${toast.type === 'ok' ? '#2aa66a' : '#e07070'}`,
+            color: toast.type === 'ok' ? '#2aa66a' : '#e07070',
             fontWeight: 700,
             fontSize: '13px',
           }}>
@@ -305,8 +305,8 @@ export default function AdminClassFeedbackPage() {
               style={{
                 padding: '7px 13px',
                 borderRadius: '999px',
-                border: selectedBatchId === b.id ? '1.5px solid #2563eb' : '1px solid var(--border)',
-                background: selectedBatchId === b.id ? '#2563eb' : 'var(--surface)',
+                border: selectedBatchId === b.id ? '1.5px solid #3b6699' : '1px solid var(--border)',
+                background: selectedBatchId === b.id ? '#3b6699' : 'var(--surface)',
                 color: selectedBatchId === b.id ? '#ffffff' : 'var(--text)',
                 fontWeight: 800,
                 fontSize: '12.5px',
@@ -342,9 +342,9 @@ export default function AdminClassFeedbackPage() {
                   minWidth: '120px',
                   padding: '8px 10px',
                   borderRadius: '8px',
-                  border: scope === opt.id ? '1.5px solid #0ea5e9' : '1px solid var(--border)',
+                  border: scope === opt.id ? '1.5px solid #4b9dc8' : '1px solid var(--border)',
                   background: scope === opt.id ? 'rgba(14,165,233,0.16)' : 'transparent',
-                  color: scope === opt.id ? '#0ea5e9' : 'var(--text-muted)',
+                  color: scope === opt.id ? '#4b9dc8' : 'var(--text-muted)',
                   fontWeight: 800,
                   fontSize: '12px',
                   cursor: 'pointer',
@@ -359,7 +359,7 @@ export default function AdminClassFeedbackPage() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
             {availablePresets.map((p) => {
               const active = selectedTag === p.id;
-              const color = p.sentiment === 'positive' ? '#10b981' : p.sentiment === 'attention' ? '#ef4444' : '#f59e0b';
+              const color = p.sentiment === 'positive' ? '#2aa66a' : p.sentiment === 'attention' ? '#e07070' : '#c98d28';
               return (
                 <button
                   key={p.id}
@@ -413,7 +413,7 @@ export default function AdminClassFeedbackPage() {
                     borderRadius: '6px',
                     border: sentiment === st ? '1.5px solid var(--text)' : '1px solid var(--border)',
                     background: sentiment === st ? 'rgba(148,163,184,0.2)' : 'transparent',
-                    color: st === 'positive' ? '#10b981' : st === 'attention' ? '#ef4444' : '#f59e0b',
+                    color: st === 'positive' ? '#2aa66a' : st === 'attention' ? '#e07070' : '#c98d28',
                     fontSize: '11.5px',
                     fontWeight: 800,
                     cursor: 'pointer',
@@ -432,7 +432,7 @@ export default function AdminClassFeedbackPage() {
                 padding: '9px 18px',
                 borderRadius: '10px',
                 border: 'none',
-                background: '#2563eb',
+                background: '#3b6699',
                 color: '#ffffff',
                 fontWeight: 900,
                 fontSize: '13px',
@@ -447,15 +447,15 @@ export default function AdminClassFeedbackPage() {
         {/* Live Parent Check-In Stats Strip */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '14px' }}>
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px', textAlign: 'center' }}>
-            <div style={{ fontSize: '20px', fontWeight: 900, color: '#10b981' }}>{confirmedCount}/{batchStudents.length}</div>
+            <div style={{ fontSize: '20px', fontWeight: 900, color: '#2aa66a' }}>{confirmedCount}/{batchStudents.length}</div>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700 }}>Parents Confirmed</div>
           </div>
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px', textAlign: 'center' }}>
-            <div style={{ fontSize: '20px', fontWeight: 900, color: helpCount > 0 ? '#ef4444' : 'var(--text)' }}>{helpCount}</div>
+            <div style={{ fontSize: '20px', fontWeight: 900, color: helpCount > 0 ? '#e07070' : 'var(--text)' }}>{helpCount}</div>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700 }}>Help Requested</div>
           </div>
           <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '10px', padding: '10px', textAlign: 'center' }}>
-            <div style={{ fontSize: '20px', fontWeight: 900, color: '#3b82f6' }}>{batchNotes.length}</div>
+            <div style={{ fontSize: '20px', fontWeight: 900, color: '#5a87ba' }}>{batchNotes.length}</div>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 700 }}>Notes Posted</div>
           </div>
         </div>
@@ -470,7 +470,7 @@ export default function AdminClassFeedbackPage() {
               <button
                 type="button"
                 onClick={() => setSelectedStudentCodes(selectedStudentCodes.length === batchStudents.length ? [] : batchStudents.map((s) => s.studentCode))}
-                style={{ fontSize: '11.5px', fontWeight: 700, color: '#0ea5e9', background: 'none', border: 'none', cursor: 'pointer' }}
+                style={{ fontSize: '11.5px', fontWeight: 700, color: '#4b9dc8', background: 'none', border: 'none', cursor: 'pointer' }}
               >
                 {selectedStudentCodes.length === batchStudents.length ? 'Clear All' : 'Select All'}
               </button>
@@ -498,7 +498,7 @@ export default function AdminClassFeedbackPage() {
                       flexWrap: 'wrap',
                       padding: '9px 11px',
                       borderRadius: '10px',
-                      border: isSelected ? '1.5px solid #0ea5e9' : '1px solid var(--border)',
+                      border: isSelected ? '1.5px solid #4b9dc8' : '1px solid var(--border)',
                       background: isSelected ? 'rgba(14,165,233,0.12)' : 'var(--bg)',
                       cursor: scope !== 'batch' ? 'pointer' : 'default',
                     }}
@@ -519,7 +519,7 @@ export default function AdminClassFeedbackPage() {
                                 padding: '1px 5px',
                                 borderRadius: '4px',
                                 background: 'rgba(245,158,11,0.18)',
-                                color: '#f59e0b',
+                                color: '#c98d28',
                                 border: '1px solid rgba(245,158,11,0.4)',
                               }}
                             >
@@ -540,7 +540,7 @@ export default function AdminClassFeedbackPage() {
                             fontSize: '11px',
                             fontWeight: 800,
                             background: ci.needsTeacherHelp && !ci.teacherAcknowledged ? 'rgba(239,68,68,0.16)' : 'rgba(16,185,129,0.16)',
-                            color: ci.needsTeacherHelp && !ci.teacherAcknowledged ? '#ef4444' : '#10b981',
+                            color: ci.needsTeacherHelp && !ci.teacherAcknowledged ? '#e07070' : '#2aa66a',
                           }}>
                             {ci.needsTeacherHelp && !ci.teacherAcknowledged ? '🙋 Help Requested' : '✓ Confirmed'}
                           </span>
@@ -572,7 +572,7 @@ export default function AdminClassFeedbackPage() {
                                 fontSize: '11px',
                                 fontWeight: 800,
                                 border: 'none',
-                                background: '#2563eb',
+                                background: '#3b6699',
                                 color: '#ffffff',
                                 cursor: 'pointer',
                               }}
@@ -606,7 +606,7 @@ export default function AdminClassFeedbackPage() {
                     padding: '10px 12px',
                     borderRadius: '10px',
                     border: '1px solid var(--border)',
-                    borderLeft: `4px solid ${n.sentiment === 'positive' ? '#10b981' : n.sentiment === 'attention' ? '#ef4444' : '#f59e0b'}`,
+                    borderLeft: `4px solid ${n.sentiment === 'positive' ? '#2aa66a' : n.sentiment === 'attention' ? '#e07070' : '#c98d28'}`,
                     background: 'var(--bg)',
                   }}
                 >

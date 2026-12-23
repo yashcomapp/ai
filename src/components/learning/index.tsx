@@ -321,9 +321,9 @@ export const LearningPracticeFilterBar: React.FC<LearningPracticeFilterBarProps>
           fontSize: '11px',
           fontWeight: 800,
           whiteSpace: 'nowrap',
-          border: '1px solid ' + (activeFilter === 'zero' ? '#ef4444' : 'var(--border-light)'),
+          border: '1px solid ' + (activeFilter === 'zero' ? '#e07070' : 'var(--border-light)'),
           background: activeFilter === 'zero' ? 'rgba(239, 68, 68, 0.18)' : 'var(--bg-soft)',
-          color: activeFilter === 'zero' ? '#ef4444' : 'var(--text-muted)',
+          color: activeFilter === 'zero' ? '#e07070' : 'var(--text-muted)',
           cursor: 'pointer'
         }}
       >
@@ -338,9 +338,9 @@ export const LearningPracticeFilterBar: React.FC<LearningPracticeFilterBarProps>
           fontSize: '11px',
           fontWeight: 700,
           whiteSpace: 'nowrap',
-          border: '1px solid ' + (activeFilter === 'in_progress' ? '#f59e0b' : 'var(--border-light)'),
+          border: '1px solid ' + (activeFilter === 'in_progress' ? '#c98d28' : 'var(--border-light)'),
           background: activeFilter === 'in_progress' ? 'rgba(245, 158, 11, 0.18)' : 'var(--bg-soft)',
-          color: activeFilter === 'in_progress' ? '#f59e0b' : 'var(--text-muted)',
+          color: activeFilter === 'in_progress' ? '#c98d28' : 'var(--text-muted)',
           cursor: 'pointer'
         }}
       >

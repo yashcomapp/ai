@@ -46,7 +46,7 @@ export default function TopBarChatButton({
             ? 'rgba(239, 68, 68, 0.14)'
             : 'rgba(255, 255, 255, 0.05)',
         border: isActive
-          ? '1px solid var(--info, #3b82f6)'
+          ? '1px solid var(--info, #5a87ba)'
           : unreadCount > 0
             ? '1px solid rgba(239, 68, 68, 0.5)'
             : '1px solid var(--border)',
@@ -70,13 +70,13 @@ export default function TopBarChatButton({
     >
       <MessageSquare
         size={16}
-        color={unreadCount > 0 ? '#ef4444' : isActive ? 'var(--info, #3b82f6)' : 'var(--info, #3b82f6)'}
+        color={unreadCount > 0 ? '#e07070' : isActive ? 'var(--info, #5a87ba)' : 'var(--info, #5a87ba)'}
       />
       {unreadCount > 0 && (
         <span
           className="chat-unread-badge"
           style={{
-            background: '#ef4444',
+            background: '#e07070',
             color: '#ffffff',
             fontSize: '11px',
             fontWeight: 800,

@@ -118,7 +118,7 @@ export default function TargetPicker({
               fontWeight: 800,
               borderRadius: '6px',
               background: allLimitedSelected ? 'var(--warning)' : 'rgba(245, 158, 11, 0.14)',
-              color: allLimitedSelected ? '#ffffff' : 'var(--warning, #d97706)',
+              color: allLimitedSelected ? '#ffffff' : 'var(--warning, #bd8224)',
               border: '1px solid rgba(245, 158, 11, 0.45)',
               cursor: 'pointer',
               display: 'inline-flex',
@@ -172,7 +172,7 @@ export default function TargetPicker({
             <label style={{ fontSize: '10px', color: 'var(--text-muted)', fontWeight: 600 }}>
               Select Target Students {selectedBatches.size > 0 ? '(Selected Batches Only)' : '(Grouped by Batch)'}:
             </label>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--warning, #d97706)', cursor: 'pointer', fontWeight: 700 }}>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', color: 'var(--warning, #bd8224)', cursor: 'pointer', fontWeight: 700 }}>
               <input 
                 type="checkbox" 
                 checked={onlyMode3} 

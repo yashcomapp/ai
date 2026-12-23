@@ -44,7 +44,7 @@ export default function TopicRemediationPage() {
               padding: '2px 8px',
               borderRadius: '10px',
               background: 'rgba(59, 130, 246, 0.12)',
-              color: 'var(--primary, #3b82f6)'
+              color: 'var(--primary, #5a87ba)'
             }}>
               Post-Exam Migration
             </span>

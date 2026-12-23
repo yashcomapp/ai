@@ -47,7 +47,7 @@ export default function GlobalError({
           justifyContent: 'center',
           fontSize: '28px',
           background: 'rgba(239, 68, 68, 0.15)',
-          border: '1.5px solid #ef4444'
+          border: '1.5px solid #e07070'
         }}>
           ⚠️
         </div>
@@ -94,7 +94,7 @@ export default function GlobalError({
               width: '100%',
               padding: '12px 20px',
               borderRadius: '8px',
-              background: 'var(--accent, #2563eb)',
+              background: 'var(--accent, #3b6699)',
               color: '#ffffff',
               border: 'none',
               fontWeight: 700,

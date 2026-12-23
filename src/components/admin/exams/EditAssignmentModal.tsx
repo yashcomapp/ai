@@ -212,7 +212,7 @@ export function EditAssignmentModal({
 
       {editModal.startsCount && editModal.startsCount > 0 ? (
         <div style={{ background: 'rgba(239, 68, 68, 0.08)', border: '1px solid rgba(239, 68, 68, 0.25)', padding: '6px 10px', borderRadius: 'var(--radius-sm)', fontSize: '11px' }}>
-          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: '#ef4444', fontWeight: 600 }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: '#e07070', fontWeight: 600 }}>
             <input 
               type="checkbox" 
               checked={!!editModal.resetAttempts} 

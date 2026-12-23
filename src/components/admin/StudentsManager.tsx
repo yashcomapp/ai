@@ -478,7 +478,7 @@ export default function StudentsManager() {
                                   fontWeight: 800, 
                                   borderRadius: '4px',
                                   background: isA ? 'rgba(168, 85, 247, 0.16)' : (isL ? 'rgba(245, 158, 11, 0.16)' : 'var(--bg-soft)'),
-                                  color: isA ? 'var(--purple, #c084fc)' : (isL ? 'var(--warning, #f59e0b)' : 'var(--text-muted)'),
+                                  color: isA ? 'var(--purple, #c084fc)' : (isL ? 'var(--warning, #c98d28)' : 'var(--text-muted)'),
                                   border: isA ? '1px solid rgba(168, 85, 247, 0.45)' : (isL ? '1px solid rgba(245, 158, 11, 0.45)' : '1px solid var(--border-light)'),
                                   cursor: 'pointer',
                                   whiteSpace: 'nowrap'

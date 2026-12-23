@@ -200,10 +200,10 @@ export default function ExamPaperModal({
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <span style={{ fontSize: '18px', fontWeight: 700 }}>📄 {exam.name || exam.title || exam.id}</span>
-              <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '4px', background: '#3b82f6', color: '#fff', fontWeight: 600 }}>
+              <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '4px', background: '#5a87ba', color: '#fff', fontWeight: 600 }}>
                 Class {exam.class}
               </span>
-              <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '4px', background: '#10b981', color: '#fff', fontWeight: 600 }}>
+              <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '4px', background: '#2aa66a', color: '#fff', fontWeight: 600 }}>
                 {currentExam?.subject || exam.subject || (exam as any).subjectCode || 'General'}
               </span>
               <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '4px', background: '#6366f1', color: '#fff', fontWeight: 600 }}>
@@ -270,7 +270,7 @@ export default function ExamPaperModal({
               onClick={handleBalanceOptions}
               disabled={balancing}
               style={{
-                background: distribution.isBiased ? '#ef4444' : '#3b82f6',
+                background: distribution.isBiased ? '#e07070' : '#5a87ba',
                 color: '#fff',
                 border: 'none',
                 borderRadius: '6px',
@@ -289,7 +289,7 @@ export default function ExamPaperModal({
         )}
 
         {balanceMessage && (
-          <div style={{ padding: '10px 20px', background: 'rgba(16, 185, 129, 0.15)', color: '#10b981', fontSize: '13px', fontWeight: 600 }}>
+          <div style={{ padding: '10px 20px', background: 'rgba(16, 185, 129, 0.15)', color: '#2aa66a', fontSize: '13px', fontWeight: 600 }}>
             {balanceMessage}
           </div>
         )}
@@ -302,7 +302,7 @@ export default function ExamPaperModal({
               <div>Loading exam questions and answer keys...</div>
             </div>
           ) : error ? (
-            <div style={{ textAlign: 'center', padding: '30px', color: '#ef4444' }}>
+            <div style={{ textAlign: 'center', padding: '30px', color: '#e07070' }}>
               <p>⚠️ {error}</p>
               <button 
                 className="btn btn-secondary" 
@@ -389,7 +389,7 @@ export default function ExamPaperModal({
                                 gap: '8px',
                                 padding: '8px 12px',
                                 borderRadius: '6px',
-                                border: isCorrect ? '1.5px solid #10b981' : '1px solid var(--border-light, #334155)',
+                                border: isCorrect ? '1.5px solid #2aa66a' : '1px solid var(--border-light, #334155)',
                                 background: isCorrect ? 'rgba(16, 185, 129, 0.12)' : 'rgba(255, 255, 255, 0.02)',
                                 color: isCorrect ? '#34d399' : 'inherit'
                               }}
@@ -466,7 +466,7 @@ export default function ExamPaperModal({
               style={{
                 padding: '6px 16px',
                 borderRadius: '6px',
-                background: '#3b82f6',
+                background: '#5a87ba',
                 color: '#fff',
                 border: 'none',
                 cursor: 'pointer',

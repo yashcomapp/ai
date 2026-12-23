@@ -125,7 +125,7 @@ export default function SystemHealthAuditPage() {
           <div style={{
             background: 'rgba(239, 68, 68, 0.1)',
             border: '1px solid rgba(239, 68, 68, 0.3)',
-            color: 'var(--danger, #ef4444)',
+            color: 'var(--danger, #e07070)',
             padding: '12px',
             borderRadius: '8px',
             fontSize: '12.5px',
@@ -246,7 +246,7 @@ export default function SystemHealthAuditPage() {
                   fontSize: '11px',
                   fontWeight: 800,
                   color: '#ffffff',
-                  background: 'var(--accent, #3b82f6)',
+                  background: 'var(--accent, #5a87ba)',
                   padding: '5px 12px',
                   borderRadius: '6px',
                   textDecoration: 'none',

@@ -343,7 +343,7 @@ export function getExamScheduleStatus(
         return {
           state: 'upcoming',
           badgeBg: 'rgba(245, 158, 11, 0.15)',
-          badgeColor: 'var(--warning, #f59e0b)',
+          badgeColor: 'var(--warning, #c98d28)',
           badgeText: '⏳ Upcoming'
         };
       }
@@ -364,7 +364,7 @@ export function getExamScheduleStatus(
         return {
           state: 'upcoming',
           badgeBg: 'rgba(245, 158, 11, 0.15)',
-          badgeColor: 'var(--warning, #f59e0b)',
+          badgeColor: 'var(--warning, #c98d28)',
           badgeText: '⏳ Upcoming'
         };
       }
@@ -396,7 +396,7 @@ export function getExamScheduleStatus(
         return {
           state: 'upcoming',
           badgeBg: 'rgba(245, 158, 11, 0.15)',
-          badgeColor: 'var(--warning, #f59e0b)',
+          badgeColor: 'var(--warning, #c98d28)',
           badgeText: '⏳ Upcoming'
         };
       }

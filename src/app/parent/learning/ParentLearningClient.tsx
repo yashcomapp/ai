@@ -361,7 +361,7 @@ export default function ParentLearningClient() {
                     padding: '3px 10px',
                     fontSize: '11px',
                     fontWeight: 700,
-                    background: '#ef4444',
+                    background: '#e07070',
                     color: '#fff',
                     borderRadius: '16px',
                     border: 'none',
@@ -614,7 +614,7 @@ export default function ParentLearningClient() {
 
                                       {/* Row 3: Metrics */}
                                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '11px', color: 'var(--text-muted)' }}>
-                                        <span style={{ fontWeight: 600, color: practiceCount === 0 ? '#ef4444' : 'var(--text)' }}>
+                                        <span style={{ fontWeight: 600, color: practiceCount === 0 ? '#e07070' : 'var(--text)' }}>
                                           🎯 {practiceCount}/{setsReq} Practices Done
                                         </span>
                                         <span>•</span>

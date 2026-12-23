@@ -244,7 +244,7 @@ export class ExamErrorBoundary extends Component<Props, State> {
                   width: '100%',
                   padding: '14px 20px',
                   borderRadius: '10px',
-                  background: 'var(--accent, #2563eb)',
+                  background: 'var(--accent, #3b6699)',
                   color: '#ffffff',
                   border: 'none',
                   fontWeight: 700,

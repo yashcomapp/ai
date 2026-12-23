@@ -495,7 +495,7 @@ export function SyllabusSelector<T extends { topic: string; subject?: string }>(
                                 padding: '1px 5px',
                                 borderRadius: '4px',
                                 background: 'rgba(16, 185, 129, 0.16)',
-                                color: '#10b981',
+                                color: '#2aa66a',
                                 border: '1px solid rgba(16, 185, 129, 0.35)',
                                 display: 'inline-flex',
                                 alignItems: 'center',

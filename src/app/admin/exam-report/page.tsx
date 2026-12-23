@@ -1197,7 +1197,7 @@ function ExamReportContent() {
         const isRedRemark = isGamble || stats.accuracy < 50;
         const rowBg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
         const blunderStyle = isRedRemark 
-          ? 'background-color: #fee2e2; border-left: 5px solid #ef4444; border-bottom: 1px solid #fca5a5;'
+          ? 'background-color: #fee2e2; border-left: 5px solid #e07070; border-bottom: 1px solid #fca5a5;'
           : `background-color: ${rowBg}; border-bottom: 1px solid #e2e8f0;`;
 
         const rankBadge = isRedRemark
@@ -1519,7 +1519,7 @@ function ExamReportContent() {
                 fontSize: '12px', 
                 fontWeight: 700, 
                 padding: '5px 14px',
-                background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                background: 'linear-gradient(135deg, #2aa66a 0%, #258c5b 100%)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: 'var(--radius-sm, 6px)',
@@ -1642,7 +1642,7 @@ function ExamReportContent() {
                                 <button 
                                   type="button"
                                   className="btn btn-secondary btn-sm"
-                                  style={{ fontSize: '10px', padding: '1px 5px', color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.4)', fontWeight: 700, flexShrink: 0 }}
+                                  style={{ fontSize: '10px', padding: '1px 5px', color: '#c98d28', borderColor: 'rgba(245, 158, 11, 0.4)', fontWeight: 700, flexShrink: 0 }}
                                   onClick={() => handleOpenRescueModal(a)}
                                   title={`Rescue attempt for ${a.name}`}
                                 >
@@ -1684,7 +1684,7 @@ function ExamReportContent() {
                           }}
                           style={{ 
                             borderBottom: isRedRemark ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid var(--border-light)', 
-                            borderLeft: isRedRemark ? '4px solid #ef4444' : 'none',
+                            borderLeft: isRedRemark ? '4px solid #e07070' : 'none',
                             background: isRedRemark 
                               ? 'rgba(239, 68, 68, 0.14)' 
                               : 'transparent',
@@ -1710,13 +1710,13 @@ function ExamReportContent() {
                               </span>
                             )}
                           </td>
-                          <td style={{ padding: '5px 8px', fontWeight: 700, color: (a.score ?? 0) < 0 ? '#ef4444' : scoreColor(a.percentage), whiteSpace: 'nowrap' }}>
+                          <td style={{ padding: '5px 8px', fontWeight: 700, color: (a.score ?? 0) < 0 ? '#e07070' : scoreColor(a.percentage), whiteSpace: 'nowrap' }}>
                             {a.score ?? 0} / {a.totalMarks} ({a.percentage}%)
                           </td>
                           <td style={{ padding: '5px 8px', whiteSpace: 'nowrap', fontSize: '11.5px' }}>
-                            <span style={{ color: '#10b981', fontWeight: 700 }}>{stats.correctCount}✅</span>
+                            <span style={{ color: '#2aa66a', fontWeight: 700 }}>{stats.correctCount}✅</span>
                             {' '}
-                            <span style={{ color: stats.wrongCount >= 10 ? '#ef4444' : 'var(--danger)', fontWeight: stats.wrongCount >= 10 ? 800 : 600 }}>
+                            <span style={{ color: stats.wrongCount >= 10 ? '#e07070' : 'var(--danger)', fontWeight: stats.wrongCount >= 10 ? 800 : 600 }}>
                               {stats.wrongCount}❌
                             </span>
                             {' '}
@@ -1724,7 +1724,7 @@ function ExamReportContent() {
                               {stats.unattemptedCount}⚪
                             </span>
                             {stats.wrongCount > 0 && (
-                              <span style={{ fontSize: '10px', color: '#ef4444', marginLeft: '4px', opacity: 0.85 }} title={`Lost -${stats.penaltyLost} marks to negative penalty`}>
+                              <span style={{ fontSize: '10px', color: '#e07070', marginLeft: '4px', opacity: 0.85 }} title={`Lost -${stats.penaltyLost} marks to negative penalty`}>
                                 (-{stats.penaltyLost}m)
                               </span>
                             )}
@@ -1739,7 +1739,7 @@ function ExamReportContent() {
                               fontSize: '11px',
                               fontWeight: 700,
                               background: stats.accuracy >= 75 ? 'rgba(16, 185, 129, 0.12)' : stats.accuracy >= 50 ? 'rgba(245, 158, 11, 0.12)' : 'rgba(239, 68, 68, 0.15)',
-                              color: stats.accuracy >= 75 ? '#10b981' : stats.accuracy >= 50 ? '#f59e0b' : '#ef4444',
+                              color: stats.accuracy >= 75 ? '#2aa66a' : stats.accuracy >= 50 ? '#c98d28' : '#e07070',
                               border: stats.accuracy < 50 ? '1px solid rgba(239, 68, 68, 0.3)' : 'none'
                             }}>
                               {stats.accuracy.toFixed(1)}%
@@ -1750,7 +1750,7 @@ function ExamReportContent() {
                             <span style={{ 
                               fontWeight: 600, 
                               fontSize: '11px',
-                              color: stats.avgPaceSec > 0 && stats.avgPaceSec < 20 && stats.wrongCount > 5 ? '#f59e0b' : 'inherit' 
+                              color: stats.avgPaceSec > 0 && stats.avgPaceSec < 20 && stats.wrongCount > 5 ? '#c98d28' : 'inherit' 
                             }}>
                               {stats.avgPaceSec ? `${stats.avgPaceSec}s/Q` : '-'}
                               {stats.avgPaceSec > 0 && stats.avgPaceSec < 20 && stats.wrongCount > 5 && ' ⚡'}
@@ -2068,7 +2068,7 @@ function ExamReportContent() {
 
                       <div style={{ fontSize: '11px', margin: '0 0 10px 0', color: 'var(--text-muted)' }}>
                         <span style={{ textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, color: 'var(--success, #16a34a)' }} onClick={() => { setActiveQuestionStat(s); setActiveQuestionFilter('correct'); setQuestionModalOpen(true); }}>✅ {s.correct} correct</span> &nbsp;•&nbsp;
-                        <span style={{ textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, color: 'var(--danger, #dc2626)' }} onClick={() => { setActiveQuestionStat(s); setActiveQuestionFilter('incorrect'); setQuestionModalOpen(true); }}>❌ {s.incorrect} incorrect</span> &nbsp;•&nbsp;
+                        <span style={{ textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, color: 'var(--danger, #cf6666)' }} onClick={() => { setActiveQuestionStat(s); setActiveQuestionFilter('incorrect'); setQuestionModalOpen(true); }}>❌ {s.incorrect} incorrect</span> &nbsp;•&nbsp;
                         <span style={{ textDecoration: 'underline', cursor: 'pointer', fontWeight: 600 }} onClick={() => { setActiveQuestionStat(s); setActiveQuestionFilter('unanswered'); setQuestionModalOpen(true); }}>➖ {s.unanswered} unanswered</span>
                       </div>
                     </QuestionDisplay>
@@ -2101,7 +2101,7 @@ function ExamReportContent() {
                     </div>
                     <button 
                       className="btn btn-secondary btn-sm"
-                      style={{ fontSize: '11px', padding: '2px 8px', color: '#f59e0b', borderColor: 'rgba(245, 158, 11, 0.4)', fontWeight: 700 }}
+                      style={{ fontSize: '11px', padding: '2px 8px', color: '#c98d28', borderColor: 'rgba(245, 158, 11, 0.4)', fontWeight: 700 }}
                       onClick={() => handleOpenRescueModal(s)}
                     >
                       ⚡ Rescue
@@ -2138,7 +2138,7 @@ function ExamReportContent() {
             )}
 
             {rescueModal.success && (
-              <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#10b981', padding: '10px 14px', borderRadius: '8px', fontSize: '13px', fontWeight: 700, marginBottom: '14px' }}>
+              <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.3)', color: '#2aa66a', padding: '10px 14px', borderRadius: '8px', fontSize: '13px', fontWeight: 700, marginBottom: '14px' }}>
                 {rescueModal.success}
               </div>
             )}
@@ -2258,7 +2258,7 @@ function ExamReportContent() {
                   borderRadius: '4px',
                   border: 'none',
                   cursor: 'pointer',
-                  background: activeQuestionFilter === 'incorrect' ? 'var(--danger, #dc2626)' : 'transparent',
+                  background: activeQuestionFilter === 'incorrect' ? 'var(--danger, #cf6666)' : 'transparent',
                   color: activeQuestionFilter === 'incorrect' ? '#ffffff' : 'var(--text-muted)'
                 }}
               >
@@ -2275,7 +2275,7 @@ function ExamReportContent() {
                   borderRadius: '4px',
                   border: 'none',
                   cursor: 'pointer',
-                  background: activeQuestionFilter === 'unanswered' ? 'var(--accent, #2563eb)' : 'transparent',
+                  background: activeQuestionFilter === 'unanswered' ? 'var(--accent, #3b6699)' : 'transparent',
                   color: activeQuestionFilter === 'unanswered' ? '#ffffff' : 'var(--text-muted)'
                 }}
               >
@@ -2291,7 +2291,7 @@ function ExamReportContent() {
                   borderRadius: '4px',
                   border: 'none',
                   cursor: 'pointer',
-                  background: activeQuestionFilter === 'all' ? 'var(--accent, #2563eb)' : 'transparent',
+                  background: activeQuestionFilter === 'all' ? 'var(--accent, #3b6699)' : 'transparent',
                   color: activeQuestionFilter === 'all' ? '#ffffff' : 'var(--text-muted)'
                 }}
               >
@@ -2335,7 +2335,7 @@ function ExamReportContent() {
                       }}
                     >
                       <span style={{ fontWeight: 600 }}>{st.name}</span>
-                      <span style={{ fontWeight: 700, color: isCorrect ? 'var(--success, #16a34a)' : (isWrong ? 'var(--danger, #dc2626)' : 'inherit') }}>
+                      <span style={{ fontWeight: 700, color: isCorrect ? 'var(--success, #16a34a)' : (isWrong ? 'var(--danger, #cf6666)' : 'inherit') }}>
                         {label} {st.timeSpentSeconds ? `(${formatSeconds(st.timeSpentSeconds)})` : ''}
                       </span>
                     </div>

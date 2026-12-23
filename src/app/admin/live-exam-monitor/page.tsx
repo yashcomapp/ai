@@ -1371,7 +1371,7 @@ export default function AdminLiveMonitorPage() {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'rgba(239, 68, 68, 0.12)', border: '1px solid rgba(239, 68, 68, 0.35)', borderRadius: '6px', padding: '8px 12px' }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '50%', background: 'red', animation: 'pulse 1s infinite' }} />
-                    <span style={{ fontSize: '12px', fontWeight: 800, color: '#ef4444' }}>
+                    <span style={{ fontSize: '12px', fontWeight: 800, color: '#e07070' }}>
                       RECORDING {recordingType?.toUpperCase()}: {String(Math.floor(recordingSeconds / 60)).padStart(2, '0')}:{String(recordingSeconds % 60).padStart(2, '0')}
                     </span>
                     <span style={{ fontSize: '10px', color: 'var(--text-muted)' }}>(max 60s)</span>

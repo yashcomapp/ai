@@ -782,7 +782,7 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ fontSize: '14px' }}>📚</span>
                         <div style={{ fontSize: '11.5px', color: 'var(--text)' }}>
-                          <span style={{ fontWeight: 800, color: '#ef4444' }}>
+                          <span style={{ fontWeight: 800, color: '#e07070' }}>
                             {(data as any).practiceSummary.zeroPracticeCount} Topics
                           </span>
                           {' have 0 practice sets completed '}
@@ -811,7 +811,7 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                         letterSpacing: '0.6px',
                         textTransform: 'uppercase',
                         color: '#ffffff',
-                        background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
+                        background: 'linear-gradient(135deg, #e07070 0%, #cf6666 100%)',
                         border: '1px solid #b91c1c',
                         borderRadius: 'var(--radius-sm)',
                         boxShadow: '0 2px 8px rgba(239, 68, 68, 0.4)',
@@ -823,11 +823,11 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                         transition: 'all 0.18s ease'
                       }}
                       onMouseEnter={(e) => {
-                        e.currentTarget.style.background = 'linear-gradient(135deg, #dc2626 0%, #b91c1c 100%)';
+                        e.currentTarget.style.background = 'linear-gradient(135deg, #cf6666 0%, #b91c1c 100%)';
                         e.currentTarget.style.boxShadow = '0 4px 12px rgba(239, 68, 68, 0.55)';
                       }}
                       onMouseLeave={(e) => {
-                        e.currentTarget.style.background = 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)';
+                        e.currentTarget.style.background = 'linear-gradient(135deg, #e07070 0%, #cf6666 100%)';
                         e.currentTarget.style.boxShadow = '0 2px 8px rgba(239, 68, 68, 0.4)';
                       }}
                     >

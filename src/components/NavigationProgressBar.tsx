@@ -101,7 +101,7 @@ function ProgressBarInner() {
         style={{
           height: '100%',
           width: `${progress}%`,
-          background: 'linear-gradient(90deg, #d97b38, #f59e0b, #ef4444)',
+          background: 'linear-gradient(90deg, #d97b38, #c98d28, #e07070)',
           boxShadow: '0 0 10px rgba(245, 158, 11, 0.6), 0 0 4px rgba(217, 123, 56, 0.8)',
           transition: progress === 100 ? 'width 0.15s ease-out, opacity 0.2s ease-out' : 'width 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
           opacity: visible ? 1 : 0,

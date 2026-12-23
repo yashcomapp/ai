@@ -474,7 +474,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                     padding: '3px 10px',
                     fontSize: '11px',
                     fontWeight: 700,
-                    background: '#ef4444',
+                    background: '#e07070',
                     color: '#fff',
                     borderRadius: '16px',
                     border: 'none',
@@ -952,7 +952,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
 
                                           {/* Row 3: Metrics (Practiced, Confidence, Last Activity) */}
                                           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                                            <span style={{ fontWeight: 600, color: practiceCount === 0 ? '#ef4444' : 'var(--text)' }}>
+                                            <span style={{ fontWeight: 600, color: practiceCount === 0 ? '#e07070' : 'var(--text)' }}>
                                               🎯 {practiceCount === 0 ? `0/${maxPractices} Sets (Never Practiced)` : `${practiceCount}/${maxPractices} Practices Done`}
                                             </span>
                                             <span>•</span>
@@ -1005,7 +1005,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                                   borderRadius: '20px',
                                                   fontSize: '11.5px',
                                                   fontWeight: 600,
-                                                  background: practiceCount === 0 ? 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)' : 'var(--accent-grad)',
+                                                  background: practiceCount === 0 ? 'linear-gradient(135deg, #e07070 0%, #cf6666 100%)' : 'var(--accent-grad)',
                                                   color: '#fff',
                                                   cursor: 'pointer',
                                                   border: 'none',

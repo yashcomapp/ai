@@ -307,7 +307,7 @@ function evaluateStudentPracticeRemark(
         badgeType: 'selective',
         bg: '#fef3c7',
         color: '#b45309',
-        border: '1.5px solid #f59e0b'
+        border: '1.5px solid #c98d28'
       };
     }
 
@@ -392,7 +392,7 @@ function evaluateStudentPracticeRemark(
       badgeType: 'selective',
       bg: '#fef3c7',
       color: '#b45309',
-      border: '1.5px solid #f59e0b'
+      border: '1.5px solid #c98d28'
     };
   }
   if (s.avgAccuracy >= 75) {
@@ -766,7 +766,7 @@ export default function DailyPracticeSummaryPage() {
         bg: '#ecfdf5',
         color: '#065f46',
         border: '#6ee7b7',
-        gradient: 'linear-gradient(135deg, #059669 0%, #10b981 100%)',
+        gradient: 'linear-gradient(135deg, #258c5b 0%, #2aa66a 100%)',
       };
     }
     if (durationPreset === 'yesterday' || (durationPreset === 'custom' && startDate === endDate && startDate === yesterdayStr)) {
@@ -778,7 +778,7 @@ export default function DailyPracticeSummaryPage() {
         bg: '#eff6ff',
         color: '#1e40af',
         border: '#93c5fd',
-        gradient: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)',
+        gradient: 'linear-gradient(135deg, #3b6699 0%, #5a87ba 100%)',
       };
     }
     if (durationPreset === '7d' || (durationPreset === 'custom' && durationDays === 7)) {
@@ -839,7 +839,7 @@ export default function DailyPracticeSummaryPage() {
         bg: '#f0f9ff',
         color: '#0369a1',
         border: '#7dd3fc',
-        gradient: 'linear-gradient(135deg, #0284c7 0%, #0ea5e9 100%)',
+        gradient: 'linear-gradient(135deg, #3f84a8 0%, #4b9dc8 100%)',
       };
     }
     return {
@@ -850,7 +850,7 @@ export default function DailyPracticeSummaryPage() {
       bg: '#fffbeb',
       color: '#92400e',
       border: '#fcd34d',
-      gradient: 'linear-gradient(135deg, #d97706 0%, #f59e0b 100%)',
+      gradient: 'linear-gradient(135deg, #bd8224 0%, #c98d28 100%)',
     };
   }, [durationPreset, startDate, endDate, durationDays]);
 
@@ -961,7 +961,7 @@ export default function DailyPracticeSummaryPage() {
           padding: '0 3px',
           borderRadius: '4px',
           background: 'rgba(245, 158, 11, 0.18)',
-          color: 'var(--warning, #f59e0b)',
+          color: 'var(--warning, #c98d28)',
           border: '1px solid rgba(245, 158, 11, 0.35)',
           fontSize: '10.5px',
           fontWeight: 800,
@@ -988,7 +988,7 @@ export default function DailyPracticeSummaryPage() {
               setLockedTopicsTarget({ studentCode: student.studentCode, name: student.name });
             }}
             style={{
-              color: '#ef4444',
+              color: '#e07070',
               fontSize: '11px',
               fontWeight: 800,
               background: 'rgba(239, 68, 68, 0.10)',
@@ -1122,7 +1122,7 @@ export default function DailyPracticeSummaryPage() {
       const ratio = value / avg;
       const palette =
         ratio < 0.7
-          ? { bg: '#fecaca', border: '#ef4444', color: '#7f1d1d' }
+          ? { bg: '#fecaca', border: '#e07070', color: '#7f1d1d' }
           : ratio < 0.85
             ? { bg: '#fee2e2', border: '#f87171', color: '#991b1b' }
             : { bg: '#fff1f2', border: '#fda4af', color: '#be123c' };
@@ -1145,7 +1145,7 @@ export default function DailyPracticeSummaryPage() {
       const totalAssigned = s.totalAssignedTopics || 0;
       const pendingTopics = totalAssigned ? Math.max(0, totalAssigned - practicedTopics) : 0;
       const coveragePct = totalAssigned > 0 ? Math.min(100, Math.round((practicedTopics / totalAssigned) * 100)) : 0;
-      const barColor = pendingTopics === 0 && totalAssigned > 0 ? '#10b981' : coveragePct >= 75 ? '#3b82f6' : coveragePct >= 45 ? '#f59e0b' : '#ef4444';
+      const barColor = pendingTopics === 0 && totalAssigned > 0 ? '#2aa66a' : coveragePct >= 75 ? '#5a87ba' : coveragePct >= 45 ? '#c98d28' : '#e07070';
       const effortPercent = s.effortsPercent ?? (totalAssigned
         ? Math.round((practicedTopics / totalAssigned) * 100)
         : 0);
@@ -1165,19 +1165,19 @@ export default function DailyPracticeSummaryPage() {
         ? '#fef2f2'
         : (idx % 2 === 0 ? '#ffffff' : '#f8fafc');
       const rowBorder = highlightRedRow ? '1px solid #fecaca' : '1px solid #eef2f6';
-      const borderLeft = highlightRedRow ? 'border-left: 4px solid #ef4444;' : 'border-left: 4px solid transparent;';
+      const borderLeft = highlightRedRow ? 'border-left: 4px solid #e07070;' : 'border-left: 4px solid transparent;';
 
       const remarkHtml = `<span style="display:inline-flex; align-items:center; padding: 5px 11px; border-radius: 999px; font-size: 11.2px; font-weight: 800; background: ${evalResult.bg}; color: ${evalResult.color}; border: ${evalResult.border || '1px solid rgba(15,23,42,0.06)'}; white-space: nowrap; line-height: 1.2;">${evalResult.text}</span>`;
 
       const topicCoverageChip = totalAssigned
         ? `<div style="display:inline-flex; flex-direction:column; gap:4px; min-width: 170px; text-align:left;">
             <div style="display:flex; justify-content:space-between; align-items:baseline; gap:8px;">
-              <span style="font-size: 11.5px; font-weight: 800; color: ${highlightRedRow ? '#991b1b' : '#0f172a'}; white-space: nowrap;">${practicedTopics}<span style="color:#64748b; font-weight:700;">/${totalAssigned}</span> <span style="font-size:10.5px; font-weight:700; color:#059669;">• ${masteredTopics} mastered</span></span>
+              <span style="font-size: 11.5px; font-weight: 800; color: ${highlightRedRow ? '#991b1b' : '#0f172a'}; white-space: nowrap;">${practicedTopics}<span style="color:#64748b; font-weight:700;">/${totalAssigned}</span> <span style="font-size:10.5px; font-weight:700; color:#258c5b;">• ${masteredTopics} mastered</span></span>
             </div>
             <div style="width:100%; height:5px; border-radius:999px; background:#e2e8f0; overflow:hidden;">
               <div style="width:${coveragePct}%; height:100%; border-radius:999px; background:${barColor};"></div>
             </div>
-            <div style="font-size: 10px; font-weight: 700; color: ${pendingTopics > 0 ? '#dc2626' : '#059669'}; white-space: nowrap;">
+            <div style="font-size: 10px; font-weight: 700; color: ${pendingTopics > 0 ? '#cf6666' : '#258c5b'}; white-space: nowrap;">
               ${pendingTopics > 0 ? `${pendingTopics} topic${pendingTopics === 1 ? '' : 's'} pending` : '✓ All topics covered'}
             </div>
           </div>`
@@ -1188,7 +1188,7 @@ export default function DailyPracticeSummaryPage() {
           ${hasField('rank') ? `<td style="padding: 11px 8px; font-weight: 800; text-align: center; vertical-align: middle;">${rankBadge}</td>` : ''}
           <td style="padding: 11px 14px; font-weight: 800; font-size: 13.5px; color: ${highlightRedRow ? '#991b1b' : '#0f172a'}; white-space: nowrap; vertical-align: middle;">${displayName}${getReportStudentModeBadge(s)}</td>
           ${hasField('topicCoverage') ? `<td style="padding: 10px 12px; text-align: center; vertical-align: middle;">${topicCoverageChip}</td>` : ''}
-          ${hasField('sessions') ? `<td style="padding: 11px 8px; font-weight: 800; text-align: center; color: #2563eb; vertical-align: middle; font-variant-numeric: tabular-nums;">${s.sessionsCount}</td>` : ''}
+          ${hasField('sessions') ? `<td style="padding: 11px 8px; font-weight: 800; text-align: center; color: #3b6699; vertical-align: middle; font-variant-numeric: tabular-nums;">${s.sessionsCount}</td>` : ''}
           ${hasField('questions') ? `<td style="padding: 11px 8px; font-weight: 800; text-align: center; color: #4f46e5; vertical-align: middle; font-variant-numeric: tabular-nums;">${s.totalQuestions}</td>` : ''}
           ${hasField('accuracy') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${renderBelowAvgRedChip(`${Math.round(s.avgAccuracy)}%`, s.avgAccuracy, targetAvgAccuracy) ?? getScoreChip(s.avgAccuracy)}</td>` : ''}
           ${hasField('honesty') ? `<td style="padding: 11px 8px; text-align: center; vertical-align: middle;">${getScoreChip(Math.round(s.avgHonesty ?? 100))}</td>` : ''}
@@ -1260,15 +1260,15 @@ export default function DailyPracticeSummaryPage() {
             </div>
             <div style="padding: 10px 12px; border-radius: 10px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
               <div style="font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase;">All Topics Done</div>
-              <div style="font-size: 19px; font-weight: 900; color: #10b981; margin-top: 2px;">${targetFullyCovered.length}</div>
+              <div style="font-size: 19px; font-weight: 900; color: #2aa66a; margin-top: 2px;">${targetFullyCovered.length}</div>
             </div>
             <div style="padding: 10px 12px; border-radius: 10px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
               <div style="font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase;">Sessions Done</div>
-              <div style="font-size: 19px; font-weight: 900; color: #3b82f6; margin-top: 2px;">${totalSessions}</div>
+              <div style="font-size: 19px; font-weight: 900; color: #5a87ba; margin-top: 2px;">${totalSessions}</div>
             </div>
             <div style="padding: 10px 12px; border-radius: 10px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
               <div style="font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase;">Avg Accuracy</div>
-              <div style="font-size: 19px; font-weight: 900; color: #10b981; margin-top: 2px;">${targetAvgAccuracy}%</div>
+              <div style="font-size: 19px; font-weight: 900; color: #2aa66a; margin-top: 2px;">${targetAvgAccuracy}%</div>
             </div>
             <div style="padding: 10px 12px; border-radius: 10px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
               <div style="font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase;">Avg Efforts</div>
@@ -1630,8 +1630,8 @@ export default function DailyPracticeSummaryPage() {
                 fontWeight: 700, 
                 padding: '7px 16px',
                 background: copiedRecently 
-                  ? 'linear-gradient(135deg, #059669 0%, #047857 100%)' 
-                  : 'linear-gradient(135deg, #10b981 0%, #059669 100%)',
+                  ? 'linear-gradient(135deg, #258c5b 0%, #047857 100%)' 
+                  : 'linear-gradient(135deg, #2aa66a 0%, #258c5b 100%)',
                 color: '#ffffff',
                 border: 'none',
                 borderRadius: 'var(--radius-sm, 6px)',
@@ -1664,7 +1664,7 @@ export default function DailyPracticeSummaryPage() {
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '12px', fontWeight: 800, color: '#059669', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+            <span style={{ fontSize: '12px', fontWeight: 800, color: '#258c5b', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
               ⚡ WhatsApp Quick Copy
             </span>
             <div style={{ display: 'inline-flex', borderRadius: '6px', border: '1px solid var(--border-light)', overflow: 'hidden' }}>
@@ -1683,7 +1683,7 @@ export default function DailyPracticeSummaryPage() {
                   fontWeight: 700,
                   border: 'none',
                   cursor: loading ? 'wait' : 'pointer',
-                  background: slot === '8am' ? 'var(--primary, #3b82f6)' : 'transparent',
+                  background: slot === '8am' ? 'var(--primary, #5a87ba)' : 'transparent',
                   color: slot === '8am' ? '#ffffff' : 'var(--text-muted)'
                 }}
               >
@@ -1705,7 +1705,7 @@ export default function DailyPracticeSummaryPage() {
                   border: 'none',
                   borderLeft: '1px solid var(--border-light)',
                   cursor: loading ? 'wait' : 'pointer',
-                  background: slot === '11pm' ? 'var(--primary, #3b82f6)' : 'transparent',
+                  background: slot === '11pm' ? 'var(--primary, #5a87ba)' : 'transparent',
                   color: slot === '11pm' ? '#ffffff' : 'var(--text-muted)'
                 }}
               >
@@ -1754,13 +1754,13 @@ export default function DailyPracticeSummaryPage() {
                       fontSize: '12px',
                       fontWeight: 700,
                       borderRadius: '6px',
-                      border: isCopied ? '1px solid #10b981' : '1px solid rgba(16, 185, 129, 0.4)',
+                      border: isCopied ? '1px solid #2aa66a' : '1px solid rgba(16, 185, 129, 0.4)',
                       background: isCopied
-                        ? '#10b981'
+                        ? '#2aa66a'
                         : isCopying
                           ? 'rgba(16, 185, 129, 0.2)'
                           : 'rgba(16, 185, 129, 0.12)',
-                      color: isCopied ? '#ffffff' : '#059669',
+                      color: isCopied ? '#ffffff' : '#258c5b',
                       cursor: (loading || isCopying) ? 'wait' : 'pointer',
                       transition: 'all 0.15s ease'
                     }}
@@ -1976,13 +1976,13 @@ export default function DailyPracticeSummaryPage() {
           </div>
           <div className="card glass" style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)', textAlign: 'center' }}>
             <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>All Topics Done</div>
-            <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--success, #10b981)', marginTop: '2px' }}>
+            <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--success, #2aa66a)', marginTop: '2px' }}>
               {fullyCoveredInactiveList.length} <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)' }}>caught up</span>
             </div>
           </div>
           <div className="card glass" style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)', textAlign: 'center' }}>
             <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Sessions Done</div>
-            <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--primary, #3b82f6)', marginTop: '2px' }}>{totalSessionsCount}</div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 800, color: 'var(--primary, #5a87ba)', marginTop: '2px' }}>{totalSessionsCount}</div>
           </div>
           <div className="card glass" style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)', textAlign: 'center' }}>
             <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Questions Solved</div>
@@ -2002,7 +2002,7 @@ export default function DailyPracticeSummaryPage() {
           <div style={{
             background: 'rgba(239, 68, 68, 0.1)',
             border: '1px solid rgba(239, 68, 68, 0.35)',
-            color: 'var(--danger, #ef4444)',
+            color: 'var(--danger, #e07070)',
             padding: '12px 16px',
             borderRadius: 'var(--radius-md)',
             fontSize: '13px',
@@ -2021,7 +2021,7 @@ export default function DailyPracticeSummaryPage() {
                 borderRadius: 'var(--radius-sm)',
                 border: '1px solid rgba(239, 68, 68, 0.45)',
                 background: 'rgba(239, 68, 68, 0.15)',
-                color: 'var(--danger, #ef4444)',
+                color: 'var(--danger, #e07070)',
                 fontWeight: 700,
                 fontSize: '12px',
                 cursor: 'pointer'
@@ -2235,7 +2235,7 @@ export default function DailyPracticeSummaryPage() {
                             borderBottom: idx === sortedActiveStudents.length - 1 
                               ? (isRedRemark ? '1px solid rgba(239, 68, 68, 0.4)' : 'none') 
                               : (isRedRemark ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid var(--border-light)'),
-                            borderLeft: isRedRemark ? '4px solid #ef4444' : 'none',
+                            borderLeft: isRedRemark ? '4px solid #e07070' : 'none',
                             background: isRedRemark
                               ? 'rgba(239, 68, 68, 0.14)'
                               : (idx % 2 === 1 ? 'var(--bg-soft-even)' : 'transparent')
@@ -2290,7 +2290,7 @@ export default function DailyPracticeSummaryPage() {
                                   <span style={{ color: (row.masteredTopicsCount || 0) > 0 ? '#16a34a' : 'inherit' }}>🏆 {row.masteredTopicsCount || 0} mastered</span>
                                 </div>
                                 <div style={{ fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                                  <span style={{ color: pendingTopics > 0 ? '#ef4444' : '#16a34a', fontWeight: 800 }}>
+                                  <span style={{ color: pendingTopics > 0 ? '#e07070' : '#16a34a', fontWeight: 800 }}>
                                     {pendingTopics} pending
                                   </span>{' '}
                                   out of {row.totalAssignedTopics} topics

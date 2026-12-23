@@ -324,7 +324,7 @@ export default function RegistrationsManager() {
                   <td style={{ padding: '10px' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                       <strong>{reg.studentName}</strong>
-                      <span className="badge" style={{ fontSize: '9px', padding: '2px 6px', background: reg.autonomous !== false ? 'rgba(16, 185, 129, 0.15)' : 'rgba(156, 163, 175, 0.15)', color: reg.autonomous !== false ? '#059669' : 'var(--text-muted)' }}>
+                      <span className="badge" style={{ fontSize: '9px', padding: '2px 6px', background: reg.autonomous !== false ? 'rgba(16, 185, 129, 0.15)' : 'rgba(156, 163, 175, 0.15)', color: reg.autonomous !== false ? '#258c5b' : 'var(--text-muted)' }}>
                         {reg.autonomous !== false ? '* Autonomous' : 'Regular'}
                       </span>
                     </div>
@@ -382,7 +382,7 @@ export default function RegistrationsManager() {
                 <div><label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Batch</label><span>{selectedReg.batchName}</span></div>
                 <div>
                   <label style={{ display: 'block', fontSize: '10px', color: 'var(--text-muted)' }}>Mode</label>
-                  <span className="badge" style={{ fontSize: '10px', background: selectedReg.autonomous !== false ? 'rgba(16, 185, 129, 0.15)' : 'rgba(156, 163, 175, 0.15)', color: selectedReg.autonomous !== false ? '#059669' : 'var(--text-muted)' }}>
+                  <span className="badge" style={{ fontSize: '10px', background: selectedReg.autonomous !== false ? 'rgba(16, 185, 129, 0.15)' : 'rgba(156, 163, 175, 0.15)', color: selectedReg.autonomous !== false ? '#258c5b' : 'var(--text-muted)' }}>
                     {selectedReg.autonomous !== false ? '* Autonomous (Parent review bypassed)' : 'Regular'}
                   </span>
                 </div>

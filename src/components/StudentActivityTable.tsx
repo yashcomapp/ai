@@ -308,7 +308,7 @@ export default function StudentActivityTable() {
                                   padding: '1px 6px', 
                                   borderRadius: '10px', 
                                   background: 'rgba(245, 158, 11, 0.15)', 
-                                  color: 'var(--warning, #d97706)',
+                                  color: 'var(--warning, #bd8224)',
                                   fontWeight: 700 
                                 }}
                               >
