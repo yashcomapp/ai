@@ -333,9 +333,10 @@ export function useProctoring({
         locateFile: (file: string) => `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`
       });
 
+      const isMobileDevice = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
       faceMesh.setOptions({
-        maxNumFaces: 2,
-        refineLandmarks: true,
+        maxNumFaces: isMobileDevice ? 1 : 2,
+        refineLandmarks: !isMobileDevice,
         minDetectionConfidence: 0.5,
         minTrackingConfidence: 0.5
       });
@@ -347,32 +348,58 @@ export function useProctoring({
       });
 
       activeLoopRef.current = true;
-      let lastAnalysis = 0;
       let isProcessing = false;
+      let consecutiveErrors = 0;
+      let loopTimer: ReturnType<typeof setTimeout> | null = null;
+      const analysisIntervalMs = isMobileDevice ? 1500 : 800;
+
+      const scheduleNext = (delayMs: number) => {
+        if (!activeLoopRef.current) return;
+        loopTimer = setTimeout(tick, delayMs);
+      };
+
       const tick = async () => {
         if (!activeLoopRef.current) return;
         if (document.hidden) {
-          requestAnimationFrame(tick);
+          scheduleNext(1000);
           return;
         }
-        const now = Date.now();
-        if (now - lastAnalysis >= 500 && !isProcessing) {
-          if (faceMesh && videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0) {
-            try {
-              isProcessing = true;
-              await faceMesh.send({ image: videoRef.current });
-              lastAnalysis = now;
-            } catch (e) {
-              console.warn('FaceMesh frame processing error:', e);
-            } finally {
-              isProcessing = false;
+        if (!isProcessing && faceMesh && videoRef.current && videoRef.current.readyState >= 2 && videoRef.current.videoWidth > 0) {
+          const frameStart = Date.now();
+          try {
+            isProcessing = true;
+            await faceMesh.send({ image: videoRef.current });
+            consecutiveErrors = 0;
+          } catch (e) {
+            consecutiveErrors += 1;
+            console.warn('FaceMesh frame processing error:', e);
+            if (consecutiveErrors >= 3) {
+              console.warn('[useProctoring] Disabling FaceMesh loop after repeated errors to prevent UI freeze.');
+              activeLoopRef.current = false;
+              updateStatus('⚠️ Face proctoring paused (device load)', 'warning');
+              return;
             }
+          } finally {
+            isProcessing = false;
           }
+          const elapsed = Date.now() - frameStart;
+          // Adaptive backoff: if a single frame takes >400ms on a low-end device, slow down aggressively to keep UI responsive
+          const nextDelay = elapsed > 400 ? Math.max(analysisIntervalMs, elapsed * 3) : analysisIntervalMs;
+          scheduleNext(nextDelay);
+          return;
         }
 
-        requestAnimationFrame(tick);
+        scheduleNext(analysisIntervalMs);
       };
-      requestAnimationFrame(tick);
+
+      (faceMesh as any).__losClearLoop = () => {
+        if (loopTimer) {
+          clearTimeout(loopTimer);
+          loopTimer = null;
+        }
+      };
+
+      scheduleNext(500);
 
       faceMeshRef.current = faceMesh;
       updateStatus('👤 Face Detection Ready', 'success');
@@ -386,6 +413,9 @@ export function useProctoring({
     activeLoopRef.current = false;
     if (faceMeshRef.current) {
       try {
+        if (typeof (faceMeshRef.current as any).__losClearLoop === 'function') {
+          (faceMeshRef.current as any).__losClearLoop();
+        }
         faceMeshRef.current.close();
       } catch (e) {
         console.warn('Error closing FaceMesh:', e);

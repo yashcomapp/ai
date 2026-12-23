@@ -46,6 +46,8 @@ export function ModalShell({
         zIndex,
         padding,
         overflowY: 'auto',
+        WebkitOverflowScrolling: 'touch',
+        touchAction: 'pan-y',
         scrollbarWidth: 'none',
         msOverflowStyle: 'none',
       }}

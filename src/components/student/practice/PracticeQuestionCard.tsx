@@ -131,7 +131,8 @@ export const PracticeQuestionCard = React.memo(function PracticeQuestionCard({
         flex: 1, 
         display: 'flex', 
         flexDirection: 'column', 
-        justifyContent: 'space-between' 
+        justifyContent: 'space-between',
+        touchAction: 'pan-y'
       }}
     >
       <style>{`
@@ -219,7 +220,7 @@ export const PracticeQuestionCard = React.memo(function PracticeQuestionCard({
               className="btn btn-primary" 
               onClick={onSubmitQuestion}
               disabled={!userAnswer || readingTimer > 0 || isSubmittingPractice}
-              style={{ minWidth: '160px', fontVariantNumeric: 'tabular-nums' }}
+              style={{ minWidth: '160px', fontVariantNumeric: 'tabular-nums', touchAction: 'manipulation' }}
             >
               {readingTimer > 0
                 ? `⏱️ Deliberate (${readingTimer}s)`
@@ -231,7 +232,7 @@ export const PracticeQuestionCard = React.memo(function PracticeQuestionCard({
             className="btn btn-primary" 
             onClick={onNext} 
             disabled={isSubmittingPractice || (!feedbackCorrect && explanationTimer > 0) || (feedbackCorrect && correctAssimilationTimer > 0)}
-            style={{ minWidth: '160px' }}
+            style={{ minWidth: '160px', touchAction: 'manipulation' }}
           >
             {isSubmittingPractice
               ? 'Submitting...'

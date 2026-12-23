@@ -187,7 +187,7 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
       const originalOverflow = document.body.style.overflow;
       document.body.style.overflow = 'hidden';
       return () => {
-        document.body.style.overflow = originalOverflow;
+        document.body.style.overflow = originalOverflow === 'hidden' ? '' : originalOverflow;
       };
     }
   }, [isOpen, media]);
@@ -328,8 +328,7 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
         width: '100vw',
         height: '100dvh',
         zIndex: 999999,
-        background: 'rgba(10, 15, 29, 0.94)',
-        backdropFilter: 'blur(10px)',
+        background: 'rgba(10, 15, 29, 0.96)',
         display: 'flex',
         flexDirection: 'column',
         alignItems: 'center',
@@ -337,7 +336,8 @@ export const DiagramZoomModal: React.FC<DiagramZoomModalProps> = ({
         padding: '16px',
         boxSizing: 'border-box',
         overflow: 'hidden',
-        userSelect: 'none'
+        userSelect: 'none',
+        touchAction: 'manipulation'
       }}
     >
       {/* Top Controls Bar */}

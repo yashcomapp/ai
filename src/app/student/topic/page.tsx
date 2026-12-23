@@ -155,6 +155,14 @@ function TopicPracticeContent() {
     return false;
   }, [currentQuestion]);
 
+  const isMobileDevice = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+  }, []);
+
+  // Inline non-destructive error banner for transient answer-check failures
+  const [checkError, setCheckError] = useState<string>('');
+
   // Client-side MediaPipe FaceMesh Proctoring (100% Zero-Cost: Zero Snapshot Captures)
   const { stopProctoring } = useProctoring({
     videoRef,
@@ -162,7 +170,7 @@ function TopicPracticeContent() {
     lockdownShortcuts: true,
     lockdownContextMenu: true,
     lockdownWindowFocus: false,
-    lockdownFullscreen: true,
+    lockdownFullscreen: !isMobileDevice,
     startCameraStream,
     stopCameraStream,
     cleanupLiveExam: cleanupProctoring,
@@ -215,6 +223,9 @@ function TopicPracticeContent() {
     return () => {
       stopProctoring();
       stopCameraStream();
+      if (typeof document !== 'undefined') {
+        document.body.style.overflow = '';
+      }
     };
   }, []);
 
@@ -313,12 +324,14 @@ function TopicPracticeContent() {
   const handleProceedToExam = () => {
     setStartModalOpen(false);
     setStarted(true);
-    try {
-      if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {});
+    if (!isMobileDevice) {
+      try {
+        if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } catch {
+        // Ignore fullscreen denial on unsupported browsers
       }
-    } catch {
-      // Ignore fullscreen denial on unsupported mobile browsers
     }
   };
 
@@ -361,6 +374,7 @@ function TopicPracticeContent() {
 
     isCheckingAnswerRef.current = true;
     setIsCheckingAnswer(true);
+    setCheckError('');
 
     try {
       const idToken = await firebaseUser.getIdToken();
@@ -427,7 +441,7 @@ function TopicPracticeContent() {
       }
     } catch (err: any) {
       console.error('Error checking practice answer:', err);
-      setError(err.message || 'Failed to check answer. Please try again.');
+      setCheckError(err.message || 'Failed to check answer. Please tap Submit & Check again.');
     } finally {
       isCheckingAnswerRef.current = false;
       setIsCheckingAnswer(false);
@@ -675,7 +689,7 @@ function TopicPracticeContent() {
   const currentQuestionCorrect = Boolean(questionResults[currentQIndex]);
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100dvh', display: 'flex', flexDirection: 'column', overflowX: 'hidden', overscrollBehaviorY: 'contain' }}>
+    <div style={{ background: 'var(--bg)', minHeight: '100dvh', display: 'flex', flexDirection: 'column', overflowX: 'clip' }}>
       {/* Hardware check modal */}
       <PracticeHardwareModal
         isOpen={startModalOpen}
@@ -778,6 +792,33 @@ function TopicPracticeContent() {
               marginBottom: '12px'
             }}>
               <span>🔢</span> Teacher Assigned Focus: Numerical Calculations (Formula & Substitution)
+            </div>
+          )}
+
+          {/* Inline non-destructive check error banner */}
+          {checkError && (
+            <div style={{
+              background: 'rgba(239, 68, 68, 0.1)',
+              color: 'var(--danger)',
+              border: '1px solid rgba(239, 68, 68, 0.3)',
+              borderRadius: 'var(--radius-sm)',
+              padding: '8px 12px',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              marginBottom: '10px',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              gap: '8px'
+            }}>
+              <span>{checkError}</span>
+              <button
+                type="button"
+                onClick={() => setCheckError('')}
+                style={{ background: 'transparent', border: 'none', color: 'var(--danger)', fontWeight: 700, cursor: 'pointer', padding: '0 4px' }}
+              >
+                ✕
+              </button>
             </div>
           )}
 
