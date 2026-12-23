@@ -115,9 +115,18 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
       .catch(() => ({ docs: [] as any[] })),
     adminDb.collection('parentReviews')
       .where('studentCode', '==', student.studentCode)
+      .where('createdAt', '>=', todayStartIST)
       .select('type', 'topicName', 'scorePercent', 'percentage', 'score', 'totalQuestions', 'correctCount', 'durationSpent', 'isSolvedTooFast', 'submittedAt', 'createdAt', 'timestamp')
       .get()
-      .catch(() => ({ docs: [] as any[] })),
+      .catch(() =>
+        adminDb.collection('parentReviews')
+          .where('studentCode', '==', student.studentCode)
+          .orderBy('createdAt', 'desc')
+          .limit(10)
+          .select('type', 'topicName', 'scorePercent', 'percentage', 'score', 'totalQuestions', 'correctCount', 'durationSpent', 'isSolvedTooFast', 'submittedAt', 'createdAt', 'timestamp')
+          .get()
+          .catch(() => ({ docs: [] as any[] }))
+      ),
     adminDb.collection('attendance')
       .where('date', '==', todayKey)
       .where('studentCode', '==', student.studentCode)

@@ -3,7 +3,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
 import { getFromCache, setInCache } from '@/lib/firebase/cache';
 import { ReportCacheManager } from '@/lib/reportCache';
-import { getBulkMasterySummaries } from '@/lib/studentMasterySummary';
+import { getBulkMasterySummaries, getOrBackfillMasterySummarySnapshot } from '@/lib/studentMasterySummary';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { deriveTopicCodeFromQuestionCode, normalizeTopicCode } from '@/lib/questionTypes';
 import { chunkArray } from '@/lib/firestoreUtils';
@@ -1170,7 +1170,22 @@ export class QuotientService {
     };
   }
 
+  private static inFlightSingleQuotients = new Map<string, Promise<QuotientResult>>();
+
   static async calculateStudentQuotient(studentCode: string, duration: string = 'monthly'): Promise<QuotientResult> {
+    const cacheKey = `single_quotient_v1_${studentCode}_${duration}`;
+    const memCached = getFromCache<QuotientResult>(cacheKey);
+    if (memCached) return memCached;
+
+    const existingFlight = this.inFlightSingleQuotients.get(cacheKey);
+    if (existingFlight) return existingFlight;
+
+    const work = (async (): Promise<QuotientResult> => {
+    const fsCached = await ReportCacheManager.getReport<QuotientResult>(cacheKey);
+    if (fsCached) {
+      setInCache(cacheKey, fsCached, 5 * 60 * 1000);
+      return fsCached;
+    }
 
     // 1. Fetch user doc first to resolve batchIds and class
     const studentUserQuery = await adminDb.collection('users')
@@ -1208,6 +1223,7 @@ export class QuotientService {
       : adminDb.collection('subjectiveExams').limit(200).get();
 
     // 4. Fetch student specific records and targeted exams in parallel
+    const windowStartDate = this.getStartDateForDuration(duration);
     const [
       attemptsSnap,
       assignmentsSnap,
@@ -1221,11 +1237,25 @@ export class QuotientService {
     ] = await Promise.all([
       adminDb.collection('examAttempts').where('studentCode', '==', studentCode).get(),
       adminDb.collection('assignments').where('studentCode', '==', studentCode).get(),
-      // studentTopicMastery: Full document required for retention, SRS schedule, attempts, and confidence calculations
-      adminDb.collection('studentTopicMastery').where('studentCode', '==', studentCode).select(...STUDENT_TOPIC_MASTERY_SSOT_FIELDS).get(),
-      adminDb.collection('integrityScores').where('studentCode', '==', studentCode).get(),
-      // parentReviews: Full document required for calculateUnifiedMetrics (scorePercent, percentage, totalQuestions, questionsCount, topicCode, status) and PracticeQualityCalculator (pacing, sincerity)
-      adminDb.collection('parentReviews').where('studentCode', '==', studentCode).get(),
+      // studentMasterySummaries: 1-read rollup instead of ~138+ studentTopicMastery docs
+      getOrBackfillMasterySummarySnapshot(studentCode),
+      adminDb.collection('integrityScores')
+        .where('studentCode', '==', studentCode)
+        .orderBy('year', 'desc')
+        .orderBy('week', 'desc')
+        .limit(3)
+        .get()
+        .catch(() => adminDb.collection('integrityScores').where('studentCode', '==', studentCode).get()),
+      // parentReviews: Bounded by windowStartDate when duration is windowed (monthly/weekly/etc.)
+      (() => {
+        let q: FirebaseFirestore.Query = adminDb.collection('parentReviews').where('studentCode', '==', studentCode);
+        if (windowStartDate) {
+          q = q.where('createdAt', '>=', windowStartDate);
+        }
+        return q.select(...PRACTICE_REVIEW_SSOT_FIELDS).get().catch(() =>
+          adminDb.collection('parentReviews').where('studentCode', '==', studentCode).select(...PRACTICE_REVIEW_SSOT_FIELDS).get()
+        );
+      })(),
       objExamsQuery,
       subjExamsQuery,
       adminDb.collection('evaluations').where('studentCode', '==', studentCode).get(),
@@ -1271,7 +1301,7 @@ export class QuotientService {
       studentClass
     });
 
-    return this.computeStudentQuotientScore(
+    const result = this.computeStudentQuotientScore(
       studentCode,
       duration,
       bIds,
@@ -1291,6 +1321,20 @@ export class QuotientService {
       syllabusTopicsMap,
       assignedTopicsSet
     );
+
+    setInCache(cacheKey, result, 5 * 60 * 1000);
+    await ReportCacheManager.setReport(cacheKey, result, 900);
+    return result;
+    })();
+
+    this.inFlightSingleQuotients.set(cacheKey, work);
+    work.finally(() => {
+      if (this.inFlightSingleQuotients.get(cacheKey) === work) {
+        this.inFlightSingleQuotients.delete(cacheKey);
+      }
+    });
+
+    return work;
   }
 
   private static inFlightBulkQuotients = new Map<string, Promise<Record<string, QuotientResult>>>();
