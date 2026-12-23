@@ -1273,24 +1273,22 @@ function ExamReportContent() {
       container.innerHTML = `
         <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 12px; padding: 24px 28px; box-shadow: 0 8px 30px rgba(0,0,0,0.06);">
           
-          <!-- Header -->
-          <div style="display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 16px;">
-            <div>
-              <div style="color: #92400e; font-size: 15px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase;">
-                YASHCOM FOUNDATION, SHEGAON
-              </div>
-              <div style="color: #0f172a; font-size: 24px; font-weight: 900; margin: 3px 0 5px; letter-spacing: -0.3px;">
-                🏆 Exam Performance Summary
-              </div>
-              <div style="color: #0369a1; font-size: 16px; font-weight: 800;">
-                ${exam.name || exam.subjectName || exam.id}
-              </div>
+          <!-- Header (Centered) -->
+          <div style="text-align: center; border-bottom: 2px solid #e2e8f0; padding-bottom: 16px; margin-bottom: 16px;">
+            <div style="color: #92400e; font-size: 15px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase;">
+              YASHCOM FOUNDATION, SHEGAON
             </div>
-            <div style="text-align: right;">
-              <div style="background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #1e293b; font-size: 12.5px; font-weight: 800; padding: 5px 14px; border-radius: 6px; display: inline-block;">
+            <div style="color: #0f172a; font-size: 24px; font-weight: 900; margin: 3px 0 5px; letter-spacing: -0.3px;">
+              🏆 Exam Performance Summary
+            </div>
+            <div style="color: #0369a1; font-size: 16px; font-weight: 800;">
+              ${exam.name || exam.subjectName || exam.id}
+            </div>
+            <div style="display: flex; justify-content: center; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 8px;">
+              <div style="background: #f1f5f9; border: 1.5px solid #cbd5e1; color: #1e293b; font-size: 12.5px; font-weight: 800; padding: 4px 12px; border-radius: 6px; display: inline-block;">
                 📅 ${todayFormatted}
               </div>
-              <div style="color: #475569; font-size: 12px; font-weight: 700; margin-top: 6px;">
+              <div style="color: #475569; font-size: 12px; font-weight: 700;">
                 Total Marks: <strong style="color:#0f172a;">${exam.totalMarks || 96}</strong> | Penalty: <strong style="color:#991b1b;">-25% (-1 mark)</strong>
               </div>
             </div>

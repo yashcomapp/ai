@@ -1228,24 +1228,22 @@ export default function DailyPracticeSummaryPage() {
 
     container.innerHTML = `
       <div style="background: #ffffff; border-radius: 16px; border: 1.5px solid #e2e8f0; overflow: hidden; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);">
-        <!-- Executive Dark Header -->
-        <div style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #ffffff; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center; gap: 16px;">
-          <div>
-            <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-              <span style="font-size: 19px; font-weight: 900; letter-spacing: -0.4px;">🏆 YASHCOM Learning OS</span>
-              <span style="font-size: 10.5px; font-weight: 900; padding: 3px 10px; border-radius: 999px; background: ${durationMeta.gradient}; color: #ffffff; letter-spacing: 0.4px;">${durationMeta.icon} ${durationMeta.badgeText}</span>
-            </div>
-            <div style="font-size: 12.5px; font-weight: 600; color: #cbd5e1; margin-top: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-              <span><strong style="color: #ffffff;">${headerBatchLabel}</strong></span>
-              <span style="color: #475569;">•</span>
-              <span style="color: #e2e8f0; font-weight: 700;">${dateLabel}${durationDays > 1 ? ` (${durationDays} Days)` : ''}</span>
-            </div>
+        <!-- Executive Dark Header (Centered) -->
+        <div style="background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: #ffffff; padding: 18px 22px; text-align: center;">
+          <div style="display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <span style="font-size: 19px; font-weight: 900; letter-spacing: -0.4px;">🏆 YASHCOM Learning OS</span>
+            <span style="font-size: 10.5px; font-weight: 900; padding: 3px 10px; border-radius: 999px; background: ${durationMeta.gradient}; color: #ffffff; letter-spacing: 0.4px;">${durationMeta.icon} ${durationMeta.badgeText}</span>
           </div>
-          <div style="text-align: right; flex-shrink: 0;">
-            <div style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(52, 211, 153, 0.45); color: #6ee7b7; font-size: 13px; font-weight: 900;">
+          <div style="font-size: 12.5px; font-weight: 600; color: #cbd5e1; margin-top: 6px; display: flex; justify-content: center; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span><strong style="color: #ffffff;">${headerBatchLabel}</strong></span>
+            <span style="color: #475569;">•</span>
+            <span style="color: #e2e8f0; font-weight: 700;">${dateLabel}${durationDays > 1 ? ` (${durationDays} Days)` : ''}</span>
+          </div>
+          <div style="margin-top: 8px; display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <div style="display: inline-block; padding: 4px 12px; border-radius: 999px; background: rgba(16, 185, 129, 0.2); border: 1px solid rgba(52, 211, 153, 0.45); color: #6ee7b7; font-size: 12.5px; font-weight: 900;">
               ${totalActive}/${totalEnrolled} Active (${activeRate}%)
             </div>
-            <div style="font-size: 10.5px; font-weight: 600; color: #94a3b8; margin-top: 5px;">
+            <div style="font-size: 10.5px; font-weight: 600; color: #94a3b8;">
               Updated ${new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
             </div>
           </div>

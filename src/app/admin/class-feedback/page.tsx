@@ -355,17 +355,19 @@ export default function AdminClassFeedbackPage() {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, headerH);
 
+      ctx.textAlign = 'center';
       ctx.fillStyle = '#38bdf8';
       ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
-      ctx.fillText('YASHCOM LEARNING OS • DAILY CLASS FEEDBACK REPORT', pad, 38);
+      ctx.fillText('YASHCOM LEARNING OS • DAILY CLASS FEEDBACK REPORT', W / 2, 38);
 
       ctx.fillStyle = '#f8fafc';
       ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
-      ctx.fillText(activeRosterBatchName, pad, 76);
+      ctx.fillText(activeRosterBatchName, W / 2, 76);
 
       ctx.fillStyle = '#94a3b8';
       ctx.font = '600 15px system-ui, -apple-system, sans-serif';
-      ctx.fillText(`Date: ${dateKey}   •   Total Students: ${filteredRosterStudents.length}`, pad, 106);
+      ctx.fillText(`Date: ${dateKey}   •   Total Students: ${filteredRosterStudents.length}`, W / 2, 106);
+      ctx.textAlign = 'left';
 
       // KPI Strip
       let y = headerH + 14;
@@ -417,10 +419,11 @@ export default function AdminClassFeedbackPage() {
           ctx.fillText(label.slice(0, 42), pad + 44, y + 22);
 
           const sqTxt = s.sq != null ? `SQ ${s.sq}` : 'SQ —';
-          const pqTxt = s.pq != null ? `PQ ${s.pq}` : 'PQ —';
           ctx.fillStyle = '#93c5fd';
           ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
-          ctx.fillText(`${sqTxt}   |   ${pqTxt}`, W - pad - 250, y + 22);
+          ctx.textAlign = 'right';
+          ctx.fillText(sqTxt, W - pad - 125, y + 22);
+          ctx.textAlign = 'left';
 
           ctx.fillStyle = isConfirmed ? '#34d399' : '#f59e0b';
           ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
