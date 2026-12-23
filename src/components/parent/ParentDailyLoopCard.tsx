@@ -65,10 +65,7 @@ function QuotientHeroCard({
   subtitle?: string;
   q: DualQuotientResult & { detailLine?: string };
 }) {
-  const safeSys30 = typeof q.system30 === 'number' ? q.system30 : 0;
-  const safeTch70 = typeof q.teacher70 === 'number' ? q.teacher70 : 0;
-  const sysWidthPct = q.teacherPending ? Math.min(100, q.total) : Math.min(30, safeSys30);
-  const tchWidthPct = q.teacherPending ? 0 : Math.min(70, safeTch70);
+  const totalPct = Math.max(0, Math.min(100, Number(q.total || 0)));
 
   return (
     <div
@@ -107,27 +104,11 @@ function QuotientHeroCard({
         <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text-muted)' }}>/ 100</span>
       </div>
 
-      {/* 30/70 Split Bar (30% System + 70% Teacher) */}
-      <div style={{ display: 'flex', gap: '3px', height: '6px', borderRadius: '999px', overflow: 'hidden', background: 'rgba(148,163,184,0.2)' }}>
-        <div style={{ width: `${sysWidthPct}%`, background: '#5a87ba', borderRadius: '999px' }} />
-        {!q.teacherPending && (
-          <div style={{ width: `${tchWidthPct}%`, background: '#2aa66a', borderRadius: '999px' }} />
-        )}
+      {/* Unified Overall Score Progress Bar (no internal weight breakdown revealed) */}
+      <div style={{ height: '6px', borderRadius: '999px', overflow: 'hidden', background: 'rgba(148,163,184,0.2)' }}>
+        <div style={{ width: `${totalPct}%`, height: '100%', background: q.tierColor, borderRadius: '999px' }} />
       </div>
 
-      <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', gap: '4px', flexWrap: 'wrap' }}>
-        {q.teacherPending ? (
-          <>
-            <span style={{ color: '#5a87ba' }}>System: {safeSys30}/30</span>
-            <span>Teacher (70%): Pending</span>
-          </>
-        ) : (
-          <>
-            <span style={{ color: '#5a87ba' }}>System: {safeSys30}/30</span>
-            <span style={{ color: '#2aa66a' }}>Teacher: {safeTch70}/70</span>
-          </>
-        )}
-      </div>
       {q.detailLine && (
         <div style={{ fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)' }}>{q.detailLine}</div>
       )}
