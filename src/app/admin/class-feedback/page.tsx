@@ -19,6 +19,7 @@ interface StudentItem {
   className: string;
   studentMode?: 'regular' | 'autonomous' | 'limited';
   sq?: number | null;
+  systemSQ100?: number | null;
   pq?: number | null;
   teacherSQ50?: number | null;
   teacherPQ50?: number | null;
@@ -671,10 +672,10 @@ export default function AdminClassFeedbackPage() {
                         title="Click to enter your manual Teacher SQ & PQ observation (0–50)"
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0, fontSize: '10px', fontWeight: 800, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
                       >
-                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherSQ50 === 'number' ? 'rgba(42,166,106,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherSQ50 === 'number' ? 'rgba(42,166,106,0.35)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherSQ50 === 'number' ? '#2aa66a' : sqColor }}>
-                          SQ {typeof s.teacherSQ50 === 'number' ? `${s.teacherSQ50}/50` : (s.sq ?? '—')}
+                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherSQ50 === 'number' ? 'rgba(74,158,116,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherSQ50 === 'number' ? 'rgba(74,158,116,0.32)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherSQ50 === 'number' ? '#58a380' : sqColor }}>
+                          SQ {s.sq ?? (s.systemSQ100 ?? '—')}
                         </span>
-                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherPQ50 === 'number' ? 'rgba(75,157,200,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherPQ50 === 'number' ? 'rgba(75,157,200,0.35)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherPQ50 === 'number' ? '#4b9dc8' : pqColor }}>
+                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherPQ50 === 'number' ? 'rgba(93,150,181,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherPQ50 === 'number' ? 'rgba(93,150,181,0.32)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherPQ50 === 'number' ? '#789aba' : pqColor }}>
                           PQ {typeof s.teacherPQ50 === 'number' ? `${s.teacherPQ50}/50` : (s.pq ?? '—')}
                         </span>
                       </button>
@@ -894,8 +895,11 @@ export default function AdminClassFeedbackPage() {
             {/* Teacher SQ */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 800 }}>
-                <span style={{ color: '#2aa66a' }}>Teacher SQ (0–50)</span>
-                <span style={{ color: 'var(--text)' }}>{editTeacherSQ === '' ? 'Auto' : `${editTeacherSQ}/50`}</span>
+                <span style={{ color: '#58a380' }}>Teacher SQ (0–50)</span>
+                <span style={{ color: 'var(--text)' }}>
+                  {ratingTarget.systemSQ100 != null ? `System: ${Math.round(ratingTarget.systemSQ100 * 0.5)}/50 • ` : ''}
+                  {editTeacherSQ === '' ? 'Teacher: Auto' : `Teacher: ${editTeacherSQ}/50`}
+                </span>
               </div>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                 {[45, 38, 30, 20, 10].map((v) => (

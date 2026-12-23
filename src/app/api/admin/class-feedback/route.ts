@@ -8,6 +8,7 @@ import { getStudentMode } from '@/types/user.types';
 import { invalidateDailyLoopFeedbackCache, invalidateDailyLoopStudentCache } from '@/lib/dailyLoopServer';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { sortBatchesAscending } from '@/lib/batchUtils';
+import { isDemoUser } from '@/lib/studentDb';
 
 export const dynamic = 'force-dynamic';
 
@@ -38,11 +39,11 @@ export async function GET(req: NextRequest) {
 
     const dateKey = searchParams.get('date') || getDateKeyIST(new Date());
 
-    const [batchesSnap, studentsSnap, notesSnap, checkInsSnap, overridesSnap] = await Promise.all([
+    const [batchesSnap, studentsSnap, notesSnap, checkInsSnap, overridesSnap, bulkLqMap] = await Promise.all([
       adminDb.collection('batches').select('name', 'batchName', 'className', 'class').get(),
       adminDb.collection('users')
         .where('role', '==', 'student')
-        .select('studentCode', 'name', 'displayName', 'className', 'class', 'batchIds', 'batchId', 'status', 'studentMode', 'autonomous', 'isAutonomous')
+        .select('studentCode', 'name', 'displayName', 'email', 'isDemo', 'className', 'class', 'batchIds', 'batchId', 'status', 'studentMode', 'autonomous', 'isAutonomous')
         .get(),
       adminDb.collection('dailyClassFeedback')
         .where('dateKeyIST', '==', dateKey)
@@ -51,6 +52,7 @@ export async function GET(req: NextRequest) {
         .where('dateKeyIST', '==', dateKey)
         .get(),
       adminDb.collection('teacherQuotientOverrides').get().catch(() => ({ docs: [] as any[] })),
+      ReportCacheManager.getReport<Record<string, any>>('bulk-learning-quotients-v4-report-monthly').catch(() => null),
     ]);
 
     const overridesByStudent = new Map<string, any>();
@@ -69,29 +71,37 @@ export async function GET(req: NextRequest) {
       })
     );
 
-    // Exclude inactive and limited-mode students (SSOT Rule 2C + mode policy)
+    // Exclude inactive, demo/test ("Student User" / s@c.com), and limited-mode students (SSOT Rule 2C)
     const students = studentsSnap.docs
       .map((d) => {
         const data = d.data() as any;
         const mode = getStudentMode(data);
-        if (data.status === 'inactive' || mode === 'limited' || !data.studentCode) return null;
+        if (data.status === 'inactive' || mode === 'limited' || !data.studentCode || isDemoUser(data)) return null;
         const sc = String(data.studentCode);
-        // Zero-cost lookup from in-memory caches only (0 extra Firestore reads)
+        // 1-doc bulk LQ lookup (RAM-cached) + in-memory daily_loop lookup (zero extra per-student reads)
         const dlCached = ReportCacheManager.get(`daily_loop_${sc}_${dateKey}`) as any;
-        const lqCached = ReportCacheManager.get(`single-lq-v2-${sc}-monthly`) as any;
+        const bulkEntry = bulkLqMap && bulkLqMap[sc] ? bulkLqMap[sc] : null;
+        const systemSQ100 = typeof bulkEntry?.overallQuotient === 'number'
+          ? Math.round(bulkEntry.overallQuotient)
+          : (typeof dlCached?.sq?.system50 === 'number' ? Math.round(dlCached.sq.system50 * 2) : null);
         const sqScore = typeof dlCached?.sq?.total === 'number'
           ? dlCached.sq.total
-          : (typeof lqCached?.quotient?.score === 'number' ? Math.round(lqCached.quotient.score) : (typeof lqCached?.score === 'number' ? Math.round(lqCached.score) : null));
+          : systemSQ100;
         const pqScore = typeof dlCached?.pq?.total === 'number' ? dlCached.pq.total : null;
         const ov = overridesByStudent.get(sc) || null;
         const teacherSQ50 = typeof ov?.teacherSQ50 === 'number' ? ov.teacherSQ50 : null;
         const teacherPQ50 = typeof ov?.teacherPQ50 === 'number' ? ov.teacherPQ50 : null;
+        const systemSQ50 = systemSQ100 !== null ? Math.round(systemSQ100 * 0.5) : null;
+        const combinedSQ = systemSQ50 !== null && teacherSQ50 !== null
+          ? Math.max(0, Math.min(100, systemSQ50 + teacherSQ50))
+          : sqScore;
         return {
           studentCode: sc,
           name: String(data.name || data.displayName || 'Student'),
           className: String(data.className || data.class || ''),
           studentMode: mode,
-          sq: sqScore,
+          sq: combinedSQ,
+          systemSQ100,
           pq: pqScore,
           teacherSQ50,
           teacherPQ50,
