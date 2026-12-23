@@ -6,6 +6,7 @@ import { getDateKeyIST, parseDateInput } from '@/lib/dateUtils';
 import { CLASS_FEEDBACK_PRESETS, FeedbackScope, FeedbackSentiment } from '@/lib/parentLoop';
 import { getStudentMode } from '@/types/user.types';
 import { invalidateDailyLoopFeedbackCache, invalidateDailyLoopStudentCache } from '@/lib/dailyLoopServer';
+import { ReportCacheManager } from '@/lib/reportCache';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,11 +68,21 @@ export async function GET(req: NextRequest) {
         const data = d.data() as any;
         const mode = getStudentMode(data);
         if (data.status === 'inactive' || mode === 'limited' || !data.studentCode) return null;
+        const sc = String(data.studentCode);
+        // Zero-cost lookup from in-memory caches only (0 extra Firestore reads)
+        const dlCached = ReportCacheManager.get(`daily_loop_${sc}_${dateKey}`) as any;
+        const lqCached = ReportCacheManager.get(`single-lq-v2-${sc}-monthly`) as any;
+        const sqScore = typeof dlCached?.sq?.total === 'number'
+          ? dlCached.sq.total
+          : (typeof lqCached?.quotient?.score === 'number' ? Math.round(lqCached.quotient.score) : (typeof lqCached?.score === 'number' ? Math.round(lqCached.score) : null));
+        const pqScore = typeof dlCached?.pq?.total === 'number' ? dlCached.pq.total : null;
         return {
-          studentCode: String(data.studentCode),
+          studentCode: sc,
           name: String(data.name || data.displayName || 'Student'),
           className: String(data.className || data.class || ''),
           studentMode: mode,
+          sq: sqScore,
+          pq: pqScore,
           batchIds: Array.isArray(data.batchIds) ? data.batchIds.filter(Boolean) : (data.batchId ? [data.batchId] : []),
         };
       })

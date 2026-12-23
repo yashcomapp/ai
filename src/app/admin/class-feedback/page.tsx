@@ -18,6 +18,8 @@ interface StudentItem {
   name: string;
   className: string;
   studentMode?: 'regular' | 'autonomous' | 'limited';
+  sq?: number | null;
+  pq?: number | null;
   batchIds: string[];
 }
 
@@ -496,16 +498,18 @@ export default function AdminClassFeedbackPage() {
             )}
           </div>
 
-          {/* Filter Bar: Batch-wise selector + Student-wise search bar */}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', marginBottom: '10px' }}>
+          {/* Filter Bar: Batch-wise selector + Student-wise search bar strictly in ONE line */}
+          <div style={{ display: 'flex', flexWrap: 'nowrap', gap: '8px', alignItems: 'center', marginBottom: '10px' }}>
             <select
               value={rosterBatchFilter}
               onChange={(e) => setRosterBatchFilter(e.target.value)}
               aria-label="Filter roster by batch"
               className="liquid-glass-pill"
               style={{
-                padding: '6px 12px',
-                fontSize: '12px',
+                flex: '0 0 auto',
+                maxWidth: '200px',
+                padding: '6px 10px',
+                fontSize: '11.5px',
                 fontWeight: 700,
                 color: 'var(--text)',
                 cursor: 'pointer',
@@ -513,7 +517,7 @@ export default function AdminClassFeedbackPage() {
               }}
             >
               <option value="current" style={{ background: '#181b23', color: '#bcc3cf' }}>
-                Current Batch{selectedBatch ? ` (${selectedBatch.name})` : ''}
+                {selectedBatch ? selectedBatch.name : 'Current Batch'}
               </option>
               <option value="all" style={{ background: '#181b23', color: '#bcc3cf' }}>
                 All Batches ({students.length})
@@ -525,17 +529,17 @@ export default function AdminClassFeedbackPage() {
               ))}
             </select>
 
-            <div style={{ position: 'relative', flex: 1, minWidth: '180px' }}>
+            <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
               <input
                 type="text"
                 value={rosterSearch}
                 onChange={(e) => setRosterSearch(e.target.value)}
-                placeholder="Search student name or class..."
+                placeholder="Search student or class..."
                 className="liquid-glass-pill"
                 style={{
                   width: '100%',
-                  padding: '6px 28px 6px 12px',
-                  fontSize: '12px',
+                  padding: '6px 26px 6px 12px',
+                  fontSize: '11.5px',
                   color: 'var(--text)',
                   outline: 'none',
                 }}
@@ -547,13 +551,13 @@ export default function AdminClassFeedbackPage() {
                   aria-label="Clear search"
                   style={{
                     position: 'absolute',
-                    right: '10px',
+                    right: '9px',
                     top: '50%',
                     transform: 'translateY(-50%)',
                     background: 'none',
                     border: 'none',
                     color: 'var(--text-muted)',
-                    fontSize: '12px',
+                    fontSize: '11px',
                     cursor: 'pointer',
                     padding: 0,
                   }}
@@ -565,16 +569,18 @@ export default function AdminClassFeedbackPage() {
           </div>
 
           {loading ? (
-            <div style={{ padding: '18px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>Loading roster...</div>
+            <div style={{ padding: '14px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12.5px' }}>Loading roster...</div>
           ) : filteredRosterStudents.length === 0 ? (
-            <div style={{ padding: '18px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+            <div style={{ padding: '14px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12.5px' }}>
               {rosterSearch ? `No students found matching "${rosterSearch}".` : 'No active students in this batch.'}
             </div>
           ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column' }}>
               {filteredRosterStudents.map((s) => {
                 const isSelected = selectedStudentCodes.includes(s.studentCode);
                 const ci = checkInsByStudent[s.studentCode];
+                const sqColor = s.sq == null ? 'var(--text-muted)' : s.sq >= 85 ? '#2aa66a' : s.sq >= 70 ? '#5a87ba' : s.sq >= 50 ? '#c98d28' : '#cf6666';
+                const pqColor = s.pq == null ? 'var(--text-muted)' : s.pq >= 85 ? '#2aa66a' : s.pq >= 70 ? '#5a87ba' : s.pq >= 50 ? '#c98d28' : '#cf6666';
                 return (
                   <div
                     key={s.studentCode}
@@ -584,43 +590,58 @@ export default function AdminClassFeedbackPage() {
                       justifyContent: 'space-between',
                       alignItems: 'center',
                       gap: '8px',
-                      flexWrap: 'wrap',
-                      padding: '9px 11px',
-                      borderRadius: '10px',
-                      border: isSelected ? '1.5px solid #4b9dc8' : '1px solid var(--border)',
-                      background: isSelected ? 'rgba(14,165,233,0.12)' : 'var(--bg)',
+                      padding: '7px 6px',
+                      borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
+                      background: isSelected ? 'rgba(75, 157, 200, 0.10)' : 'transparent',
+                      borderRadius: isSelected ? '6px' : '0',
                       cursor: scope !== 'batch' ? 'pointer' : 'default',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '7px', minWidth: 0, flex: 1 }}>
                       {scope !== 'batch' && (
-                        <input type="checkbox" checked={isSelected} readOnly style={{ width: '16px', height: '16px' }} />
+                        <input type="checkbox" checked={isSelected} readOnly style={{ width: '14px', height: '14px', flexShrink: 0 }} />
                       )}
-                      <div>
-                        <div style={{ fontSize: '13.5px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <span
+                        title={`SQ: ${s.sq ?? '—'} | PQ: ${s.pq ?? '—'}`}
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0, fontSize: '10px', fontWeight: 800 }}
+                      >
+                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.09)', color: sqColor }}>
+                          SQ {s.sq ?? '—'}
+                        </span>
+                        <span style={{ padding: '1px 5px', borderRadius: '999px', background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.09)', color: pqColor }}>
+                          PQ {s.pq ?? '—'}
+                        </span>
+                      </span>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {s.name}
-                          {s.studentMode === 'autonomous' && (
-                            <span
-                              title="Autonomous Mode — Camera + PQ check-in enabled on Student Dashboard"
-                              style={{
-                                fontSize: '10px',
-                                fontWeight: 900,
-                                padding: '1px 5px',
-                                borderRadius: '4px',
-                                background: 'rgba(245,158,11,0.18)',
-                                color: '#c98d28',
-                                border: '1px solid rgba(245,158,11,0.4)',
-                              }}
-                            >
-                              A
-                            </span>
-                          )}
-                        </div>
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{s.className}</div>
+                        </span>
+                        {s.className && (
+                          <span style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', flexShrink: 0 }}>
+                            • {s.className}
+                          </span>
+                        )}
+                        {s.studentMode === 'autonomous' && (
+                          <span
+                            title="Autonomous Mode — Camera + PQ check-in enabled on Student Dashboard"
+                            style={{
+                              fontSize: '9.5px',
+                              fontWeight: 900,
+                              padding: '0 4px',
+                              borderRadius: '4px',
+                              background: 'rgba(201,141,40,0.16)',
+                              color: '#c98d28',
+                              border: '1px solid rgba(201,141,40,0.35)',
+                              flexShrink: 0,
+                            }}
+                          >
+                            A
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                       {ci ? (
                         <>
                           <span style={{
