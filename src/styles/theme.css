@@ -17,14 +17,14 @@ html.dark {
     --surface-2: #1f232d;
     --surface-3: #272c38;
     --surface-tint: rgba(245, 158, 11, 0.03);
-    --surface-glass: rgba(24, 27, 35, 0.88);
+    --surface-glass: rgba(20, 23, 30, 0.68);
     --surface-popover: #1c202a;
     --border-popover: rgba(255, 255, 255, 0.12);
 
     /* Clean Subtle Low-Glare Borders */
-    --border: rgba(255, 255, 255, 0.09);
-    --border-light: rgba(255, 255, 255, 0.05);
-    --border-glass: rgba(255, 255, 255, 0.09);
+    --border: rgba(255, 255, 255, 0.10);
+    --border-light: rgba(255, 255, 255, 0.06);
+    --border-glass: rgba(255, 255, 255, 0.14);
 
     /* Ergonomic Zero-Halation Typography (Calibrated for Crisp Legibility Without Glare) */
     --text: #bcc3cf;
@@ -117,14 +117,14 @@ html.dark {
     --radius-lg: 18px;
     --radius-pill: 999px;
 
-    /* Liquid Glass Effect Tokens (Deep Slate-Navy Frosted Rim) */
-    --glass-bg: linear-gradient(180deg, rgba(36, 56, 78, 0.56) 0%, rgba(16, 28, 42, 0.62) 100%);
-    --glass-border: rgba(255, 255, 255, 0.16);
-    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.06);
-    --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.36);
+    /* Liquid Glass Effect Tokens (Matte Obsidian Charcoal matching --bg) */
+    --glass-bg: linear-gradient(180deg, rgba(36, 39, 48, 0.62) 0%, rgba(17, 19, 24, 0.72) 100%);
+    --glass-border: rgba(255, 255, 255, 0.14);
+    --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+    --glass-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
 
-    /* Gentle Natural Glass Blur */
-    --glass-blur: blur(12px);
+    /* Frosted Liquid Glass Blur */
+    --glass-blur: blur(22px) saturate(160%);
 
     /* Layered Soft Natural Drop Shadows */
     --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
@@ -1115,12 +1115,12 @@ button:disabled {
     gap: 2px;
     padding: 5px;
     z-index: var(--z-nav);
-    background: var(--surface-glass);
+    background: var(--glass-bg);
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--border-glass);
+    border: 1px solid var(--glass-border);
     border-radius: var(--radius);
-    box-shadow: var(--shadow-lg);
+    box-shadow: var(--glass-highlight), var(--glass-shadow);
     max-height: 60vh;
     overflow-y: auto;
 }
@@ -1232,12 +1232,12 @@ button:disabled {
     flex-wrap: nowrap;
     padding: 10px 16px;
     margin-bottom: 12px;
-    background: var(--surface-glass);
+    background: var(--glass-bg);
     backdrop-filter: var(--glass-blur);
     -webkit-backdrop-filter: var(--glass-blur);
-    border: 1px solid var(--border-glass);
+    border: 1px solid var(--glass-border);
     border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-xs);
+    box-shadow: var(--glass-highlight), var(--glass-shadow);
     overflow: hidden;
 }
 
