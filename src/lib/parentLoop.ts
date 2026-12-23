@@ -246,7 +246,7 @@ export function getQuotientTier(score: number, kind: 'sq' | 'pq'): { label: stri
   if (score >= 85) return { label: '🌟 Excellent', color: '#059669' };
   if (score >= 70) return { label: '💪 Strong', color: '#2563eb' };
   if (score >= 50) return { label: '📈 Developing', color: '#d97706' };
-  return { label: '⚠️ Needs Focus', color: '#dc2626' };
+  return { label: '🚨 चिंताजनक', color: '#dc2626' };
 }
 
 /**
