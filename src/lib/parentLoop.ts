@@ -186,7 +186,6 @@ export const PARENT_CHECKIN_FEEDBACK_OPTIONS = [
   { id: 'discussed', label: 'Aaj ka note discuss kiya', tone: 'positive' as const },
   { id: 'tomorrow', label: 'Kal revise karwayenge', tone: 'neutral' as const },
   { id: 'distracted', label: 'Distracted / rushed tha', tone: 'attention' as const },
-  { id: 'extra_revision', label: 'Aaj extra revision zaroori hai', tone: 'attention' as const },
 ] as const;
 
 export const EXAM_ABSENT_REASONS = [

@@ -20,7 +20,11 @@ interface StudentItem {
   studentMode?: 'regular' | 'autonomous' | 'limited';
   sq?: number | null;
   systemSQ100?: number | null;
+  sqSystem30?: number | null;
   pq?: number | null;
+  pqSystem30?: number | null;
+  pqCheckedInDays?: number;
+  pqExpectedDays?: number;
   teacherSQ?: number | null;
   teacherPQ?: number | null;
   teacherSQNote?: string;
@@ -81,6 +85,7 @@ export default function AdminClassFeedbackPage() {
   // Roster filter state (Batch-wise dropdown + Student-wise search bar)
   const [rosterBatchFilter, setRosterBatchFilter] = useState<string>('current');
   const [rosterSearch, setRosterSearch] = useState<string>('');
+  const [exportingWa, setExportingWa] = useState(false);
 
   // On-demand evidence photo modal
   const [photoModal, setPhotoModal] = useState<{ open: boolean; loading: boolean; name: string; url: string | null }>({
@@ -134,9 +139,13 @@ export default function AdminClassFeedbackPage() {
           const nextSQ = sys30 !== null && typeof json.teacherSQ === 'number'
             ? Math.max(0, Math.min(100, sys30 + json.teacherSQ))
             : st.sq;
+          const nextPQ = typeof st.pqSystem30 === 'number' && typeof json.teacherPQ === 'number'
+            ? Math.max(0, Math.min(100, st.pqSystem30 + json.teacherPQ))
+            : st.pq;
           return {
             ...st,
             sq: nextSQ,
+            pq: nextPQ,
             teacherSQ: json.teacherSQ,
             teacherPQ: json.teacherPQ,
             teacherSQNote: json.teacherSQNote,
@@ -201,25 +210,41 @@ export default function AdminClassFeedbackPage() {
     return students.filter((s) => s.batchIds.includes(selectedBatchId));
   }, [students, selectedBatchId]);
 
+  const activeRosterBatchId = useMemo(() => {
+    if (rosterBatchFilter === 'all') return '';
+    if (rosterBatchFilter === 'current') return selectedBatchId;
+    return rosterBatchFilter;
+  }, [rosterBatchFilter, selectedBatchId]);
+
+  const activeRosterBatchName = useMemo(() => {
+    if (rosterBatchFilter === 'all') return 'All Batches';
+    const target = batches.find((b) => b.id === activeRosterBatchId);
+    return target?.name || selectedBatch?.name || 'Selected Batch';
+  }, [rosterBatchFilter, batches, activeRosterBatchId, selectedBatch]);
+
+  const activeRosterBaseStudents = useMemo(() => {
+    if (rosterBatchFilter === 'all') return students;
+    if (rosterBatchFilter === 'current') return batchStudents;
+    return students.filter((s) => s.batchIds.includes(rosterBatchFilter));
+  }, [students, batchStudents, rosterBatchFilter]);
+
   const filteredRosterStudents = useMemo(() => {
-    const base =
-      rosterBatchFilter === 'all'
-        ? students
-        : rosterBatchFilter === 'current'
-          ? batchStudents
-          : students.filter((s) => s.batchIds.includes(rosterBatchFilter));
     const q = rosterSearch.trim().toLowerCase();
-    if (!q) return base;
-    return base.filter((s) =>
+    if (!q) return activeRosterBaseStudents;
+    return activeRosterBaseStudents.filter((s) =>
       String(s.name || '').toLowerCase().includes(q) ||
       String(s.className || '').toLowerCase().includes(q)
     );
-  }, [students, batchStudents, rosterBatchFilter, rosterSearch]);
+  }, [activeRosterBaseStudents, rosterSearch]);
 
-  const batchNotes = useMemo(() => {
-    if (!selectedBatchId) return notes;
-    return notes.filter((n) => n.batchId === selectedBatchId || (n.scope !== 'batch' && n.targetStudentCodes.some((c) => batchStudents.some((s) => s.studentCode === c))));
-  }, [notes, selectedBatchId, batchStudents]);
+  const rosterNotes = useMemo(() => {
+    if (!activeRosterBatchId) return notes;
+    const baseCodes = new Set(activeRosterBaseStudents.map((s) => s.studentCode));
+    return notes.filter((n) => {
+      if (n.batchId) return n.batchId === activeRosterBatchId;
+      return n.scope !== 'batch' && n.targetStudentCodes.some((c) => baseCodes.has(c));
+    });
+  }, [notes, activeRosterBatchId, activeRosterBaseStudents]);
 
   const availablePresets = useMemo(
     () => CLASS_FEEDBACK_PRESETS.filter((p) => p.scopes.includes(scope)),
@@ -297,30 +322,6 @@ export default function AdminClassFeedbackPage() {
     }
   };
 
-  const handleAcknowledge = async (checkInId: string) => {
-    if (!firebaseUser) return;
-    try {
-      const token = await firebaseUser.getIdToken();
-      const res = await fetch('/api/admin/class-feedback', {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          checkInId,
-          teacherReply: 'Teacher ne aapka note dekh liya hai. Class mein follow-up kiya jayega.',
-          teacherFollowUpSentiment: 'positive',
-        }),
-      });
-      if (!res.ok) throw new Error('Failed to acknowledge');
-      showToast('Acknowledged! Parent will see confirmation.');
-      await fetchData(dateKey);
-    } catch (e: any) {
-      showToast(e?.message || 'Error acknowledging', 'err');
-    }
-  };
-
   const handleViewPhoto = async (name: string, evidenceId: string) => {
     if (!firebaseUser) return;
     setPhotoModal({ open: true, loading: true, name, url: null });
@@ -337,8 +338,164 @@ export default function AdminClassFeedbackPage() {
     }
   };
 
-  const confirmedCount = batchStudents.filter((s) => Boolean(checkInsByStudent[s.studentCode])).length;
-  const helpCount = batchStudents.filter((s) => checkInsByStudent[s.studentCode]?.needsTeacherHelp && !checkInsByStudent[s.studentCode]?.teacherAcknowledged).length;
+  const confirmedCount = filteredRosterStudents.filter((s) => Boolean(checkInsByStudent[s.studentCode])).length;
+  const pendingCount = Math.max(0, filteredRosterStudents.length - confirmedCount);
+
+  const handleExportWhatsAppCard = async () => {
+    if (typeof window === 'undefined') return;
+    if (filteredRosterStudents.length === 0) {
+      showToast('No students in current filter to export.', 'err');
+      return;
+    }
+    setExportingWa(true);
+    try {
+      const confirmed = filteredRosterStudents.filter((s) => Boolean(checkInsByStudent[s.studentCode]));
+      const pending = filteredRosterStudents.filter((s) => !checkInsByStudent[s.studentCode]);
+
+      const W = 900;
+      const pad = 32;
+      const headerH = 128;
+      const kpiH = 82;
+      const rowH = 34;
+      const secHeaderH = 38;
+      const footerH = 44;
+
+      const confirmedBlockH = confirmed.length > 0 ? secHeaderH + confirmed.length * rowH + 14 : 0;
+      const pendingBlockH = pending.length > 0 ? secHeaderH + pending.length * rowH + 14 : 0;
+      const H = headerH + kpiH + 20 + confirmedBlockH + pendingBlockH + footerH;
+
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas not supported');
+
+      // Background
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, W, H);
+
+      // Header band
+      const grad = ctx.createLinearGradient(0, 0, W, headerH);
+      grad.addColorStop(0, '#1e3a5f');
+      grad.addColorStop(1, '#111827');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, headerH);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
+      ctx.fillText('YASHCOM LEARNING OS • DAILY CLASS FEEDBACK REPORT', pad, 38);
+
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
+      ctx.fillText(activeRosterBatchName, pad, 76);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '600 15px system-ui, -apple-system, sans-serif';
+      ctx.fillText(`Date: ${dateKey}   •   Total Students: ${filteredRosterStudents.length}`, pad, 106);
+
+      // KPI Strip
+      let y = headerH + 14;
+      const kpiW = (W - pad * 2 - 20) / 3;
+      const kpis = [
+        { label: 'Parents Confirmed', val: `${confirmedCount}/${filteredRosterStudents.length}`, color: '#34d399' },
+        { label: 'Pending Check-In', val: String(pendingCount), color: pendingCount > 0 ? '#f59e0b' : '#34d399' },
+        { label: 'Notes Posted', val: String(rosterNotes.length), color: '#60a5fa' },
+      ];
+      kpis.forEach((k, idx) => {
+        const x = pad + idx * (kpiW + 10);
+        ctx.fillStyle = '#1e293b';
+        ctx.beginPath();
+        ctx.roundRect(x, y, kpiW, kpiH - 10, 12);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(148,163,184,0.2)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+
+        ctx.fillStyle = k.color;
+        ctx.font = 'bold 26px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(k.val, x + kpiW / 2, y + 36);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '600 13px system-ui, -apple-system, sans-serif';
+        ctx.fillText(k.label, x + kpiW / 2, y + 58);
+      });
+      ctx.textAlign = 'left';
+      y += kpiH + 8;
+
+      const drawSection = (title: string, badgeColor: string, list: StudentItem[], isConfirmed: boolean) => {
+        if (list.length === 0) return;
+        ctx.fillStyle = badgeColor;
+        ctx.font = 'bold 16px system-ui, -apple-system, sans-serif';
+        ctx.fillText(`${title} (${list.length})`, pad, y + 24);
+        y += secHeaderH;
+
+        list.forEach((s, idx) => {
+          ctx.fillStyle = idx % 2 === 0 ? 'rgba(30,41,59,0.75)' : 'rgba(15,23,42,0.55)';
+          ctx.fillRect(pad, y, W - pad * 2, rowH - 2);
+
+          ctx.fillStyle = '#cbd5e1';
+          ctx.font = '600 14px system-ui, -apple-system, sans-serif';
+          ctx.fillText(`${idx + 1}.`, pad + 12, y + 22);
+
+          ctx.fillStyle = '#f1f5f9';
+          ctx.font = 'bold 14px system-ui, -apple-system, sans-serif';
+          const label = s.className ? `${s.name} • ${s.className}` : s.name;
+          ctx.fillText(label.slice(0, 42), pad + 44, y + 22);
+
+          const sqTxt = s.sq != null ? `SQ ${s.sq}` : 'SQ —';
+          const pqTxt = s.pq != null ? `PQ ${s.pq}` : 'PQ —';
+          ctx.fillStyle = '#93c5fd';
+          ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
+          ctx.fillText(`${sqTxt}   |   ${pqTxt}`, W - pad - 250, y + 22);
+
+          ctx.fillStyle = isConfirmed ? '#34d399' : '#f59e0b';
+          ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(isConfirmed ? '✓ Confirmed' : 'Pending', W - pad - 12, y + 22);
+          ctx.textAlign = 'left';
+
+          y += rowH;
+        });
+        y += 14;
+      };
+
+      drawSection('✓ Parents Confirmed', '#34d399', confirmed, true);
+      drawSection('⏳ Pending Follow-Up', '#f59e0b', pending, false);
+
+      ctx.fillStyle = '#64748b';
+      ctx.font = '600 12px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Generated by YASHCOM Learning OS • For Parent WhatsApp Sharing', W / 2, H - 16);
+      ctx.textAlign = 'left';
+
+      const blob: Blob = await new Promise((resolve, reject) =>
+        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Blob export failed'))), 'image/png')
+      );
+
+      let copied = false;
+      try {
+        if (navigator.clipboard && typeof (window as any).ClipboardItem !== 'undefined') {
+          await navigator.clipboard.write([new (window as any).ClipboardItem({ 'image/png': blob })]);
+          copied = true;
+        }
+      } catch {}
+
+      const cleanBatch = activeRosterBatchName.replace(/[^a-zA-Z0-9_-]/g, '_');
+      const fileName = `Class_Feedback_${cleanBatch}_${dateKey}.png`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+      showToast(copied ? 'WhatsApp card copied! Paste (Ctrl+V) in WhatsApp.' : `Downloaded ${fileName}`);
+    } catch (e: any) {
+      showToast(e?.message || 'Failed to export WhatsApp card', 'err');
+    } finally {
+      setExportingWa(false);
+    }
+  };
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg)', color: 'var(--text)', padding: '14px 12px 60px' }}>
@@ -393,7 +550,7 @@ export default function AdminClassFeedbackPage() {
                 key={b.id}
                 type="button"
                 className="liquid-glass-pill"
-                onClick={() => { setSelectedBatchId(b.id); setSelectedStudentCodes([]); }}
+                onClick={() => { setSelectedBatchId(b.id); setRosterBatchFilter('current'); setSelectedStudentCodes([]); }}
                 style={{
                   padding: '7px 14px',
                   border: active ? '1px solid rgba(110, 152, 194, 0.42)' : '1px solid var(--glass-border)',
@@ -534,18 +691,18 @@ export default function AdminClassFeedbackPage() {
           </div>
         </div>
 
-        {/* Live Parent Check-In Stats Strip */}
+        {/* Live Parent Check-In Stats Strip (synced with active roster filter) */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '14px' }}>
           <div className="liquid-glass-card" style={{ borderRadius: '12px', padding: '10px', textAlign: 'center' }}>
-            <div style={{ fontSize: '19px', fontWeight: 800, color: '#58a380' }}>{confirmedCount}/{batchStudents.length}</div>
+            <div style={{ fontSize: '19px', fontWeight: 800, color: '#58a380' }}>{confirmedCount}/{filteredRosterStudents.length}</div>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Parents Confirmed</div>
           </div>
           <div className="liquid-glass-card" style={{ borderRadius: '12px', padding: '10px', textAlign: 'center' }}>
-            <div style={{ fontSize: '19px', fontWeight: 800, color: helpCount > 0 ? '#c47a7a' : 'var(--text)' }}>{helpCount}</div>
-            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Help Requested</div>
+            <div style={{ fontSize: '19px', fontWeight: 800, color: pendingCount > 0 ? '#c98d28' : '#58a380' }}>{pendingCount}</div>
+            <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Pending</div>
           </div>
           <div className="liquid-glass-card" style={{ borderRadius: '12px', padding: '10px', textAlign: 'center' }}>
-            <div style={{ fontSize: '19px', fontWeight: 800, color: '#789aba' }}>{batchNotes.length}</div>
+            <div style={{ fontSize: '19px', fontWeight: 800, color: '#789aba' }}>{rosterNotes.length}</div>
             <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Notes Posted</div>
           </div>
         </div>
@@ -556,15 +713,36 @@ export default function AdminClassFeedbackPage() {
             <h2 style={{ fontSize: '14.5px', fontWeight: 900, margin: 0 }}>
               {scope === 'batch' ? `Batch Roster & Parent Follow-Up (${filteredRosterStudents.length})` : `Tap Students to Target (${selectedStudentCodes.length} selected)`}
             </h2>
-            {scope === 'group' && filteredRosterStudents.length > 0 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <button
                 type="button"
-                onClick={() => setSelectedStudentCodes(selectedStudentCodes.length === filteredRosterStudents.length ? [] : filteredRosterStudents.map((s) => s.studentCode))}
-                style={{ fontSize: '11.5px', fontWeight: 700, color: '#4b9dc8', background: 'none', border: 'none', cursor: 'pointer' }}
+                disabled={exportingWa || filteredRosterStudents.length === 0}
+                onClick={handleExportWhatsAppCard}
+                title="Copy PNG card to clipboard & download for WhatsApp sharing"
+                style={{
+                  padding: '5px 11px',
+                  borderRadius: '999px',
+                  fontSize: '11px',
+                  fontWeight: 800,
+                  border: '1px solid rgba(37, 211, 102, 0.42)',
+                  background: 'rgba(37, 211, 102, 0.14)',
+                  color: '#34d399',
+                  cursor: exportingWa ? 'wait' : 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
               >
-                {selectedStudentCodes.length === filteredRosterStudents.length ? 'Clear All' : 'Select All'}
+                {exportingWa ? 'Exporting...' : '📲 WhatsApp Card'}
               </button>
-            )}
+              {scope === 'group' && filteredRosterStudents.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedStudentCodes(selectedStudentCodes.length === filteredRosterStudents.length ? [] : filteredRosterStudents.map((s) => s.studentCode))}
+                  style={{ fontSize: '11.5px', fontWeight: 700, color: '#4b9dc8', background: 'none', border: 'none', cursor: 'pointer' }}
+                >
+                  {selectedStudentCodes.length === filteredRosterStudents.length ? 'Clear All' : 'Select All'}
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Filter Bar: Batch-wise selector + Student-wise search bar strictly in ONE line */}
@@ -673,14 +851,14 @@ export default function AdminClassFeedbackPage() {
                       <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); openRatingModal(s); }}
-                        title="Click to enter your manual Teacher SQ & PQ observation (0–70)"
+                        title={`Click to edit Teacher SQ/PQ (0–70). SQ: System ${s.sqSystem30 ?? '—'}/30 + Teacher ${s.teacherSQ ?? '—'}/70 | PQ: System ${s.pqSystem30 ?? '—'}/30 (${s.pqCheckedInDays ?? 0}/${s.pqExpectedDays ?? 1} check-in) + Teacher ${s.teacherPQ ?? '—'}/70`}
                         style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexShrink: 0, fontSize: '10px', fontWeight: 800, background: 'none', border: 'none', padding: 0, cursor: 'pointer' }}
                       >
                         <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherSQ === 'number' ? 'rgba(74,158,116,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherSQ === 'number' ? 'rgba(74,158,116,0.32)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherSQ === 'number' ? '#58a380' : sqColor }}>
-                          SQ {s.sq ?? (s.systemSQ100 ?? '—')}
+                          SQ {s.sq ?? '—'}
                         </span>
                         <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherPQ === 'number' ? 'rgba(93,150,181,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherPQ === 'number' ? 'rgba(93,150,181,0.32)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherPQ === 'number' ? '#789aba' : pqColor }}>
-                          PQ {typeof s.teacherPQ === 'number' ? `${s.teacherPQ}/70` : (s.pq ?? '—')}
+                          PQ {s.pq ?? '—'}
                         </span>
                       </button>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
@@ -720,10 +898,10 @@ export default function AdminClassFeedbackPage() {
                             borderRadius: '999px',
                             fontSize: '11px',
                             fontWeight: 800,
-                            background: ci.needsTeacherHelp && !ci.teacherAcknowledged ? 'rgba(239,68,68,0.16)' : 'rgba(16,185,129,0.16)',
-                            color: ci.needsTeacherHelp && !ci.teacherAcknowledged ? '#e07070' : '#2aa66a',
+                            background: 'rgba(16,185,129,0.16)',
+                            color: '#2aa66a',
                           }}>
-                            {ci.needsTeacherHelp && !ci.teacherAcknowledged ? '🙋 Help Requested' : '✓ Confirmed'}
+                            ✓ Confirmed
                           </span>
                           {ci.hasCameraPhoto && (
                             <button
@@ -743,24 +921,6 @@ export default function AdminClassFeedbackPage() {
                               📷 Photo
                             </button>
                           )}
-                          {ci.needsTeacherHelp && !ci.teacherAcknowledged && (
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); handleAcknowledge(ci.id); }}
-                              style={{
-                                padding: '3px 9px',
-                                borderRadius: '6px',
-                                fontSize: '11px',
-                                fontWeight: 800,
-                                border: 'none',
-                                background: '#3b6699',
-                                color: '#ffffff',
-                                cursor: 'pointer',
-                              }}
-                            >
-                              Acknowledge
-                            </button>
-                          )}
                         </>
                       ) : (
                         <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Pending</span>
@@ -773,14 +933,16 @@ export default function AdminClassFeedbackPage() {
           )}
         </div>
 
-        {/* Posted Notes Timeline */}
+        {/* Posted Notes Timeline (strictly filtered by active roster batch) */}
         <div style={{ background: 'var(--surface)', border: '1px solid var(--border)', borderRadius: '14px', padding: '14px' }}>
-          <h2 style={{ fontSize: '14.5px', fontWeight: 900, margin: '0 0 10px' }}>Notes Posted on {dateKey}</h2>
-          {batchNotes.length === 0 ? (
-            <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>No class notes posted for this date yet.</div>
+          <h2 style={{ fontSize: '14.5px', fontWeight: 900, margin: '0 0 10px' }}>
+            Notes Posted on {dateKey} {activeRosterBatchId ? `• ${activeRosterBatchName}` : '• All Batches'}
+          </h2>
+          {rosterNotes.length === 0 ? (
+            <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>No class notes posted for {activeRosterBatchId ? activeRosterBatchName : 'this date'} yet.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {batchNotes.map((n) => (
+              {rosterNotes.map((n) => (
                 <div
                   key={n.id}
                   style={{

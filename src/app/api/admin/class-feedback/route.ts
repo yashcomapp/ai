@@ -3,7 +3,14 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { adminDb } from '@/lib/firebase/admin';
 import { verifyRole } from '@/lib/auth';
 import { getDateKeyIST, parseDateInput } from '@/lib/dateUtils';
-import { CLASS_FEEDBACK_PRESETS, FeedbackScope, FeedbackSentiment } from '@/lib/parentLoop';
+import {
+  CLASS_FEEDBACK_PRESETS,
+  FeedbackScope,
+  FeedbackSentiment,
+  PARENT_LOOP_LAUNCH_DATE_IST,
+  computeParentQuotient,
+} from '@/lib/parentLoop';
+import { QuotientService } from '@/services/quotient.service';
 import { getStudentMode } from '@/types/user.types';
 import { invalidateDailyLoopFeedbackCache, invalidateDailyLoopStudentCache } from '@/lib/dailyLoopServer';
 import { ReportCacheManager } from '@/lib/reportCache';
@@ -38,8 +45,13 @@ export async function GET(req: NextRequest) {
     }
 
     const dateKey = searchParams.get('date') || getDateKeyIST(new Date());
+    const d30 = new Date();
+    d30.setDate(d30.getDate() - 30);
+    const rollingStartKey = getDateKeyIST(d30) > PARENT_LOOP_LAUNCH_DATE_IST
+      ? getDateKeyIST(d30)
+      : PARENT_LOOP_LAUNCH_DATE_IST;
 
-    const [batchesSnap, studentsSnap, notesSnap, checkInsSnap, overridesSnap, bulkLqMap] = await Promise.all([
+    const [batchesSnap, studentsSnap, notesSnap, checkInsSnap, rollingCheckInsSnap, rollingNotesSnap, overridesSnap, cachedBulkLqMap] = await Promise.all([
       adminDb.collection('batches').select('name', 'batchName', 'className', 'class').get(),
       adminDb.collection('users')
         .where('role', '==', 'student')
@@ -51,6 +63,16 @@ export async function GET(req: NextRequest) {
       adminDb.collection('parentDailyCheckIns')
         .where('dateKeyIST', '==', dateKey)
         .get(),
+      adminDb.collection('parentDailyCheckIns')
+        .where('dateKeyIST', '>=', rollingStartKey)
+        .select('studentCode', 'dateKeyIST', 'teacherAcknowledged', 'teacherFollowUpSentiment')
+        .get()
+        .catch(() => ({ docs: [] as any[] })),
+      adminDb.collection('dailyClassFeedback')
+        .where('dateKeyIST', '>=', rollingStartKey)
+        .select('dateKeyIST', 'batchId', 'scope', 'targetStudentCodes')
+        .get()
+        .catch(() => ({ docs: [] as any[] })),
       adminDb.collection('teacherQuotientOverrides').get().catch(() => ({ docs: [] as any[] })),
       ReportCacheManager.getReport<Record<string, any>>('bulk-learning-quotients-v4-report-monthly').catch(() => null),
     ]);
@@ -71,23 +93,82 @@ export async function GET(req: NextRequest) {
       })
     );
 
-    // Exclude inactive, demo/test ("Student User" / s@c.com), and limited-mode students (SSOT Rule 2C)
-    const students = studentsSnap.docs
-      .map((d) => {
-        const data = d.data() as any;
+    // Filter active non-demo, non-limited students first so bulk LQ fallback only computes active roster
+    const activeStudentDocs = studentsSnap.docs
+      .map((d) => d.data() as any)
+      .filter((data) => {
         const mode = getStudentMode(data);
-        if (data.status === 'inactive' || mode === 'limited' || !data.studentCode || isDemoUser(data)) return null;
+        return data.status !== 'inactive' && mode !== 'limited' && Boolean(data.studentCode) && !isDemoUser(data);
+      });
+
+    let bulkLqMap = cachedBulkLqMap;
+    if (!bulkLqMap || Object.keys(bulkLqMap).length === 0) {
+      const codes = activeStudentDocs.map((d) => String(d.studentCode)).filter(Boolean);
+      if (codes.length > 0) {
+        try {
+          bulkLqMap = await QuotientService.calculateBulkQuotients(codes, 'monthly');
+          await ReportCacheManager.setReport('bulk-learning-quotients-v4-report-monthly', bulkLqMap, 1800);
+        } catch (e) {
+          console.error('Fallback bulk LQ calculation failed:', e);
+          bulkLqMap = {};
+        }
+      } else {
+        bulkLqMap = {};
+      }
+    }
+
+    // Aggregate rolling check-ins & expected note days per student for real-time PQ calculation
+    const checkInDaysByStudent = new Map<string, Set<string>>();
+    const followupStatsByStudent = new Map<string, { pos: number; neg: number; hasAck: boolean }>();
+    rollingCheckInsSnap.docs.forEach((d: any) => {
+      const data = d.data() as any;
+      const sc = String(data.studentCode || '');
+      const dk = String(data.dateKeyIST || '');
+      if (!sc || !dk) return;
+      if (!checkInDaysByStudent.has(sc)) checkInDaysByStudent.set(sc, new Set());
+      checkInDaysByStudent.get(sc)!.add(dk);
+      const stat = followupStatsByStudent.get(sc) || { pos: 0, neg: 0, hasAck: false };
+      if (data.teacherAcknowledged) {
+        stat.hasAck = true;
+        stat.pos++;
+      }
+      if (data.teacherFollowUpSentiment === 'positive') stat.pos++;
+      if (data.teacherFollowUpSentiment === 'attention') stat.neg++;
+      followupStatsByStudent.set(sc, stat);
+    });
+
+    const noteDaysByBatch = new Map<string, Set<string>>();
+    const noteDaysByStudent = new Map<string, Set<string>>();
+    rollingNotesSnap.docs.forEach((d: any) => {
+      const data = d.data() as any;
+      const dk = String(data.dateKeyIST || '');
+      if (!dk || dk < PARENT_LOOP_LAUNCH_DATE_IST) return;
+      if (data.scope === 'batch' && data.batchId) {
+        const bid = String(data.batchId);
+        if (!noteDaysByBatch.has(bid)) noteDaysByBatch.set(bid, new Set());
+        noteDaysByBatch.get(bid)!.add(dk);
+      } else if (Array.isArray(data.targetStudentCodes)) {
+        for (const rawSc of data.targetStudentCodes) {
+          const sc = String(rawSc || '');
+          if (!sc) continue;
+          if (!noteDaysByStudent.has(sc)) noteDaysByStudent.set(sc, new Set());
+          noteDaysByStudent.get(sc)!.add(dk);
+        }
+      }
+    });
+
+    // Exclude inactive, demo/test ("Student User" / s@c.com), and limited-mode students (SSOT Rule 2C)
+    const students = activeStudentDocs
+      .map((data) => {
+        const mode = getStudentMode(data);
         const sc = String(data.studentCode);
+        const batchIds = Array.isArray(data.batchIds) ? data.batchIds.filter(Boolean) : (data.batchId ? [data.batchId] : []);
         // 1-doc bulk LQ lookup (RAM-cached) + in-memory daily_loop lookup (zero extra per-student reads)
         const dlCached = ReportCacheManager.get(`daily_loop_${sc}_${dateKey}`) as any;
         const bulkEntry = bulkLqMap && bulkLqMap[sc] ? bulkLqMap[sc] : null;
         const systemSQ100 = typeof bulkEntry?.overallQuotient === 'number'
           ? Math.round(bulkEntry.overallQuotient)
           : (typeof dlCached?.sq?.system30 === 'number' ? Math.round((dlCached.sq.system30 * 100) / 30) : null);
-        const sqScore = typeof dlCached?.sq?.total === 'number'
-          ? dlCached.sq.total
-          : systemSQ100;
-        const pqScore = typeof dlCached?.pq?.total === 'number' ? dlCached.pq.total : null;
         const ov = overridesByStudent.get(sc) || null;
         const teacherSQ = typeof ov?.teacherSQ === 'number'
           ? ov.teacherSQ
@@ -98,7 +179,34 @@ export async function GET(req: NextRequest) {
         const systemSQ30 = systemSQ100 !== null ? Math.round(systemSQ100 * 0.30) : null;
         const combinedSQ = systemSQ30 !== null && teacherSQ !== null
           ? Math.max(0, Math.min(100, systemSQ30 + teacherSQ))
-          : sqScore;
+          : (typeof dlCached?.sq?.total === 'number' ? dlCached.sq.total : systemSQ100);
+
+        // Live Parent Quotient (30% system check-in consistency + 70% teacher override/history)
+        const checkedDaysSet = checkInDaysByStudent.get(sc) || new Set<string>();
+        const expectedDaysSet = new Set<string>();
+        checkedDaysSet.forEach((dk) => expectedDaysSet.add(dk));
+        const stNoteDays = noteDaysByStudent.get(sc);
+        if (stNoteDays) stNoteDays.forEach((dk) => expectedDaysSet.add(dk));
+        batchIds.forEach((bid: string) => {
+          const bDays = noteDaysByBatch.get(bid);
+          if (bDays) bDays.forEach((dk) => expectedDaysSet.add(dk));
+        });
+        const expectedDays = Math.max(1, expectedDaysSet.size || 1);
+        const checkedInDays = checkedDaysSet.size;
+        const fStat = followupStatsByStudent.get(sc) || { pos: 0, neg: 0, hasAck: false };
+        const pqResult = computeParentQuotient({
+          checkedInDays,
+          expectedDays,
+          timelyAckRatio: checkedInDays > 0 ? 1 : 0,
+          teacherFollowupPositive: fStat.pos,
+          teacherFollowupNegative: fStat.neg,
+          hasTeacherHistory: fStat.hasAck || fStat.pos > 0 || fStat.neg > 0,
+          missedStreak: 0,
+          teacherOverride70: teacherPQ,
+          teacherOverrideNote: String(ov?.teacherPQNote || ''),
+        });
+        const pqScore = pqResult.total;
+
         return {
           studentCode: sc,
           name: String(data.name || data.displayName || 'Student'),
@@ -106,15 +214,18 @@ export async function GET(req: NextRequest) {
           studentMode: mode,
           sq: combinedSQ,
           systemSQ100,
+          sqSystem30: systemSQ30,
           pq: pqScore,
+          pqSystem30: pqResult.system30,
+          pqCheckedInDays: checkedInDays,
+          pqExpectedDays: expectedDays,
           teacherSQ,
           teacherPQ,
           teacherSQNote: String(ov?.teacherSQNote || ''),
           teacherPQNote: String(ov?.teacherPQNote || ''),
-          batchIds: Array.isArray(data.batchIds) ? data.batchIds.filter(Boolean) : (data.batchId ? [data.batchId] : []),
+          batchIds,
         };
       })
-      .filter((s): s is NonNullable<typeof s> => Boolean(s))
       .sort((a, b) => a.name.localeCompare(b.name));
 
     const notes = notesSnap.docs
