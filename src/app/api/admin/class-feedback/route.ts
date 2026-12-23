@@ -5,6 +5,7 @@ import { verifyRole } from '@/lib/auth';
 import { getDateKeyIST, parseDateInput } from '@/lib/dateUtils';
 import { CLASS_FEEDBACK_PRESETS, FeedbackScope, FeedbackSentiment } from '@/lib/parentLoop';
 import { getStudentMode } from '@/types/user.types';
+import { invalidateDailyLoopFeedbackCache, invalidateDailyLoopStudentCache } from '@/lib/dailyLoopServer';
 
 export const dynamic = 'force-dynamic';
 
@@ -183,6 +184,8 @@ export async function POST(req: NextRequest) {
       createdAt: FieldValue.serverTimestamp(),
     });
 
+    invalidateDailyLoopFeedbackCache();
+
     return NextResponse.json({
       ok: true,
       id: ref.id,
@@ -223,6 +226,12 @@ export async function PATCH(req: NextRequest) {
     if (sentiment) payload.teacherFollowUpSentiment = sentiment;
 
     await adminDb.collection('parentDailyCheckIns').doc(checkInId).set(payload, { merge: true });
+    const scMatch = checkInId.split('_')[0];
+    if (scMatch && scMatch.startsWith('ST-')) {
+      invalidateDailyLoopStudentCache(scMatch);
+    } else {
+      invalidateDailyLoopFeedbackCache();
+    }
     return NextResponse.json({ ok: true, checkInId });
   } catch (error: any) {
     console.error('PATCH /api/admin/class-feedback error:', error);

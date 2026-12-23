@@ -3,6 +3,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { getDateKeyIST, parseDateInput } from '@/lib/dateUtils';
 import { deriveScoreMetrics } from '@/lib/scoreUtils';
 import { QuotientService } from '@/services/quotient.service';
+import { ReportCacheManager } from '@/lib/reportCache';
 import {
   getParentCheckInWindowState,
   computeRollingTeacherSQ,
@@ -32,12 +33,62 @@ function getDateKeyDaysAgoIST(daysAgo: number): string {
   return getDateKeyIST(d);
 }
 
+const DAILY_LOOP_OFF_WINDOW_TTL_SEC = 1800; // 30 min in-memory cache outside 9:20-10:20 PM (0 Firestore reads)
+const DAILY_LOOP_OPEN_WINDOW_TTL_SEC = 300; // 5 min in-memory cache during active window
+const FEEDBACK_SHARED_CACHE_TTL_SEC = 600; // 10 min shared in-memory cache across all students
+
+const activeDailyLoopKeys = new Set<string>();
+
+function getDailyLoopCacheKey(studentCode: string, todayKey: string): string {
+  return `daily_loop_${studentCode}_${todayKey}`;
+}
+
+export function invalidateDailyLoopFeedbackCache(): void {
+  const todayKey = getDateKeyIST(new Date());
+  ReportCacheManager.invalidate(`daily_loop_feedback_30d_${todayKey}`);
+  // Pure in-memory invalidation: zero Firestore reads/writes
+  activeDailyLoopKeys.forEach((k) => ReportCacheManager.invalidate(k));
+  activeDailyLoopKeys.clear();
+}
+
+export function invalidateDailyLoopStudentCache(studentCode: string): void {
+  if (!studentCode) return;
+  const todayKey = getDateKeyIST(new Date());
+  const key = getDailyLoopCacheKey(studentCode, todayKey);
+  ReportCacheManager.invalidate(key);
+  activeDailyLoopKeys.delete(key);
+}
+
+async function getCachedFeedbackDocs30d(start30Key: string, todayKey: string): Promise<any[]> {
+  const sharedKey = `daily_loop_feedback_30d_${todayKey}`;
+  const cached = ReportCacheManager.get(sharedKey);
+  if (cached) return cached as any[];
+  const snap = await adminDb.collection('dailyClassFeedback')
+    .where('dateKeyIST', '>=', start30Key)
+    .get()
+    .catch(() => ({ docs: [] as any[] }));
+  const rows = snap.docs.map((d: any) => ({ id: d.id, ...(d.data() as any) }));
+  ReportCacheManager.set(sharedKey, rows, FEEDBACK_SHARED_CACHE_TTL_SEC);
+  return rows;
+}
+
 /**
  * Single Source of Truth (SSOT) builder for Daily Live Feedback + 50/50 SQ & PQ payload.
  * Shared by both `/api/parent/daily-loop` (regular) and `/api/student/daily-loop` (autonomous).
+ * Strictly backed by in-memory caching (Rule U: zero extra Firestore cost on repeated loads).
  */
 export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
   const todayKey = getDateKeyIST(new Date());
+  const nowWindow = getParentCheckInWindowState(new Date());
+  const cacheKey = getDailyLoopCacheKey(student.studentCode, todayKey);
+  const memCached = ReportCacheManager.get(cacheKey);
+  if (memCached) {
+    return {
+      ...memCached,
+      windowState: nowWindow,
+    };
+  }
+
   const isLaunchPending = todayKey < PARENT_LOOP_LAUNCH_DATE_IST;
   const rawStart30Key = getDateKeyDaysAgoIST(29);
   const start30Key = rawStart30Key < PARENT_LOOP_LAUNCH_DATE_IST ? PARENT_LOOP_LAUNCH_DATE_IST : rawStart30Key;
@@ -47,7 +98,7 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
   const todayEndIST = new Date(`${todayKey}T23:59:59.999+05:30`);
 
   const [
-    feedbackSnap,
+    feedbackRows,
     checkInsSnap,
     reviewsSnap,
     attendanceSnap,
@@ -55,12 +106,10 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
     attemptsSnap,
     sqResult,
   ] = await Promise.all([
-    adminDb.collection('dailyClassFeedback')
-      .where('dateKeyIST', '>=', start30Key)
-      .get()
-      .catch(() => ({ docs: [] as any[] })),
+    getCachedFeedbackDocs30d(start30Key, todayKey),
     adminDb.collection('parentDailyCheckIns')
       .where('studentCode', '==', student.studentCode)
+      .limit(31)
       .get()
       .catch(() => ({ docs: [] as any[] })),
     adminDb.collection('parentReviews')
@@ -89,8 +138,7 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
   ]);
 
   const allNotes30d: DailyClassNoteItem[] = [];
-  for (const d of feedbackSnap.docs) {
-    const data = d.data() as any;
+  for (const data of feedbackRows) {
     const scope = data.scope || 'batch';
     const matchesBatch = scope === 'batch' && data.batchId && batchIdSet.has(data.batchId);
     const matchesTarget = (scope === 'group' || scope === 'student') &&
@@ -100,7 +148,7 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
 
     const createdAtDate = parseDateInput(data.createdAt);
     allNotes30d.push({
-      id: d.id,
+      id: data.id,
       dateKeyIST: String(data.dateKeyIST || ''),
       scope,
       batchId: String(data.batchId || ''),
@@ -289,11 +337,11 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
     topTopicName,
   });
 
-  return {
+  const payload = {
     dateKeyIST: todayKey,
     launchDateIST: PARENT_LOOP_LAUNCH_DATE_IST,
     isLaunchPending,
-    windowState: getParentCheckInWindowState(new Date()),
+    windowState: nowWindow,
     studentInfo: {
       studentCode: student.studentCode,
       name: student.name,
@@ -316,6 +364,11 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
     teacherAcknowledgedNote,
     coachingPrompt,
   };
+
+  const ttlSec = nowWindow.status === 'open' ? DAILY_LOOP_OPEN_WINDOW_TTL_SEC : DAILY_LOOP_OFF_WINDOW_TTL_SEC;
+  ReportCacheManager.set(cacheKey, payload, ttlSec);
+  activeDailyLoopKeys.add(cacheKey);
+  return payload;
 }
 
 /**
@@ -422,6 +475,8 @@ export async function saveDailyCheckIn(params: {
     },
     { merge: true }
   );
+
+  invalidateDailyLoopStudentCache(student.studentCode);
 
   return {
     ok: true,

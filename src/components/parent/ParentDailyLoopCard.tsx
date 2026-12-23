@@ -10,7 +10,7 @@ import {
   PARENT_CHECKIN_WINDOW,
   getParentCheckInWindowState,
 } from '@/lib/parentLoop';
-import { formatTimeIST } from '@/lib/dateUtils';
+import { formatTimeIST, getDateKeyIST } from '@/lib/dateUtils';
 
 interface DailyLoopResponse {
   dateKeyIST: string;
@@ -169,8 +169,23 @@ export function ParentDailyLoopCard({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
-  const fetchLoop = useCallback(async () => {
+  const fetchLoop = useCallback(async (force = false) => {
     if (!firebaseUser || !studentCode) return;
+    const winNow = getParentCheckInWindowState();
+    const cacheKey = `dl_snap_${studentCode}_${getDateKeyIST(new Date())}`;
+    if (!force && winNow.status !== 'open' && typeof window !== 'undefined') {
+      try {
+        const raw = window.sessionStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed?.ts && Date.now() - parsed.ts < 30 * 60 * 1000 && parsed?.data) {
+            setLoop(parsed.data);
+            setLoading(false);
+            return;
+          }
+        }
+      } catch {}
+    }
     setLoading(true);
     try {
       const token = await firebaseUser.getIdToken();
@@ -180,6 +195,11 @@ export function ParentDailyLoopCard({
       if (res.ok) {
         const json = await res.json();
         setLoop(json);
+        if (typeof window !== 'undefined') {
+          try {
+            window.sessionStorage.setItem(cacheKey, JSON.stringify({ ts: Date.now(), data: json }));
+          } catch {}
+        }
       }
     } catch (e) {
       console.error('Failed to load daily loop:', e);
@@ -295,7 +315,7 @@ export function ParentDailyLoopCard({
       setAbsentReason('');
       setOptionalNote('');
       setCapturedPhoto(null);
-      await fetchLoop();
+      await fetchLoop(true);
     } catch (e: any) {
       setSubmitError(e?.message || 'Error submitting check-in.');
     } finally {
