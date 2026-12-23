@@ -675,7 +675,7 @@ function TopicPracticeContent() {
   const currentQuestionCorrect = Boolean(questionResults[currentQIndex]);
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
+    <div style={{ background: 'var(--bg)', minHeight: '100dvh', display: 'flex', flexDirection: 'column', overflowX: 'hidden', overscrollBehaviorY: 'contain' }}>
       {/* Hardware check modal */}
       <PracticeHardwareModal
         isOpen={startModalOpen}

@@ -110,12 +110,12 @@ export const PracticeProctorBar = React.memo(function PracticeProctorBar({
           </div>
         </div>
 
-        <div className="proctor-timer" style={{ display: 'flex', gap: '10px', fontSize: '12px', fontWeight: 600, flexShrink: 0 }}>
+        <div className="proctor-timer" style={{ display: 'flex', gap: '10px', fontSize: '12px', fontWeight: 600, flexShrink: 0, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <span style={{ color: 'var(--accent)' }}>⏱️ {formatDuration(totalSeconds)}</span>
+            <span style={{ color: 'var(--accent)', minWidth: '52px', display: 'inline-block' }}>⏱️ {formatDuration(totalSeconds)}</span>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-            <span>❓ {formatDuration(currentQSeconds)}</span>
+            <span style={{ minWidth: '52px', display: 'inline-block' }}>❓ {formatDuration(currentQSeconds)}</span>
           </div>
         </div>
       </div>

@@ -137,6 +137,25 @@ export const PracticeQuestionCard = React.memo(function PracticeQuestionCard({
       <style>{`
         .practice-question-card {
           padding: 24px;
+          transform: none !important;
+          transition: none !important;
+        }
+        .practice-question-card:hover {
+          transform: none !important;
+          box-shadow: var(--glass-highlight, none), var(--glass-shadow, var(--shadow-sm)) !important;
+          border-color: var(--border-light) !important;
+        }
+        .practice-question-card .zoomable-diagram-wrapper:hover {
+          transform: none !important;
+        }
+        .practice-question-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          flex-wrap: wrap;
+          gap: 6px 8px;
+          margin-bottom: 12px;
+          min-height: 24px;
         }
         .practice-nav-row {
           display: flex;
@@ -156,17 +175,17 @@ export const PracticeQuestionCard = React.memo(function PracticeQuestionCard({
         }
       `}</style>
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-          <span className="badge badge-info" style={{ textTransform: 'uppercase', fontSize: '10px' }}>
+        <div className="practice-question-header">
+          <span className="badge badge-info" style={{ textTransform: 'uppercase', fontSize: '10px', whiteSpace: 'nowrap', flexShrink: 0 }}>
             Q {currentQIndex + 1} of {totalQuestions}
           </span>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
             {readingTimer > 0 && !isQSubmitted && (
-              <span className="badge badge-warning" style={{ fontSize: '10px', fontWeight: 700 }}>
+              <span className="badge badge-warning" style={{ fontSize: '10px', fontWeight: 700, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
                 ⏱️ Deliberation Gate: {readingTimer}s
               </span>
             )}
-            <span className="badge badge-secondary" style={{ textTransform: 'uppercase', fontSize: '10px' }}>
+            <span className="badge badge-secondary" style={{ textTransform: 'uppercase', fontSize: '10px', whiteSpace: 'nowrap' }}>
               {question.difficulty} • {question.bloomLevel}
             </span>
           </div>
@@ -200,7 +219,7 @@ export const PracticeQuestionCard = React.memo(function PracticeQuestionCard({
               className="btn btn-primary" 
               onClick={onSubmitQuestion}
               disabled={!userAnswer || readingTimer > 0 || isSubmittingPractice}
-              style={{ minWidth: '160px' }}
+              style={{ minWidth: '160px', fontVariantNumeric: 'tabular-nums' }}
             >
               {readingTimer > 0
                 ? `⏱️ Deliberate (${readingTimer}s)`
