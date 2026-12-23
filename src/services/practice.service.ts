@@ -141,11 +141,18 @@ export class PracticeService {
     }
     const activeSlots = slots.slice(0, targetSize);
 
+    const hasFigureMedia = (q: any): boolean => {
+      const t = String(q.text || q.assertion || '');
+      if (t.includes('<svg') || t.includes('<img')) return true;
+      return Boolean(q.imageUrl || q.figureUrl || q.mediaUrl || q.svg || q.diagram);
+    };
+
     const selected: any[] = [];
     const selectedIds = new Set<string>();
     const typeCounts: Record<string, number> = {};
     const subtopicCounts: Record<string, number> = {};
     const oarAnswerCounts: Record<string, number> = { A: 0, B: 0, C: 0, D: 0 };
+    let selectedFigureCount = 0;
 
     const annotatedPool = allQuestions.map((q: any) => {
       const rawDiff = String(q.difficulty || '').trim().toLowerCase();
@@ -157,8 +164,11 @@ export class PracticeService {
       const text = String(q.text || q.assertion || '');
       const hasMath = text.includes('\\frac') || text.includes('\\sqrt') || text.includes('=') || /[0-9]+\s*[\+\-\*\/]\s*[0-9]+/.test(text);
       const psych = evaluateQuestionPsychometrics(q);
-      return { q, diff, bloom, qType, eligible, priority, textLen: text.length, hasMath, psych };
+      const hasFigure = hasFigureMedia(q) && !psych.hasFigureLeak;
+      return { q, diff, bloom, qType, eligible, priority, textLen: text.length, hasMath, psych, hasFigure };
     });
+
+    const poolHasCleanFigure = annotatedPool.some(item => item.hasFigure);
 
     for (const slot of activeSlots) {
       const remaining = annotatedPool.filter(item => !selectedIds.has(item.q.id));
@@ -228,6 +238,14 @@ export class PracticeService {
           }
         }
 
+        // 6b. Visual / Figure-Based Guarantee: ensure at least 1 figure-based question per practice set
+        if (poolHasCleanFigure && selectedFigureCount === 0 && item.hasFigure) {
+          score += selected.length >= activeSlots.length - 1 ? 250 : 95;
+        } else if (selectedFigureCount >= 1 && item.hasFigure) {
+          // Avoid overloading a single short set with too many diagrams
+          score -= selectedFigureCount >= 2 ? 40 : 10;
+        }
+
         // 7. Subtopic Stratification & Weak-Subtopic Targeting
         // For grouped Mastery Units containing multiple subtopic tags, ensure broad coverage
         // in Set 1 and boost missed subtopics in Set 2 (no-op when all questions share 1 tag).
@@ -254,6 +272,7 @@ export class PracticeService {
       const chosen = scored[0].item;
       selected.push(chosen.q);
       selectedIds.add(chosen.q.id);
+      if (chosen.hasFigure) selectedFigureCount++;
       typeCounts[chosen.qType] = (typeCounts[chosen.qType] || 0) + 1;
       const chosenSubCode = String(chosen.q.subtopicCode || chosen.q.topicCode || '').trim();
       if (chosenSubCode) {
@@ -267,6 +286,17 @@ export class PracticeService {
     const missingRequirements: any[] = [];
     const hardCount = annotatedPool.filter(i => i.diff === 'hard' && i.eligible).length;
     const higherOrderCount = annotatedPool.filter(i => ['Analyze', 'Evaluate', 'Create'].includes(i.bloom) && i.eligible).length;
+    const figureCount = annotatedPool.filter(i => i.hasFigure).length;
+    if (figureCount === 0) {
+      missingRequirements.push({
+        type: 'new_questions',
+        difficulty: 'medium',
+        bloomLevel: 'Analyze',
+        count: 1,
+        priority: 'medium',
+        reason: 'Missing figure-based question in practice vault (at least 1 figure-based question required per practice set)',
+      });
+    }
     if (hardCount < 2) {
       missingRequirements.push({
         type: 'new_questions',
