@@ -61,9 +61,9 @@ export function InterruptionLockoutModal({
         position: 'fixed',
         inset: 0,
         zIndex: 999999,
-        background: 'rgba(17, 19, 24, 0.88)',
-        backdropFilter: 'blur(12px)',
-        WebkitBackdropFilter: 'blur(12px)',
+        background: 'rgba(17, 19, 24, 0.94)',
+        backdropFilter: 'var(--glass-blur, blur(12px))',
+        WebkitBackdropFilter: 'var(--glass-blur, blur(12px))',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
@@ -232,11 +232,14 @@ export function InterruptionLockoutModal({
                 try {
                   window.focus();
                 } catch {}
-                try {
-                  if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-                    document.documentElement.requestFullscreen().catch(() => {});
-                  }
-                } catch {}
+                const isMobileDevice = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+                if (!isMobileDevice) {
+                  try {
+                    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                      document.documentElement.requestFullscreen().catch(() => {});
+                    }
+                  } catch {}
+                }
                 onManualResume();
               }}
               style={{

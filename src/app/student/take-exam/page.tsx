@@ -39,6 +39,10 @@ function TakeExamContent() {
   const searchParams = useSearchParams();
   const examId = searchParams.get('examId') || searchParams.get('id');
   const isPreviewMode = searchParams.get('preview') === 'true' || user?.role === 'admin';
+  const isMobileDevice = useMemo(() => {
+    if (typeof navigator === 'undefined') return false;
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+  }, []);
 
   const [exam, setExam] = useState<Exam | null>(null);
   const [assignment, setAssignment] = useState<any>(null);
@@ -623,10 +627,14 @@ function TakeExamContent() {
       }
       setCameraModalOpen(false);
       
-      // Trigger fullscreen
-      try {
-        document.documentElement.requestFullscreen().catch(() => {});
-      } catch {}
+      // Trigger fullscreen on desktop only (prevents Android Chrome compositor freezes/scroll-lock)
+      if (!isMobileDevice) {
+        try {
+          if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {});
+          }
+        } catch {}
+      }
     } catch (e) {
       console.error("Failed to set in-progress status:", e);
       alert('❌ Failed to establish exam session with server. Please check your internet connection and try again.');
@@ -984,7 +992,7 @@ function TakeExamContent() {
   }
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh' }}>
+    <div style={{ background: 'var(--bg)', minHeight: '100dvh', overflowX: 'clip' }}>
       {/* Admin Simulator Mode Banner (SSOT unification) */}
       {isPreviewMode && (
         <div style={{
@@ -1056,11 +1064,13 @@ function TakeExamContent() {
           try {
             window.focus();
           } catch {}
-          try {
-            if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-              document.documentElement.requestFullscreen().catch(() => {});
-            }
-          } catch {}
+          if (!isMobileDevice) {
+            try {
+              if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen().catch(() => {});
+              }
+            } catch {}
+          }
           resumeExam();
         }}
         onTimeoutAutoSubmit={() => {
@@ -1261,7 +1271,7 @@ function TakeExamContent() {
           </div>
 
           {/* Question Card */}
-          <div ref={questionContainerRef} key={currentQuestion?.id || safeQIndex} className="card" style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 'var(--radius-lg)', padding: '16px', marginBottom: '12px', userSelect: 'none', WebkitUserSelect: 'none' }}>
+          <div ref={questionContainerRef} key={currentQuestion?.id || safeQIndex} className="card exam-question-card" style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 'var(--radius-lg)', padding: '16px', marginBottom: '12px', userSelect: 'none', WebkitUserSelect: 'none', transform: 'none', transition: 'none', backdropFilter: 'none', WebkitBackdropFilter: 'none', overflow: 'visible' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--border-light)', paddingBottom: '8px', marginBottom: '12px', color: 'var(--text-muted)', fontSize: '12px' }}>
               <span>Question {safeQIndex + 1} of {exam.questions?.length || 0}</span>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
@@ -1348,9 +1358,9 @@ function TakeExamContent() {
         <div style={{
           position: 'fixed',
           inset: 0,
-          background: 'rgba(15, 23, 42, 0.88)',
-          backdropFilter: 'blur(5px)',
-          WebkitBackdropFilter: 'blur(5px)',
+          background: 'rgba(15, 23, 42, 0.94)',
+          backdropFilter: 'var(--glass-blur, blur(5px))',
+          WebkitBackdropFilter: 'var(--glass-blur, blur(5px))',
           zIndex: 29000,
           display: 'flex',
           flexDirection: 'column',
@@ -1405,7 +1415,7 @@ function TakeExamContent() {
 
       {/* 2. Submission Rescue Modal (Prominent fallback if network drops) */}
       {submissionRescueOpen && !examSubmitted && timeRemaining > 0 && (
-        <div className="modal show" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(4px)', zIndex: 28000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+        <div className="modal show" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.72)', backdropFilter: 'var(--glass-blur, blur(4px))', WebkitBackdropFilter: 'var(--glass-blur, blur(4px))', zIndex: 28000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
           <div className="modal-content" style={{ background: 'var(--surface-popover, #1e293b)', border: '1px solid var(--border-popover, #334155)', borderRadius: '12px', maxWidth: '500px', width: '100%', padding: '24px', color: 'var(--text)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '14px' }}>
               <span style={{ fontSize: '26px' }}>⚠️</span>
@@ -1460,7 +1470,7 @@ function TakeExamContent() {
       )}
       {/* Standardized Review Scorecard Modal for incorrect and unattempted questions */}
       {reviewModalOpen && (
-        <div className="modal show" style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.45)', backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)', zIndex: 25000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+        <div className="modal show" style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.55)', backdropFilter: 'var(--glass-blur, blur(4px))', WebkitBackdropFilter: 'var(--glass-blur, blur(4px))', zIndex: 25000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
           <div className="modal-content" style={{ background: 'var(--surface-popover)', border: '1px solid var(--border-popover)', borderRadius: 'var(--radius-lg)', maxWidth: '800px', width: '100%', height: 'fit-content', maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflowY: 'hidden' }}>
             <div className="modal-header" style={{ padding: '16px 24px', borderBottom: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 'bold', color: 'var(--text)' }}>
@@ -1468,7 +1478,7 @@ function TakeExamContent() {
               </h4>
             </div>
 
-            <div className="modal-body" style={{ padding: '24px', overflowY: 'auto', flex: 1 }}>
+            <div className="modal-body" style={{ padding: '24px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', flex: 1 }}>
               {autoSubmittedReason && (
                 <div style={{ background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', borderRadius: '8px', padding: '12px', color: 'var(--danger)', fontSize: '13px', fontWeight: 600, marginBottom: '20px' }}>
                   🚨 {autoSubmittedReason}
@@ -1900,7 +1910,7 @@ function TakeExamContent() {
 
       {/* Score Reveal Modal */}
       {showResultModal && reviewScores && (
-        <div className="modal show" style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.45)', backdropFilter: 'blur(4px)', WebkitBackdropFilter: 'blur(4px)', zIndex: 25000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
+        <div className="modal show" style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.55)', backdropFilter: 'var(--glass-blur, blur(4px))', WebkitBackdropFilter: 'var(--glass-blur, blur(4px))', zIndex: 25000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
           <div className="modal-content" style={{ background: 'var(--surface-popover)', borderRadius: 'var(--radius-lg)', maxWidth: '480px', width: '100%', padding: '30px', border: '1px solid var(--border-popover)', textAlign: 'center', display: 'flex', flexDirection: 'column', gap: '20px', boxShadow: 'var(--shadow-lg)' }}>
             <div style={{ fontSize: '50px' }}>🎉</div>
             <h2 style={{ fontSize: '20px', fontWeight: 800, margin: 0, color: 'var(--text)' }}>Exam Completed!</h2>

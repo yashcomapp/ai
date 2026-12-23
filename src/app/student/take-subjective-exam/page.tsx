@@ -637,11 +637,14 @@ function TakeSubjectiveExamContent() {
           try {
             window.focus();
           } catch {}
-          try {
-            if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-              document.documentElement.requestFullscreen().catch(() => {});
-            }
-          } catch {}
+          const isMobileDevice = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+          if (!isMobileDevice) {
+            try {
+              if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+                document.documentElement.requestFullscreen().catch(() => {});
+              }
+            } catch {}
+          }
           resumeExam();
         }}
         onTimeoutAutoSubmit={() => {

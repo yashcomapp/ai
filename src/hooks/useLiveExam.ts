@@ -127,12 +127,15 @@ export function useLiveExam({
       window.focus();
     } catch {}
 
-    // Attempt to restore fullscreen on mobile/desktop
-    try {
-      if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
-        document.documentElement.requestFullscreen().catch(() => {});
-      }
-    } catch {}
+    // Attempt to restore fullscreen on desktop only (avoid Android Chrome compositor freeze)
+    const isMobileDevice = typeof navigator !== 'undefined' && /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+    if (!isMobileDevice) {
+      try {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          document.documentElement.requestFullscreen().catch(() => {});
+        }
+      } catch {}
+    }
   };
 
   useEffect(() => {
