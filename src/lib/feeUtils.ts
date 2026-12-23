@@ -57,11 +57,15 @@ export function normalizeStudentFeeRecord(
     }
   }
 
-  // If base fee record has a higher totalPaidAmount than transactions ledger sum, treat difference as unallocated
-  const baseTotalPaid = safeNumber(feeData.totalPaidAmount, 0);
-  if (baseTotalPaid > totalTxPaidAmount) {
-    unallocatedPool += (baseTotalPaid - totalTxPaidAmount);
-    totalTxPaidAmount = baseTotalPaid;
+  // Only trust stored baseTotalPaid when transactions array was NOT provided (fast read path).
+  // When transactions ARE provided, the transactions ledger is the strict Single Source of Truth (SSOT)
+  // so deleting or editing transactions always updates totalPaidAmount and outstandingAmount accurately.
+  if (!hasTransactions) {
+    const baseTotalPaid = safeNumber(feeData.totalPaidAmount, 0);
+    if (baseTotalPaid > totalTxPaidAmount) {
+      unallocatedPool += (baseTotalPaid - totalTxPaidAmount);
+      totalTxPaidAmount = baseTotalPaid;
+    }
   }
 
   const rawInstallments = Array.isArray(feeData.installments) ? feeData.installments : [];
@@ -156,13 +160,12 @@ export function normalizeStudentFeeRecord(
   const outstandingAmount = Math.max(0, netPayableAmount - totalPaidAmount);
 
   let feeStatus: 'unpaid' | 'partially_paid' | 'fully_paid' | 'exempted' = 'unpaid';
-  const allPaid = installments.length > 0 && installments.every(i => i.status === 'paid');
 
   if (netPayableAmount === 0) {
     feeStatus = 'exempted';
-  } else if ((totalPaidAmount >= netPayableAmount && netPayableAmount > 0) || allPaid) {
+  } else if (totalPaidAmount >= netPayableAmount && netPayableAmount > 0) {
     feeStatus = 'fully_paid';
-  } else if (totalPaidAmount > 0 || installments.some(i => i.status === 'paid')) {
+  } else if (totalPaidAmount > 0) {
     feeStatus = 'partially_paid';
   }
 

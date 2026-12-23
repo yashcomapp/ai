@@ -208,7 +208,8 @@ export async function POST(req: NextRequest) {
       if (!transactionId) {
         return NextResponse.json({ error: 'Missing transactionId.' }, { status: 400 });
       }
-      const { studentCode, installmentId, amountPaid, paymentMethod, referenceNumber, receiptUrl, timestamp, paymentDate } = transactionData || {};
+      const payload = transactionData || body;
+      const { studentCode, installmentId, amountPaid, paymentMethod, referenceNumber, receiptUrl, timestamp, paymentDate } = payload;
       if (amountPaid === undefined || !paymentMethod) {
         return NextResponse.json({ error: 'Missing required transaction fields.' }, { status: 400 });
       }

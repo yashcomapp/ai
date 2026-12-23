@@ -134,12 +134,14 @@ export default function FeesJournal({
         body: JSON.stringify({
           action: 'edit',
           transactionId: editingTransaction.transactionId,
-          studentCode: editingTransaction.studentCode,
-          amountPaid: Number(editTxAmount),
-          paymentMethod: editTxMethod,
-          referenceNumber: editTxRef,
-          installmentId: editTxInstId,
-          paymentDate: editTxDate
+          transactionData: {
+            studentCode: editingTransaction.studentCode,
+            amountPaid: Number(editTxAmount),
+            paymentMethod: editTxMethod,
+            referenceNumber: editTxRef,
+            installmentId: editTxInstId,
+            paymentDate: editTxDate
+          }
         })
       });
       const data = await res.json();
