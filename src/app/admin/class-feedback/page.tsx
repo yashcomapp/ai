@@ -82,9 +82,6 @@ export default function AdminClassFeedbackPage() {
   const [noteText, setNoteText] = useState<string>('');
   const [sentiment, setSentiment] = useState<FeedbackSentiment>('neutral');
 
-  // Roster filter state (Batch-wise dropdown + Student-wise search bar)
-  const [rosterBatchFilter, setRosterBatchFilter] = useState<string>('current');
-  const [rosterSearch, setRosterSearch] = useState<string>('');
   const [exportingWa, setExportingWa] = useState(false);
 
   // On-demand evidence photo modal
@@ -210,41 +207,18 @@ export default function AdminClassFeedbackPage() {
     return students.filter((s) => s.batchIds.includes(selectedBatchId));
   }, [students, selectedBatchId]);
 
-  const activeRosterBatchId = useMemo(() => {
-    if (rosterBatchFilter === 'all') return '';
-    if (rosterBatchFilter === 'current') return selectedBatchId;
-    return rosterBatchFilter;
-  }, [rosterBatchFilter, selectedBatchId]);
-
-  const activeRosterBatchName = useMemo(() => {
-    if (rosterBatchFilter === 'all') return 'All Batches';
-    const target = batches.find((b) => b.id === activeRosterBatchId);
-    return target?.name || selectedBatch?.name || 'Selected Batch';
-  }, [rosterBatchFilter, batches, activeRosterBatchId, selectedBatch]);
-
-  const activeRosterBaseStudents = useMemo(() => {
-    if (rosterBatchFilter === 'all') return students;
-    if (rosterBatchFilter === 'current') return batchStudents;
-    return students.filter((s) => s.batchIds.includes(rosterBatchFilter));
-  }, [students, batchStudents, rosterBatchFilter]);
-
-  const filteredRosterStudents = useMemo(() => {
-    const q = rosterSearch.trim().toLowerCase();
-    if (!q) return activeRosterBaseStudents;
-    return activeRosterBaseStudents.filter((s) =>
-      String(s.name || '').toLowerCase().includes(q) ||
-      String(s.className || '').toLowerCase().includes(q)
-    );
-  }, [activeRosterBaseStudents, rosterSearch]);
+  const activeRosterBatchId = selectedBatchId;
+  const activeRosterBatchName = selectedBatch?.name || 'Selected Batch';
+  const filteredRosterStudents = batchStudents;
 
   const rosterNotes = useMemo(() => {
-    if (!activeRosterBatchId) return notes;
-    const baseCodes = new Set(activeRosterBaseStudents.map((s) => s.studentCode));
+    if (!selectedBatchId) return notes;
+    const baseCodes = new Set(batchStudents.map((s) => s.studentCode));
     return notes.filter((n) => {
-      if (n.batchId) return n.batchId === activeRosterBatchId;
+      if (n.batchId) return n.batchId === selectedBatchId;
       return n.scope !== 'batch' && n.targetStudentCodes.some((c) => baseCodes.has(c));
     });
-  }, [notes, activeRosterBatchId, activeRosterBaseStudents]);
+  }, [notes, selectedBatchId, batchStudents]);
 
   const availablePresets = useMemo(
     () => CLASS_FEEDBACK_PRESETS.filter((p) => p.scopes.includes(scope)),
@@ -550,7 +524,7 @@ export default function AdminClassFeedbackPage() {
                 key={b.id}
                 type="button"
                 className="liquid-glass-pill"
-                onClick={() => { setSelectedBatchId(b.id); setRosterBatchFilter('current'); setSelectedStudentCodes([]); }}
+                onClick={() => { setSelectedBatchId(b.id); setSelectedStudentCodes([]); }}
                 style={{
                   padding: '7px 14px',
                   border: active ? '1px solid rgba(110, 152, 194, 0.42)' : '1px solid var(--glass-border)',
@@ -745,81 +719,11 @@ export default function AdminClassFeedbackPage() {
             </div>
           </div>
 
-          {/* Filter Bar: Batch-wise selector + Student-wise search bar strictly in ONE line */}
-          <div style={{ display: 'flex', flexWrap: 'nowrap', gap: '8px', alignItems: 'center', marginBottom: '10px' }}>
-            <select
-              value={rosterBatchFilter}
-              onChange={(e) => setRosterBatchFilter(e.target.value)}
-              aria-label="Filter roster by batch"
-              className="liquid-glass-pill"
-              style={{
-                flex: '0 0 auto',
-                maxWidth: '200px',
-                padding: '6px 10px',
-                fontSize: '11.5px',
-                fontWeight: 700,
-                color: 'var(--text)',
-                cursor: 'pointer',
-                outline: 'none',
-              }}
-            >
-              <option value="current" style={{ background: '#181b23', color: '#bcc3cf' }}>
-                {selectedBatch ? selectedBatch.name : 'Current Batch'}
-              </option>
-              <option value="all" style={{ background: '#181b23', color: '#bcc3cf' }}>
-                All Batches ({students.length})
-              </option>
-              {batches.map((b) => (
-                <option key={b.id} value={b.id} style={{ background: '#181b23', color: '#bcc3cf' }}>
-                  {b.name}
-                </option>
-              ))}
-            </select>
-
-            <div style={{ position: 'relative', flex: 1, minWidth: 0 }}>
-              <input
-                type="text"
-                value={rosterSearch}
-                onChange={(e) => setRosterSearch(e.target.value)}
-                placeholder="Search student or class..."
-                className="liquid-glass-pill"
-                style={{
-                  width: '100%',
-                  padding: '6px 26px 6px 12px',
-                  fontSize: '11.5px',
-                  color: 'var(--text)',
-                  outline: 'none',
-                }}
-              />
-              {rosterSearch && (
-                <button
-                  type="button"
-                  onClick={() => setRosterSearch('')}
-                  aria-label="Clear search"
-                  style={{
-                    position: 'absolute',
-                    right: '9px',
-                    top: '50%',
-                    transform: 'translateY(-50%)',
-                    background: 'none',
-                    border: 'none',
-                    color: 'var(--text-muted)',
-                    fontSize: '11px',
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
-                >
-                  ✕
-                </button>
-              )}
-            </div>
-          </div>
-
           {loading ? (
             <div style={{ padding: '14px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12.5px' }}>Loading roster...</div>
           ) : filteredRosterStudents.length === 0 ? (
             <div style={{ padding: '14px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '12.5px' }}>
-              {rosterSearch ? `No students found matching "${rosterSearch}".` : 'No active students in this batch.'}
+              No active students in this batch.
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column' }}>
