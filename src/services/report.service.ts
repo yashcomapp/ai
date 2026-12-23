@@ -670,6 +670,7 @@ export class ReportService {
         console.warn('[INDEX MISSING] parentReviews(studentCode, type, createdAt) fallback to studentCode query:', msg);
         const snap = await adminDb.collection('parentReviews')
           .where('studentCode', '==', studentCode)
+          .limit(200)
           .select(...DETAIL_FIELDS)
           .get();
         docs = snap.docs.filter(d => {

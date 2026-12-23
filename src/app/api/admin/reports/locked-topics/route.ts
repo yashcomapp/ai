@@ -5,6 +5,7 @@ import { verifyRole } from '@/lib/auth';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { QuestionRepository } from '@/repositories/question.repository';
 import { ReportCacheManager } from '@/lib/reportCache';
+import { getOrBackfillMasterySummarySnapshot } from '@/lib/studentMasterySummary';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,7 @@ export async function GET(req: NextRequest) {
 
     const now = new Date();
     const [masterySnap, assignedSnap] = await Promise.all([
-      adminDb.collection('studentTopicMastery').where('studentCode', '==', studentCode).get(),
+      getOrBackfillMasterySummarySnapshot(studentCode),
       adminDb.collection('assignedPractices').where('studentCode', '==', studentCode).get(),
     ]);
 

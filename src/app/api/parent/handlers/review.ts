@@ -191,6 +191,8 @@ export async function GET(req: NextRequest) {
         ? Promise.resolve({ docs: [] as FirebaseFirestore.QueryDocumentSnapshot[] })
         : adminDb.collection('parentReviews')
             .where('studentCode', '==', studentCode)
+            .orderBy('createdAt', 'desc')
+            .limit(30)
             .select(
               'type', 'practiceSessionId', 'topicCode', 'topicName', 'subjectName', 'chapterName',
               'reviewedByActor', 'startedAt', 'createdAt', 'updatedAt', 'scorePercent', 'correctCount',
@@ -200,7 +202,22 @@ export async function GET(req: NextRequest) {
               'isSolvedTooFast', 'feedbackBadge', 'parentAdvisory', 'parentAdvisoryMr',
               'proctoringViolationTriggered'
             )
-            .get(),
+            .get()
+            .catch(() =>
+              adminDb.collection('parentReviews')
+                .where('studentCode', '==', studentCode)
+                .limit(30)
+                .select(
+                  'type', 'practiceSessionId', 'topicCode', 'topicName', 'subjectName', 'chapterName',
+                  'reviewedByActor', 'startedAt', 'createdAt', 'updatedAt', 'scorePercent', 'correctCount',
+                  'totalQuestions', 'score', 'totalMarks', 'percentage', 'masteryBefore', 'masteryAfter',
+                  'masteryChange', 'strengths', 'needsAttention', 'suspiciousLevel', 'durationSpent',
+                  'idealTimeSeconds', 'minRealisticTimeSeconds', 'sincerityPacingScore', 'isFastFluency',
+                  'isSolvedTooFast', 'feedbackBadge', 'parentAdvisory', 'parentAdvisoryMr',
+                  'proctoringViolationTriggered'
+                )
+                .get()
+            ),
       // Subjective Reviews (always fetch so history is visible to Admins and in student dossier)
       adminDb.collection('subjectiveAttempts')
         .where('studentCode', '==', studentCode)

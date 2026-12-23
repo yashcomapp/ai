@@ -9,6 +9,7 @@ import { ReportCacheManager } from '@/lib/reportCache';
 import { getCachedSyllabusTopicsMap } from '@/lib/syllabusServerUtils';
 import { getStudentMode } from '@/types/user.types';
 import { isDemoUser } from '@/lib/studentDb';
+import { getBulkMasterySummaries } from '@/lib/studentMasterySummary';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -327,32 +328,13 @@ export async function GET(req: NextRequest) {
           });
         }
       } else {
-        // Query path: reads ONLY existing documents across studentCodes in chunks of 30
-        // Automatically returns all raw, legacy, and normalized mastery records
-        const studentChunks: string[][] = [];
-        for (let i = 0; i < studentCodes.length; i += 30) {
-          studentChunks.push(studentCodes.slice(i, i + 30));
-        }
-
-        const masterySnaps = await Promise.all(
-          studentChunks.map(chunk =>
-            adminDb.collection('studentTopicMastery')
-              .where('studentCode', 'in', chunk)
-              .select('studentCode', 'topicCode', 'mastery', 'verifiedConfidence', 'confidence', 'requiredConfidence', 'practiceQuestionsAttempted', 'practiceCount')
-              .get()
-              .catch(() => ({ docs: [] } as any))
-          )
-        );
-
-        masterySnaps.forEach(snap => {
-          snap.docs.forEach((doc: any) => {
-            const d = doc.data();
-            const sCode = d.studentCode;
-            if (sCode && studentMasteryMap.has(sCode)) {
-              studentMasteryMap.get(sCode)!.push(d);
-              totalMasteryDocsFound++;
-            }
-          });
+        // Use 1-read-per-student studentMasterySummaries rollup instead of ~138+ docs per student
+        const bulkMap = await getBulkMasterySummaries(studentCodes);
+        bulkMap.forEach((items, sCode) => {
+          if (studentMasteryMap.has(sCode)) {
+            studentMasteryMap.get(sCode)!.push(...items);
+            totalMasteryDocsFound += items.length;
+          }
         });
       }
 
