@@ -63,7 +63,7 @@ export default function ChatDisabledNotice({ role }: ChatDisabledNoticeProps) {
               margin: '0 auto 16px',
             }}
           >
-            <MessageCircle size={30} color="#22c55e" />
+            <MessageCircle size={30} color="#4a9e74" />
           </div>
 
           <h1
@@ -87,7 +87,7 @@ export default function ChatDisabledNotice({ role }: ChatDisabledNoticeProps) {
             }}
           >
             The in-app chat feature is currently disabled for students and parents. Please use your
-            official <strong style={{ color: '#22c55e' }}>Class WhatsApp Group</strong> for all
+            official <strong style={{ color: '#4a9e74' }}>Class WhatsApp Group</strong> for all
             class updates, doubts, and communication with teachers.
           </p>
 
@@ -101,7 +101,7 @@ export default function ChatDisabledNotice({ role }: ChatDisabledNoticeProps) {
               }}
             >
               कृपया सभी कक्षा सूचनाओं और शिक्षकों से संवाद के लिए अपने{' '}
-              <strong style={{ color: '#22c55e' }}>क्लास व्हाट्सएप ग्रुप (Class WhatsApp Group)</strong>{' '}
+              <strong style={{ color: '#4a9e74' }}>क्लास व्हाट्सएप ग्रुप (Class WhatsApp Group)</strong>{' '}
               का उपयोग करें।
             </p>
           )}
@@ -122,7 +122,7 @@ export default function ChatDisabledNotice({ role }: ChatDisabledNoticeProps) {
               lineHeight: 1.5,
             }}
           >
-            <Info size={16} color="#22c55e" style={{ flexShrink: 0, marginTop: '2px' }} />
+            <Info size={16} color="#4a9e74" style={{ flexShrink: 0, marginTop: '2px' }} />
             <span>
               If you are not yet added to your Class WhatsApp Group, please contact the academy
               office or your batch coordinator.

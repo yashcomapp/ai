@@ -291,7 +291,7 @@ export default function StudentActivityTable() {
                                   padding: '1px 6px', 
                                   borderRadius: '10px', 
                                   background: 'rgba(168, 85, 247, 0.15)', 
-                                  color: 'var(--purple, #a855f7)',
+                                  color: 'var(--purple, #9178b8)',
                                   fontWeight: 700 
                                 }}
                               >
@@ -326,7 +326,7 @@ export default function StudentActivityTable() {
                             borderRadius: '4px',
                             textTransform: 'uppercase',
                             background: a.role === 'student' ? 'rgba(59, 130, 246, 0.12)' : 'rgba(168, 85, 247, 0.12)',
-                            color: a.role === 'student' ? 'var(--accent)' : '#a855f7',
+                            color: a.role === 'student' ? 'var(--accent)' : '#9178b8',
                             border: `1px solid ${a.role === 'student' ? 'rgba(59, 130, 246, 0.25)' : 'rgba(168, 85, 247, 0.25)'}`
                           }}>
                             {a.role}

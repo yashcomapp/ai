@@ -961,7 +961,7 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                 {/* Hotspot 5: Class WhatsApp (Chat Temporarily Disabled) */}
                 <div 
                   onClick={() => { triggerNavStart(); router.push('/student/chat'); }}
-                  onMouseEnter={(e) => { router.prefetch('/student/chat'); e.currentTarget.style.borderColor = '#22c55e'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
+                  onMouseEnter={(e) => { router.prefetch('/student/chat'); e.currentTarget.style.borderColor = '#4a9e74'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
                   onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
                   title="Chat is temporarily disabled. Please use your Class WhatsApp Group."
                   style={{
@@ -981,7 +981,7 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                     boxShadow: 'var(--shadow-sm)'
                   }}
                 >
-                  <MessageSquare size={24} color="#22c55e" />
+                  <MessageSquare size={24} color="#4a9e74" />
                   <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text)' }}>Class WhatsApp</span>
                   <span style={{ fontSize: '9px', fontWeight: 600, color: 'var(--text-muted)', lineHeight: 1 }}>Use WhatsApp</span>
                 </div>

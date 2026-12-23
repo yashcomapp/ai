@@ -543,7 +543,7 @@ export default function ParentLearningClient() {
                                     const isSprintEligible = Boolean((topic as any).isSprintEligible);
                                     if (isSprintEligible) {
                                       expIcon = '🎯';
-                                      expColor = '#8b5cf6';
+                                      expColor = '#8a76b8';
                                       expText = `🌟 Bonus 3-Question Precision Sprint unlocked (${mastery}% accuracy) — needs 3/3 (100%) to clinch Mastered.`;
                                     } else if (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && attempts < reqConf) {
                                       const needed = Math.max(1, reqConf - attempts);

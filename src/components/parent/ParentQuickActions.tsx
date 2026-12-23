@@ -183,7 +183,7 @@ export const ParentQuickActions = React.memo(function ParentQuickActions({
             boxShadow: 'var(--shadow-sm)'
           }}
           onMouseEnter={(e) => {
-            e.currentTarget.style.borderColor = '#22c55e';
+            e.currentTarget.style.borderColor = '#4a9e74';
             e.currentTarget.style.transform = 'translateY(-2px)';
           }}
           onMouseLeave={(e) => {
@@ -191,14 +191,14 @@ export const ParentQuickActions = React.memo(function ParentQuickActions({
             e.currentTarget.style.transform = 'translateY(0)';
           }}
         >
-          <MessageSquare size={22} color="#22c55e" />
+          <MessageSquare size={22} color="#4a9e74" />
           <div style={{ fontSize: '10px', fontWeight: 800, color: 'var(--text)', lineHeight: 1.15, whiteSpace: 'nowrap' }}>
             Class WhatsApp
           </div>
           <div style={{ fontSize: '9px', color: 'var(--text-muted)', lineHeight: 1 }}>
             व्हाट्सएप ग्रुप
           </div>
-          <div style={{ fontSize: '9.5px', color: '#22c55e', fontWeight: 800, whiteSpace: 'nowrap', marginTop: '1px' }}>
+          <div style={{ fontSize: '9.5px', color: '#4a9e74', fontWeight: 800, whiteSpace: 'nowrap', marginTop: '1px' }}>
             Use WhatsApp
           </div>
         </div>

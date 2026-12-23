@@ -169,7 +169,7 @@ export class ExamErrorBoundary extends Component<Props, State> {
               justifyContent: 'center',
               fontSize: '32px',
               background: 'rgba(234, 179, 8, 0.15)',
-              border: '1.5px solid #eab308'
+              border: '1.5px solid #b89432'
             }}>
               🛡️
             </div>

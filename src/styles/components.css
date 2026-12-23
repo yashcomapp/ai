@@ -1854,10 +1854,10 @@ input:disabled,textarea:disabled,select:disabled {
 #pdfContent .pdf-q { border-bottom: 1px dashed #ccc; padding: 4px 0; page-break-inside: avoid; break-inside: avoid; display: inline-block; width: 100%; }
 #pdfContent .pdf-q .qtext { font-weight: 600; }
 #pdfContent .pdf-q .qmarks { float: right; color: #666; font-size: 14.4px; }
-#pdfContent .pdf-q .model-answer { background: #f0fdf4; border-left: 3px solid #22c55e; padding: 3px 8px; margin-top: 2px; font-size: 14.4px; color: #333; }
-#pdfContent .pdf-q .model-answer .label { color: #22c55e; font-weight: 600; }
+#pdfContent .pdf-q .model-answer { background: #f0fdf4; border-left: 3px solid #4a9e74; padding: 3px 8px; margin-top: 2px; font-size: 14.4px; color: #333; }
+#pdfContent .pdf-q .model-answer .label { color: #4a9e74; font-weight: 600; }
 #pdfContent .pdf-q .options { font-size: 14.4px; color: #444; margin-top: 2px; padding-left: 20px; }
-#pdfContent .pdf-q .options .correct { color: #22c55e; font-weight: 600; }
+#pdfContent .pdf-q .options .correct { color: #4a9e74; font-weight: 600; }
 #pdfContent .pdf-footer { text-align: center; font-size: 12px; color: #999; margin-top: 8px; padding-top: 6px; border-top: 1px solid #ddd; }
 @media print {
     .no-print { display: none !important; }

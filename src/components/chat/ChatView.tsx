@@ -1627,7 +1627,7 @@ export default function ChatView({ role = 'admin', hideHeader = false }: ChatVie
             >
               Unread
               {totalUnread > 0 && (
-                <span style={{ background: '#22c55e', color: '#ffffff', fontSize: '9px', fontWeight: 800, padding: '1px 5px', borderRadius: '8px', lineHeight: '13px' }}>
+                <span style={{ background: '#4a9e74', color: '#ffffff', fontSize: '9px', fontWeight: 800, padding: '1px 5px', borderRadius: '8px', lineHeight: '13px' }}>
                   {totalUnread}
                 </span>
               )}
@@ -1652,7 +1652,7 @@ export default function ChatView({ role = 'admin', hideHeader = false }: ChatVie
             >
               Groups
               {totalGroupUnread > 0 && (
-                <span style={{ background: '#22c55e', color: '#ffffff', fontSize: '9px', fontWeight: 800, padding: '1px 5px', borderRadius: '8px', lineHeight: '13px' }}>
+                <span style={{ background: '#4a9e74', color: '#ffffff', fontSize: '9px', fontWeight: 800, padding: '1px 5px', borderRadius: '8px', lineHeight: '13px' }}>
                   {totalGroupUnread}
                 </span>
               )}
@@ -1677,7 +1677,7 @@ export default function ChatView({ role = 'admin', hideHeader = false }: ChatVie
             >
               DMs
               {totalDmUnread > 0 && (
-                <span style={{ background: '#22c55e', color: '#ffffff', fontSize: '9px', fontWeight: 800, padding: '1px 5px', borderRadius: '8px', lineHeight: '13px' }}>
+                <span style={{ background: '#4a9e74', color: '#ffffff', fontSize: '9px', fontWeight: 800, padding: '1px 5px', borderRadius: '8px', lineHeight: '13px' }}>
                   {totalDmUnread}
                 </span>
               )}
@@ -1865,7 +1865,7 @@ export default function ChatView({ role = 'admin', hideHeader = false }: ChatVie
                           <span 
                             style={{ 
                               fontSize: '10px', 
-                              background: '#22c55e', 
+                              background: '#4a9e74', 
                               color: '#ffffff', 
                               minWidth: '18px', 
                               height: '18px', 

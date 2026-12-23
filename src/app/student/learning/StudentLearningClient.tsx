@@ -820,7 +820,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                         statusLabel = isMeritGrace ? 'Mastered (Merit Grace)' : 'Mastered';
                                         masteryBarColor = 'var(--success)';
                                       } else if (state === 'practicing' || state === 'continuePractice' || state === 'revision') {
-                                        statusBadgeColor = isSprintEligible ? '#8b5cf6' : 'var(--warning)';
+                                        statusBadgeColor = isSprintEligible ? '#8a76b8' : 'var(--warning)';
                                         statusBadgeBg = isSprintEligible ? 'rgba(139, 92, 246, 0.12)' : 'rgba(245, 158, 11, 0.12)';
                                         statusLabel = isSprintEligible ? '🌟 Bonus Sprint Unlocked' : 'Practicing';
                                         masteryBarColor = mastery >= 80 ? 'var(--warning)' : 'var(--danger)';
@@ -858,7 +858,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                       } else if (state === 'practicing' || state === 'continuePractice' || state === 'revision') {
                                         if (isSprintEligible) {
                                           expIcon = '🎯';
-                                          expColor = '#8b5cf6';
+                                          expColor = '#8a76b8';
                                           expText = `🌟 MERIT BONUS UNLOCKED! Consistent effort (${mastery}% accuracy) earned a 3-Question Precision Sprint — score 3/3 (100%) to clinch Mastered!`;
                                         } else if (practiceCount === 0 && mastery >= 90) {
                                           expIcon = '📝';

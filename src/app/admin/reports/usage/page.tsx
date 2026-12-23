@@ -105,7 +105,7 @@ export default function SystemHealthAuditPage() {
                 padding: '1px 6px',
                 borderRadius: '6px',
                 background: 'rgba(34, 197, 94, 0.12)',
-                color: 'var(--success, #22c55e)'
+                color: 'var(--success, #4a9e74)'
               }}>
                 Telemetry & Invariants
               </span>

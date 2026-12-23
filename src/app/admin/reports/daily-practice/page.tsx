@@ -790,7 +790,7 @@ export default function DailyPracticeSummaryPage() {
         bg: '#eef2ff',
         color: '#3730a3',
         border: '#a5b4fc',
-        gradient: 'linear-gradient(135deg, #4f46e5 0%, #6366f1 100%)',
+        gradient: 'linear-gradient(135deg, #4f46e5 0%, #6b7ab0 100%)',
       };
     }
     if (durationPreset === '14d' || (durationPreset === 'custom' && durationDays === 14)) {
@@ -802,7 +802,7 @@ export default function DailyPracticeSummaryPage() {
         bg: '#f5f3ff',
         color: '#5b21b6',
         border: '#c4b5fd',
-        gradient: 'linear-gradient(135deg, #7c3aed 0%, #8b5cf6 100%)',
+        gradient: 'linear-gradient(135deg, #7c3aed 0%, #8a76b8 100%)',
       };
     }
     if (durationPreset === 'tillDate') {
@@ -814,7 +814,7 @@ export default function DailyPracticeSummaryPage() {
         bg: '#eef2ff',
         color: '#3730a3',
         border: '#a5b4fc',
-        gradient: 'linear-gradient(135deg, #4338ca 0%, #6366f1 100%)',
+        gradient: 'linear-gradient(135deg, #4338ca 0%, #6b7ab0 100%)',
       };
     }
     if (durationPreset === 'thisMonth' || (durationPreset === 'custom' && durationDays >= 28 && durationDays <= 31)) {
@@ -1272,7 +1272,7 @@ export default function DailyPracticeSummaryPage() {
             </div>
             <div style="padding: 10px 12px; border-radius: 10px; background: #f8fafc; border: 1.5px solid #e2e8f0; text-align: center;">
               <div style="font-size: 10px; font-weight: 800; color: #64748b; text-transform: uppercase;">Avg Efforts</div>
-              <div style="font-size: 19px; font-weight: 900; color: #8b5cf6; margin-top: 2px;">${targetAvgEfforts}%</div>
+              <div style="font-size: 19px; font-weight: 900; color: #8a76b8; margin-top: 2px;">${targetAvgEfforts}%</div>
             </div>
           </div>` : ''}
 
@@ -1986,7 +1986,7 @@ export default function DailyPracticeSummaryPage() {
           </div>
           <div className="card glass" style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)', textAlign: 'center' }}>
             <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Questions Solved</div>
-            <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#6366f1', marginTop: '2px' }}>{totalQuestionsCount}</div>
+            <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#6b7ab0', marginTop: '2px' }}>{totalQuestionsCount}</div>
           </div>
           <div className="card glass" style={{ padding: '12px 14px', borderRadius: 'var(--radius-md)', border: '1px solid var(--border-light)', textAlign: 'center' }}>
             <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>Avg Accuracy</div>
@@ -2287,10 +2287,10 @@ export default function DailyPracticeSummaryPage() {
                                   whiteSpace: 'nowrap'
                                 }}>
                                   <span>🔄 {row.topicsAttemptedCount || 0} practiced</span>,
-                                  <span style={{ color: (row.masteredTopicsCount || 0) > 0 ? '#16a34a' : 'inherit' }}>🏆 {row.masteredTopicsCount || 0} mastered</span>
+                                  <span style={{ color: (row.masteredTopicsCount || 0) > 0 ? '#2d8a5e' : 'inherit' }}>🏆 {row.masteredTopicsCount || 0} mastered</span>
                                 </div>
                                 <div style={{ fontSize: '10px', fontWeight: 600, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                                  <span style={{ color: pendingTopics > 0 ? '#e07070' : '#16a34a', fontWeight: 800 }}>
+                                  <span style={{ color: pendingTopics > 0 ? '#e07070' : '#2d8a5e', fontWeight: 800 }}>
                                     {pendingTopics} pending
                                   </span>{' '}
                                   out of {row.totalAssignedTopics} topics

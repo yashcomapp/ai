@@ -503,7 +503,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
               )}
 
               {reviewSubmittedSuccess && (
-                <div style={{ background: 'var(--success-bg, #f0fdf4)', color: 'var(--success, #16a34a)', border: '1px solid var(--success-border, #bbf7d0)', padding: '10px 14px', borderRadius: 'var(--radius, 8px)', fontSize: '13px', fontWeight: 700, marginBottom: '12px' }}>
+                <div style={{ background: 'var(--success-bg, #f0fdf4)', color: 'var(--success, #2d8a5e)', border: '1px solid var(--success-border, #bbf7d0)', padding: '10px 14px', borderRadius: 'var(--radius, 8px)', fontSize: '13px', fontWeight: 700, marginBottom: '12px' }}>
                   {reviewSubmittedSuccess}
                 </div>
               )}
@@ -534,7 +534,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                 )}
                 <div style={{ fontSize: '12px', lineHeight: '1.3' }}>
                   <strong style={{ color: 'var(--text-muted, #64748b)' }}>Score:</strong>{' '}
-                  <span style={{ fontWeight: 800, color: scorecard.percentage >= 80 ? 'var(--success, #16a34a)' : scorecard.percentage >= 50 ? 'var(--warning, #bd8224)' : 'var(--danger, #cf6666)' }}>
+                  <span style={{ fontWeight: 800, color: scorecard.percentage >= 80 ? 'var(--success, #2d8a5e)' : scorecard.percentage >= 50 ? 'var(--warning, #bd8224)' : 'var(--danger, #cf6666)' }}>
                     {scorecard.score} / {scorecard.totalMarks} ({scorecard.percentage}%)
                   </span>
                 </div>
@@ -544,7 +544,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                 </div>
                 <div style={{ fontSize: '12px', lineHeight: '1.3' }}>
                   <strong style={{ color: 'var(--text-muted, #64748b)' }}>Integrity:</strong>{' '}
-                  <span style={{ fontWeight: 700, color: scorecard.integrityScore < 70 ? 'var(--danger, #cf6666)' : 'var(--success, #16a34a)' }}>
+                  <span style={{ fontWeight: 700, color: scorecard.integrityScore < 70 ? 'var(--danger, #cf6666)' : 'var(--success, #2d8a5e)' }}>
                     {scorecard.integrityScore} / 100
                   </span>
                 </div>
@@ -592,9 +592,9 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                     fontSize: '12px',
                     fontWeight: 700,
                     borderRadius: '20px',
-                    border: questionFilterTab === 'correct' ? '2px solid var(--success, #16a34a)' : '1px solid var(--border-light, #cbd5e1)',
+                    border: questionFilterTab === 'correct' ? '2px solid var(--success, #2d8a5e)' : '1px solid var(--border-light, #cbd5e1)',
                     background: questionFilterTab === 'correct' ? 'var(--success-bg, #f0fdf4)' : 'transparent',
-                    color: questionFilterTab === 'correct' ? 'var(--success, #16a34a)' : 'var(--text-muted, #64748b)',
+                    color: questionFilterTab === 'correct' ? 'var(--success, #2d8a5e)' : 'var(--text-muted, #64748b)',
                     cursor: 'pointer'
                   }}
                 >
@@ -658,7 +658,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                               : isUnans 
                                 ? 'var(--text-muted, #64748b)' 
                                 : q.isCorrect 
-                                  ? 'var(--success, #16a34a)' 
+                                  ? 'var(--success, #2d8a5e)' 
                                   : 'var(--danger, #cf6666)',
                             transform: isCur ? 'scale(1.05)' : 'scale(1)',
                             transition: 'all 0.15s ease'
@@ -740,7 +740,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                               </span>
                             )}
                             {isFastFluency && (
-                              <span style={{ background: 'var(--success-bg, #f0fdf4)', color: 'var(--success, #16a34a)', border: '1px solid var(--success-border, #bbf7d0)', fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '12px' }}>
+                              <span style={{ background: 'var(--success-bg, #f0fdf4)', color: 'var(--success, #2d8a5e)', border: '1px solid var(--success-border, #bbf7d0)', fontSize: '11px', fontWeight: 700, padding: '2px 8px', borderRadius: '12px' }}>
                                 🎯 Fast Fluency ({timeSpentOnQ}s)
                               </span>
                             )}
@@ -761,7 +761,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                                 fontSize: '11.5px',
                                 fontWeight: 700,
                                 cursor: 'pointer',
-                                border: isBookmarked ? '1.5px solid #eab308' : '1px solid var(--border-light, #cbd5e1)',
+                                border: isBookmarked ? '1.5px solid #b89432' : '1px solid var(--border-light, #cbd5e1)',
                                 background: isBookmarked ? '#fefce8' : 'var(--bg-soft, #f8fafc)',
                                 color: isBookmarked ? '#a16207' : 'var(--text-muted, #64748b)',
                                 transition: 'all 0.15s ease'
@@ -778,7 +778,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                               padding: '3px 10px',
                               borderRadius: '12px',
                               background: isUnanswered ? 'var(--bg-soft, #f1f5f9)' : (q.isCorrect ? 'var(--success-bg, #f0fdf4)' : 'var(--danger-bg, #fef2f2)'),
-                              color: isUnanswered ? 'var(--text-muted, #64748b)' : (q.isCorrect ? 'var(--success, #16a34a)' : 'var(--danger, #cf6666)') 
+                              color: isUnanswered ? 'var(--text-muted, #64748b)' : (q.isCorrect ? 'var(--success, #2d8a5e)' : 'var(--danger, #cf6666)') 
                             }}>
                               {isUnanswered ? '⚪ Unattempted • अनुत्तरित' : (q.isCorrect ? '🟢 Correct • सही' : '🔴 Incorrect • गलत')}
                             </span>
@@ -885,9 +885,9 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                                 borderRadius: '16px',
                                 fontSize: '11.5px',
                                 fontWeight: 700,
-                                border: isUnderstood ? '1.5px solid var(--success, #16a34a)' : '1px solid var(--border-light, #cbd5e1)',
+                                border: isUnderstood ? '1.5px solid var(--success, #2d8a5e)' : '1px solid var(--border-light, #cbd5e1)',
                                 background: isUnderstood ? 'var(--success-bg, #f0fdf4)' : 'transparent',
-                                color: isUnderstood ? 'var(--success, #16a34a)' : 'var(--text-muted, #64748b)',
+                                color: isUnderstood ? 'var(--success, #2d8a5e)' : 'var(--text-muted, #64748b)',
                                 cursor: 'pointer'
                               }}
                             >
@@ -1024,9 +1024,9 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                                 fontSize: '12px',
                                 fontWeight: 700,
                                 cursor: 'pointer',
-                                border: notebooksChecked ? '2px solid var(--success, #16a34a)' : '1px solid var(--border-light, #cbd5e1)',
+                                border: notebooksChecked ? '2px solid var(--success, #2d8a5e)' : '1px solid var(--border-light, #cbd5e1)',
                                 background: notebooksChecked ? 'var(--success-bg, #f0fdf4)' : '#ffffff',
-                                color: notebooksChecked ? 'var(--success, #16a34a)' : 'var(--text-muted, #64748b)',
+                                color: notebooksChecked ? 'var(--success, #2d8a5e)' : 'var(--text-muted, #64748b)',
                                 transition: 'all 0.15s ease'
                               }}
                             >
@@ -1042,9 +1042,9 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                                 fontSize: '12px',
                                 fontWeight: 700,
                                 cursor: 'pointer',
-                                border: bagReady ? '2px solid var(--success, #16a34a)' : '1px solid var(--border-light, #cbd5e1)',
+                                border: bagReady ? '2px solid var(--success, #2d8a5e)' : '1px solid var(--border-light, #cbd5e1)',
                                 background: bagReady ? 'var(--success-bg, #f0fdf4)' : '#ffffff',
-                                color: bagReady ? 'var(--success, #16a34a)' : 'var(--text-muted, #64748b)',
+                                color: bagReady ? 'var(--success, #2d8a5e)' : 'var(--text-muted, #64748b)',
                                 transition: 'all 0.15s ease'
                               }}
                             >
@@ -1136,7 +1136,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                                   fontSize: '11px',
                                   fontWeight: 700,
                                   cursor: 'pointer',
-                                  border: isBookmarked ? '1px solid #eab308' : '1px solid var(--border-light, #cbd5e1)',
+                                  border: isBookmarked ? '1px solid #b89432' : '1px solid var(--border-light, #cbd5e1)',
                                   background: isBookmarked ? '#fefce8' : 'transparent',
                                   color: isBookmarked ? '#a16207' : 'var(--text-muted, #64748b)'
                                 }}
@@ -1150,7 +1150,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                                 padding: '2px 8px',
                                 borderRadius: '10px',
                                 background: isUnanswered ? 'var(--bg-soft, #f1f5f9)' : (q.isCorrect ? 'var(--success-bg, #f0fdf4)' : 'var(--danger-bg, #fef2f2)'),
-                                color: isUnanswered ? 'var(--text-muted, #64748b)' : (q.isCorrect ? 'var(--success, #16a34a)' : 'var(--danger, #cf6666)') 
+                                color: isUnanswered ? 'var(--text-muted, #64748b)' : (q.isCorrect ? 'var(--success, #2d8a5e)' : 'var(--danger, #cf6666)') 
                               }}>
                                 {isUnanswered ? 'Unattempted' : (q.isCorrect ? 'Correct' : 'Incorrect')}
                               </span>
@@ -1252,9 +1252,9 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
                                 borderRadius: '12px',
                                 fontSize: '11px',
                                 fontWeight: 700,
-                                border: isUnderstood ? '1px solid var(--success, #16a34a)' : '1px solid var(--border-light, #cbd5e1)',
+                                border: isUnderstood ? '1px solid var(--success, #2d8a5e)' : '1px solid var(--border-light, #cbd5e1)',
                                 background: isUnderstood ? 'var(--success-bg, #f0fdf4)' : 'transparent',
-                                color: isUnderstood ? 'var(--success, #16a34a)' : 'var(--text-muted, #64748b)',
+                                color: isUnderstood ? 'var(--success, #2d8a5e)' : 'var(--text-muted, #64748b)',
                                 cursor: 'pointer'
                               }}
                             >

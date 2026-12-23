@@ -27,29 +27,29 @@ html.dark {
     --border-glass: rgba(255, 255, 255, 0.14);
 
     /* Ergonomic Zero-Halation Typography (Calibrated for Crisp Legibility Without Glare) */
-    --text: #bcc3cf;
-    --text-2: #9da6b5;
-    --text-secondary: #86909f;
-    --text-muted: #798393;
-    --text-faint: #5a6373;
+    --text: #b6becc;
+    --text-2: #98a2b2;
+    --text-secondary: #838e9e;
+    --text-muted: #768090;
+    --text-faint: #586170;
 
-    /* Primary Accent - Warm Matte Dull Terracotta/Amber (Eye-Comfort 6.1:1 Ratio) */
-    --accent: #d97b38;
-    --accent-dark: #b86024;
-    --accent-hover: #e08844;
-    --accent-grad: linear-gradient(135deg, #d97b38 0%, #b86024 100%);
-    --accent-soft: rgba(217, 123, 56, 0.12);
-    --accent-ring: rgba(217, 123, 56, 0.25);
-    --accent-tint: rgba(217, 123, 56, 0.05);
-    --accent-light: rgba(217, 123, 56, 0.08);
+    /* Primary Accent - Soft Matte Terracotta/Amber (Zero Glare) */
+    --accent: #c47a44;
+    --accent-dark: #a66232;
+    --accent-hover: #cf854e;
+    --accent-grad: linear-gradient(135deg, #b8713e 0%, #96572b 100%);
+    --accent-soft: rgba(196, 122, 68, 0.10);
+    --accent-ring: rgba(196, 122, 68, 0.22);
+    --accent-tint: rgba(196, 122, 68, 0.04);
+    --accent-light: rgba(196, 122, 68, 0.07);
 
-    /* Anti-Glare Status & Category Colors (Calibrated 6.0–6.8:1 Low-Stress Ratios) */
-    --success: #2aa66a;
-    --warning: #c98d28;
-    --danger: #e86b6b;
-    --danger-muted: #cf7878;
-    --info: #4b9dc8;
-    --purple: #a882e0;
+    /* Anti-Glare Status & Category Colors (Velvety Matte, Zero Eye Strain) */
+    --success: #4a9e74;
+    --warning: #bd9040;
+    --danger: #c97676;
+    --danger-muted: #b87474;
+    --info: #5d96b5;
+    --purple: #987ec2;
 
     --success-bg: rgba(42, 166, 106, 0.12);
     --warning-bg: rgba(201, 141, 40, 0.12);

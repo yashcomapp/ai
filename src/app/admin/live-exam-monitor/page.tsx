@@ -1289,7 +1289,7 @@ export default function AdminLiveMonitorPage() {
                               ) : item.type === 'audio' ? (
                                 <div style={{ fontSize: '28px', color: '#38bdf8' }}>🎙️</div>
                               ) : (
-                                <div style={{ fontSize: '28px', color: '#a855f7' }}>🎬</div>
+                                <div style={{ fontSize: '28px', color: '#9178b8' }}>🎬</div>
                               )}
                               <span style={{ position: 'absolute', top: '3px', right: '3px', background: item.isManual ? 'var(--accent)' : 'rgba(0,0,0,0.7)', color: '#fff', fontSize: '8.5px', fontWeight: 800, padding: '1px 4px', borderRadius: '3px' }}>
                                 {item.isManual ? 'MANUAL' : 'AUTO'}

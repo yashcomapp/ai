@@ -279,7 +279,7 @@ export default function AdminReportsHubPage() {
             onClick={() => setSelectedCategory('neglected_topic')}
             style={{
               background: 'var(--surface)',
-              border: selectedCategory === 'neglected_topic' ? '2px solid #eab308' : '1px solid var(--border-light)',
+              border: selectedCategory === 'neglected_topic' ? '2px solid #b89432' : '1px solid var(--border-light)',
               borderRadius: '8px',
               padding: '10px 12px',
               cursor: 'pointer',
@@ -287,14 +287,14 @@ export default function AdminReportsHubPage() {
             }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '2px' }}>
-              <span style={{ fontSize: '11px', fontWeight: 700, color: '#eab308' }}>
+              <span style={{ fontSize: '11px', fontWeight: 700, color: '#b89432' }}>
                 🟡 2. Practice Neglected
               </span>
-              <span style={{ fontSize: '9.5px', fontWeight: 700, padding: '1px 5px', borderRadius: '4px', background: 'rgba(234, 179, 8, 0.15)', color: '#eab308' }}>
+              <span style={{ fontSize: '9.5px', fontWeight: 700, padding: '1px 5px', borderRadius: '4px', background: 'rgba(234, 179, 8, 0.15)', color: '#b89432' }}>
                 0 Sets Done
               </span>
             </div>
-            <div style={{ fontSize: '20px', fontWeight: 800, color: '#eab308' }}>
+            <div style={{ fontSize: '20px', fontWeight: 800, color: '#b89432' }}>
               {data?.neglectedTopicCount ?? (loading ? '...' : 0)}
               <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', marginLeft: '6px' }}>
                 students
@@ -478,7 +478,7 @@ export default function AdminReportsHubPage() {
               const isNeglect = item.category === 'neglected_topic';
               const isMissed = item.category === 'missed_exam';
 
-              const badgeColor = isBlock ? 'var(--danger, #e07070)' : (isNeglect ? '#eab308' : '#64748b');
+              const badgeColor = isBlock ? 'var(--danger, #e07070)' : (isNeglect ? '#b89432' : '#64748b');
               const badgeBg = isBlock ? 'rgba(239, 68, 68, 0.12)' : (isNeglect ? 'rgba(234, 179, 8, 0.12)' : 'rgba(100, 116, 139, 0.12)');
               const categoryLabel = isBlock ? '🔴 Needs Re-Teach' : (isNeglect ? '🟡 0 Practice' : '⚪ Missed Exam');
 
@@ -671,7 +671,7 @@ export default function AdminReportsHubPage() {
                             }}
                           >
                             <span style={{ fontWeight: 600 }}>{t.topicName}</span>
-                            <span style={{ fontWeight: 800, color: '#eab308', fontSize: '10.5px' }}>
+                            <span style={{ fontWeight: 800, color: '#b89432', fontSize: '10.5px' }}>
                               Exam: {t.examScore}%
                             </span>
                           </div>

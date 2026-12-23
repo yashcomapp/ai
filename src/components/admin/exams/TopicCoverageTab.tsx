@@ -384,7 +384,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
           <div style={{ fontSize: '10.5px', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.5px', fontWeight: 700 }}>
             Batch Mastery Average
           </div>
-          <div style={{ fontSize: '20px', fontWeight: 800, color: summaryMetrics.batchAvg >= 75 ? '#22c55e' : (summaryMetrics.batchAvg >= 50 ? '#eab308' : '#e07070'), marginTop: '2px' }}>
+          <div style={{ fontSize: '20px', fontWeight: 800, color: summaryMetrics.batchAvg >= 75 ? '#4a9e74' : (summaryMetrics.batchAvg >= 50 ? '#b89432' : '#e07070'), marginTop: '2px' }}>
             {summaryMetrics.batchAvg}%
           </div>
           <div style={{ fontSize: '10px', color: '#64748b', marginTop: '1px' }}>
@@ -599,7 +599,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                             width: '36px',
                             fontWeight: 800,
                             fontSize: '13px',
-                            color: topic.batchAvgScore >= 75 ? '#22c55e' : (topic.batchAvgScore >= 50 ? '#eab308' : '#e07070')
+                            color: topic.batchAvgScore >= 75 ? '#4a9e74' : (topic.batchAvgScore >= 50 ? '#b89432' : '#e07070')
                           }}>
                             {topic.batchAvgScore}%
                           </div>
@@ -607,7 +607,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                             <div style={{
                               width: `${topic.batchAvgScore}%`,
                               height: '100%',
-                              background: topic.batchAvgScore >= 75 ? '#22c55e' : (topic.batchAvgScore >= 50 ? '#eab308' : '#e07070'),
+                              background: topic.batchAvgScore >= 75 ? '#4a9e74' : (topic.batchAvgScore >= 50 ? '#b89432' : '#e07070'),
                               borderRadius: '2px'
                             }} />
                           </div>
@@ -875,7 +875,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
                       cursor: 'pointer',
                       textAlign: 'left',
                       background: targetAudience === 'practicing' ? 'rgba(234, 179, 8, 0.2)' : '#0f172a',
-                      border: targetAudience === 'practicing' ? '1.5px solid #eab308' : '1px solid #334155',
+                      border: targetAudience === 'practicing' ? '1.5px solid #b89432' : '1px solid #334155',
                       color: targetAudience === 'practicing' ? '#facc15' : '#cbd5e1'
                     }}
                   >
@@ -1086,7 +1086,7 @@ export default function TopicCoverageTab({ batches }: TopicCoverageTabProps) {
 
               {/* Success / Error Messages */}
               {assignSuccessMsg && (
-                <div style={{ padding: '10px', background: 'rgba(34, 197, 94, 0.2)', border: '1px solid #22c55e', borderRadius: '6px', color: '#4ade80', fontSize: '12px', marginBottom: '12px' }}>
+                <div style={{ padding: '10px', background: 'rgba(34, 197, 94, 0.2)', border: '1px solid #4a9e74', borderRadius: '6px', color: '#4ade80', fontSize: '12px', marginBottom: '12px' }}>
                   ✅ {assignSuccessMsg}
                 </div>
               )}

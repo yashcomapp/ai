@@ -206,7 +206,7 @@ export default function ExamPaperModal({
               <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '4px', background: '#2aa66a', color: '#fff', fontWeight: 600 }}>
                 {currentExam?.subject || exam.subject || (exam as any).subjectCode || 'General'}
               </span>
-              <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '4px', background: '#6366f1', color: '#fff', fontWeight: 600 }}>
+              <span style={{ fontSize: '12px', padding: '2px 8px', borderRadius: '4px', background: '#6b7ab0', color: '#fff', fontWeight: 600 }}>
                 {examType === 'subjective' ? 'Subjective' : 'Objective'}
               </span>
             </div>

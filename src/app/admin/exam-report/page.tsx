@@ -2067,7 +2067,7 @@ function ExamReportContent() {
                       </div>
 
                       <div style={{ fontSize: '11px', margin: '0 0 10px 0', color: 'var(--text-muted)' }}>
-                        <span style={{ textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, color: 'var(--success, #16a34a)' }} onClick={() => { setActiveQuestionStat(s); setActiveQuestionFilter('correct'); setQuestionModalOpen(true); }}>✅ {s.correct} correct</span> &nbsp;•&nbsp;
+                        <span style={{ textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, color: 'var(--success, #2d8a5e)' }} onClick={() => { setActiveQuestionStat(s); setActiveQuestionFilter('correct'); setQuestionModalOpen(true); }}>✅ {s.correct} correct</span> &nbsp;•&nbsp;
                         <span style={{ textDecoration: 'underline', cursor: 'pointer', fontWeight: 600, color: 'var(--danger, #cf6666)' }} onClick={() => { setActiveQuestionStat(s); setActiveQuestionFilter('incorrect'); setQuestionModalOpen(true); }}>❌ {s.incorrect} incorrect</span> &nbsp;•&nbsp;
                         <span style={{ textDecoration: 'underline', cursor: 'pointer', fontWeight: 600 }} onClick={() => { setActiveQuestionStat(s); setActiveQuestionFilter('unanswered'); setQuestionModalOpen(true); }}>➖ {s.unanswered} unanswered</span>
                       </div>
@@ -2241,7 +2241,7 @@ function ExamReportContent() {
                   borderRadius: '4px',
                   border: 'none',
                   cursor: 'pointer',
-                  background: activeQuestionFilter === 'correct' ? 'var(--success, #16a34a)' : 'transparent',
+                  background: activeQuestionFilter === 'correct' ? 'var(--success, #2d8a5e)' : 'transparent',
                   color: activeQuestionFilter === 'correct' ? '#ffffff' : 'var(--text-muted)'
                 }}
               >
@@ -2335,7 +2335,7 @@ function ExamReportContent() {
                       }}
                     >
                       <span style={{ fontWeight: 600 }}>{st.name}</span>
-                      <span style={{ fontWeight: 700, color: isCorrect ? 'var(--success, #16a34a)' : (isWrong ? 'var(--danger, #cf6666)' : 'inherit') }}>
+                      <span style={{ fontWeight: 700, color: isCorrect ? 'var(--success, #2d8a5e)' : (isWrong ? 'var(--danger, #cf6666)' : 'inherit') }}>
                         {label} {st.timeSpentSeconds ? `(${formatSeconds(st.timeSpentSeconds)})` : ''}
                       </span>
                     </div>
