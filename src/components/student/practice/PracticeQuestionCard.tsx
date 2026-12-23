@@ -140,6 +140,9 @@ export const PracticeQuestionCard = React.memo(function PracticeQuestionCard({
           padding: 24px;
           transform: none !important;
           transition: none !important;
+          backdrop-filter: none !important;
+          -webkit-backdrop-filter: none !important;
+          overflow: visible !important;
         }
         .practice-question-card:hover {
           transform: none !important;

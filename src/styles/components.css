@@ -2420,8 +2420,8 @@ button, a, .brand, .tab, .btn, [role="button"], .settings-toggle, .theme-toggle,
 /* Liquid Glassmorphism Utility (Soft Low-Glare Matte Obsidian Charcoal) */
 .liquid-glass-card {
   background: var(--glass-bg, radial-gradient(120% 120% at 50% 0%, rgba(255, 255, 255, 0.04) 0%, rgba(20, 22, 28, 0.62) 45%, rgba(15, 17, 22, 0.78) 100%));
-  backdrop-filter: blur(22px) saturate(150%);
-  -webkit-backdrop-filter: blur(22px) saturate(150%);
+  backdrop-filter: var(--glass-blur, blur(22px) saturate(150%));
+  -webkit-backdrop-filter: var(--glass-blur, blur(22px) saturate(150%));
   border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.11));
   box-shadow:
     var(--glass-highlight, inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 -1px 0 rgba(255, 255, 255, 0.05), inset 0 0 10px rgba(255, 255, 255, 0.025)),
@@ -2430,8 +2430,8 @@ button, a, .brand, .tab, .btn, [role="button"], .settings-toggle, .theme-toggle,
 
 .liquid-glass-pill {
   background: var(--glass-pill-bg, linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(22, 25, 32, 0.62) 55%, rgba(255, 255, 255, 0.02) 100%));
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: var(--glass-blur, blur(20px) saturate(150%));
+  -webkit-backdrop-filter: var(--glass-blur, blur(20px) saturate(150%));
   border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.11));
   border-radius: 999px;
   box-shadow:
@@ -2453,8 +2453,8 @@ button, a, .brand, .tab, .btn, [role="button"], .settings-toggle, .theme-toggle,
 html[data-theme="dark"] .btn-secondary,
 html.dark .btn-secondary {
   background: var(--glass-pill-bg, linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(22, 25, 32, 0.62) 55%, rgba(255, 255, 255, 0.02) 100%));
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  backdrop-filter: var(--glass-blur, blur(20px) saturate(150%));
+  -webkit-backdrop-filter: var(--glass-blur, blur(20px) saturate(150%));
   border: 1px solid var(--glass-border, rgba(255, 255, 255, 0.11));
   border-radius: 999px;
   box-shadow:

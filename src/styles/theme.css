@@ -154,6 +154,13 @@ html.dark {
     --z-tooltip: 6000;
 }
 
+/* Disable heavy frosted backdrop-filter on mobile/touch devices to prevent Android Chrome compositor freezes and scroll-lock */
+@media (max-width: 768px), (pointer: coarse) {
+    :root {
+        --glass-blur: none;
+    }
+}
+
 /* ---------- 3. BASE RESET & VIEWPORT LOCK ---------- */
 *,
 *::before,
