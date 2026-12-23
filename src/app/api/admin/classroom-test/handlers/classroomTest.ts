@@ -65,6 +65,7 @@ export async function POST(request: Request) {
     }
 
     // 1. Fetch questions matching criteria
+    // @firestore-guard-allow: admin classroom test generator scoped by board/class/subject
     const questionsSnap = await adminDb.collection('questions')
       .where('board', '==', board)
       .where('class', '==', className)

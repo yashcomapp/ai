@@ -121,6 +121,7 @@ export async function GET(req: NextRequest) {
               subjectCodeVal.toUpperCase(),
               ...(subjectCodeVal === 'MTH' ? ['MATH'] : subjectCodeVal === 'MATH' ? ['MTH'] : [])
             ]));
+            // @firestore-guard-allow: syllabusStats recompute fallback on ?refresh=true
             questionsSnap = await adminDb.collection('questions')
               .where('class', 'in', classVariations)
               .where('subjectCode', 'in', subjectAliases)
@@ -130,6 +131,7 @@ export async function GET(req: NextRequest) {
           }
 
           if (!questionsSnap || questionsSnap.empty) {
+            // @firestore-guard-allow: syllabusStats recompute fallback on ?refresh=true
             questionsSnap = await adminDb.collection('questions')
               .where('class', '==', cleanClassVal)
               .select(...questionSelectFields)
@@ -634,6 +636,7 @@ export async function DELETE(req: NextRequest) {
     let questionsSkippedUsed = 0;
 
     if (subjectData.board && subjectData.class && subjectData.subject) {
+      // @firestore-guard-allow: admin subject deletion cascade
       const questionsSnap = await adminDb.collection('questions')
         .where('board', '==', subjectData.board)
         .where('class', '==', subjectData.class)

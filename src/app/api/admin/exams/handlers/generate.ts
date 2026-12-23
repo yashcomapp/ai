@@ -396,6 +396,7 @@ export async function GET(req: NextRequest) {
               subjectCodeVal.toUpperCase(),
               ...(subjectCodeVal === 'MTH' ? ['MATH'] : subjectCodeVal === 'MATH' ? ['MTH'] : [])
             ];
+            // @firestore-guard-allow: syllabusStats recompute fallback on ?refresh=true
             questionsSnap = await adminDb.collection('questions')
               .where('class', 'in', classVariations)
               .where('subjectCode', 'in', subjectAliases)
@@ -405,6 +406,7 @@ export async function GET(req: NextRequest) {
           }
 
           if (!questionsSnap || questionsSnap.empty) {
+            // @firestore-guard-allow: syllabusStats recompute fallback on ?refresh=true
             questionsSnap = await adminDb.collection('questions')
               .where('class', 'in', classVariations)
               .select(...questionSelectFields)

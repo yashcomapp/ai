@@ -308,6 +308,7 @@ export async function GET(req: NextRequest) {
 
           const fallbackSnaps = await Promise.all(
             fallbackChunks.map(chunk =>
+              // @firestore-guard-allow: legacy fallback only when getAll returns 0 docs
               adminDb.collection('studentTopicMastery')
                 .where('studentCode', 'in', chunk)
                 .select('studentCode', 'topicCode', 'mastery', 'verifiedConfidence', 'confidence', 'requiredConfidence', 'practiceQuestionsAttempted')

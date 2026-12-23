@@ -162,6 +162,7 @@ export async function POST(request: NextRequest) {
       .get();
 
     // 1. Always load questions for selected subjects/chapters from Question Bank first
+    // @firestore-guard-allow: admin weekly suite generator scoped by board/class/subject
     const questionsSnap = await adminDb.collection('questions')
       .where('board', '==', targetBoard)
       .where('class', '==', className)
@@ -764,6 +765,7 @@ export async function POST(request: NextRequest) {
     });
 
     // Fetch all unique chapter numbers in the Question Bank for target subjects to resolve prior chapters
+    // @firestore-guard-allow: admin weekly suite prior-chapters lookup scoped by board/class/subject
     const allQsSnap = await adminDb.collection('questions')
       .where('board', '==', targetBoard)
       .where('class', '==', className)

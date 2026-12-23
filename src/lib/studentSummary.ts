@@ -28,6 +28,7 @@ export async function getOrBackfillStudentSummary(studentCode: string): Promise<
       return snap.data() as StudentSummaryDoc;
     }
 
+    // @firestore-guard-allow: one-time per-student backfill
     const reviewsSnap = await adminDb
       .collection('parentReviews')
       .where('studentCode', '==', studentCode)

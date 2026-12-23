@@ -1258,6 +1258,7 @@ export class ExamService {
         try {
           const [survivingReviewsSnap, survivingParentReviewsSnap] = await Promise.all([
             adminDb.collection('reviews').where('studentCode', '==', studentCode).get(),
+            // @firestore-guard-allow: exam deletion integrity recompute
             adminDb.collection('parentReviews').where('studentCode', '==', studentCode).get()
           ]);
 

@@ -50,6 +50,8 @@ export async function getOrBackfillMasterySummarySnapshot(
       return buildMasterySnapshotFromTopics(studentCode, data?.topics || {});
     }
 
+    // @firestore-guard-allow: one-time per-student backfill
+    // @firestore-guard-allow: fallback when summary read fails
     const masterySnap = await adminDb
       .collection('studentTopicMastery')
       .where('studentCode', '==', studentCode)
@@ -74,6 +76,8 @@ export async function getOrBackfillMasterySummarySnapshot(
     return buildMasterySnapshotFromTopics(studentCode, topics);
   } catch (err) {
     console.warn(`[studentMasterySummary] Fallback to direct query for ${studentCode}:`, err);
+    // @firestore-guard-allow: one-time per-student backfill
+    // @firestore-guard-allow: fallback when summary read fails
     const masterySnap = await adminDb
       .collection('studentTopicMastery')
       .where('studentCode', '==', studentCode)

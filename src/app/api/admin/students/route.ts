@@ -6,6 +6,7 @@ import { ChunkedBatch } from '@/lib/firebase/batch';
 import { getFromCache, setInCache, invalidateCache, getCachedBatches } from '@/lib/firebase/cache';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { isDemoUser } from '@/lib/studentDb';
+import { getOrBackfillMasterySummarySnapshot } from '@/lib/studentMasterySummary';
 import { ExamReviewService } from '@/services/examReview.service';
 import { assertCanonicalStudentCode } from '@/lib/canonicalValidation';
 import { getStudentMode } from '@/types/user.types';
@@ -25,10 +26,7 @@ export async function GET(request: Request) {
         return NextResponse.json(cachedAlerts);
       }
 
-      const masterySnap = await adminDb.collection('studentTopicMastery')
-        .where('studentCode', '==', studentCode)
-        .select('topicCode', 'topicName', 'chapterName', 'honestyAlerts')
-        .get();
+      const masterySnap = await getOrBackfillMasterySummarySnapshot(studentCode);
         
       const alerts: any[] = [];
       masterySnap.docs.forEach(doc => {
@@ -330,6 +328,7 @@ export async function DELETE(request: Request) {
     // 2. Delete studentTopicMastery docs if studentCode is available
     if (studentCode) {
 
+      // @firestore-guard-allow: student deletion cascade
       const topicMasterySnap = await adminDb.collection('studentTopicMastery')
         .where('studentCode', '==', studentCode)
         .get();

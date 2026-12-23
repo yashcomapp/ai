@@ -500,6 +500,7 @@ export class MasteryService {
     let updatedCount = 0;
 
     // 1. Fetch student's existing studentTopicMastery documents
+    // @firestore-guard-allow: rare exam deletion mastery recompute
     const masterySnap = await adminDb.collection('studentTopicMastery')
       .where('studentCode', '==', studentCode)
       .get();
@@ -525,6 +526,7 @@ export class MasteryService {
     const [objReviewsSnap, subjEvalsSnap, practicesSnap] = await Promise.all([
       adminDb.collection('reviews').where('studentCode', '==', studentCode).get(),
       adminDb.collection('evaluations').where('studentCode', '==', studentCode).get(),
+      // @firestore-guard-allow: rare exam deletion mastery recompute
       adminDb.collection('parentReviews').where('studentCode', '==', studentCode).where('type', '==', 'practice').get()
     ]);
 

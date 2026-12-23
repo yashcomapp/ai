@@ -107,15 +107,20 @@ export async function GET(req: NextRequest) {
       evalSnap,
       liveSessionsSnap
     ] = await Promise.all([
+      // @firestore-guard-allow: explicit admin cleanup scan
       adminDb.collection('examAttempts').get(),
+      // @firestore-guard-allow: explicit admin cleanup scan
       adminDb.collection('reviews').get(),
       adminDb.collection('batchAssignments').get(),
+      // @firestore-guard-allow: explicit admin cleanup scan
       adminDb.collection('subjectiveAttempts').get(),
       adminDb.collection('subjectiveReviews').get(),
       adminDb.collection('subjectiveAssignments').get(),
       adminDb.collection('peerAssignments').get(),
+      // @firestore-guard-allow: explicit admin cleanup scan
       adminDb.collection('studentTopicMastery').get(),
       adminDb.collection('studentProfiles').get(),
+      // @firestore-guard-allow: explicit admin cleanup scan
       adminDb.collection('evaluations').get(),
       adminDb.collection('liveExamSessions').get()
     ]);
@@ -466,6 +471,7 @@ export async function POST(req: NextRequest) {
       let fixed = 0;
 
       // Scan and fix subjective attempts pointing to deleted exams with matching names
+      // @firestore-guard-allow: explicit admin cleanup repair
       const subjAttemptsSnap = await adminDb.collection('subjectiveAttempts').get();
       for (const doc of subjAttemptsSnap.docs) {
         const data = doc.data();
@@ -523,6 +529,7 @@ export async function POST(req: NextRequest) {
       let boardNormalizedCount = 0;
 
       // A. Migrate legacy question types (including subjective_5m)
+      // @firestore-guard-allow: explicit admin legacy migration
       const questionsSnap = await adminDb.collection('questions')
         .where('type', 'in', ['numerical', 'subjective_1m', 'subjective_2m', 'subjective_3m', 'subjective_4m', 'subjective_5m'])
         .get();
@@ -547,12 +554,14 @@ export async function POST(req: NextRequest) {
       });
 
       // B. Normalize Board names in questions (MSBSHSE / MH -> Maharashtra Board)
+      // @firestore-guard-allow: explicit admin board normalization
       const questionsBoardSnap1 = await adminDb.collection('questions').where('board', '==', 'MSBSHSE').get();
       questionsBoardSnap1.docs.forEach(doc => {
         batch.update(doc.ref, { board: 'Maharashtra Board', boardCode: 'MH' });
         boardNormalizedCount++;
       });
 
+      // @firestore-guard-allow: explicit admin board normalization
       const questionsBoardSnap2 = await adminDb.collection('questions').where('board', '==', 'MH').get();
       questionsBoardSnap2.docs.forEach(doc => {
         batch.update(doc.ref, { board: 'Maharashtra Board', boardCode: 'MH' });

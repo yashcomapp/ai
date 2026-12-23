@@ -38,6 +38,7 @@ export async function POST(req: NextRequest) {
     // 1. Fetch all questions and syllabus topic index
     const [questionsSnap, topicIndexSnap] = await Promise.all([
       (() => {
+        // @firestore-guard-allow: admin harmonization tool scoped by board/class/subject
         let q: admin.firestore.Query = adminDb.collection('questions');
         if (board) q = q.where('boardCode', '==', getCanonicalBoardCode(board));
         if (classNum) q = q.where('class', '==', getCanonicalClass(classNum));
