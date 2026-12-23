@@ -415,8 +415,7 @@ export default function AdminClassFeedbackPage() {
 
           ctx.fillStyle = '#f1f5f9';
           ctx.font = 'bold 14px system-ui, -apple-system, sans-serif';
-          const label = s.className ? `${s.name} • ${s.className}` : s.name;
-          ctx.fillText(label.slice(0, 42), pad + 44, y + 22);
+          ctx.fillText(String(s.name || '').slice(0, 42), pad + 44, y + 22);
 
           const sqTxt = s.sq != null ? `SQ ${s.sq}` : 'SQ —';
           ctx.fillStyle = '#93c5fd';
