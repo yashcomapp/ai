@@ -902,7 +902,7 @@ export default function AdminClassFeedbackPage() {
                 </span>
               </div>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {[45, 38, 30, 20, 10].map((v) => (
+                {[45, 38, 30, 25, 20, 10, 0].map((v) => (
                   <button
                     key={v}
                     type="button"
@@ -955,7 +955,7 @@ export default function AdminClassFeedbackPage() {
                 <span style={{ color: 'var(--text)' }}>{editTeacherPQ === '' ? 'Auto' : `${editTeacherPQ}/50`}</span>
               </div>
               <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {[45, 38, 30, 20, 10].map((v) => (
+                {[45, 38, 30, 25, 20, 10, 0].map((v) => (
                   <button
                     key={v}
                     type="button"
