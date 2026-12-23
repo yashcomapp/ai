@@ -7,7 +7,7 @@
 //
 // Zero external dependencies so every ingestion AND audit path runs the EXACT same rules.
 
-const GATE_VERSION = '2026-12-22.v3';
+const GATE_VERSION = '2026-12-24.v1';
 
 const DEFAULT_ASSERTION_REASON_OPTIONS = [
   'Both Assertion (A) and Reason (R) are true, and Reason (R) is the correct explanation of Assertion (A).',
@@ -61,6 +61,7 @@ const VALID_DUP_WORDS = new Set(['that', 'had', 'very', 'can', 'will', 'not', 'o
 const UGLY_DOUBLE_SIGN_RX = /(?:\+\s*-\s*\d|-\s*-\s*\d|(?<!<)--\d)/;
 
 const BOILERPLATE_STEM_RX = /\(variant\s+\d+\)|\*\*\s*(?:concept|derivation|explanation|answer|solution)\s*:\s*\*\*/i;
+const BOILERPLATE_SOLUTION_STEP_RX = /\*\*\s*Step\s*\d+[^*\n]{0,120}\*\*|(?:^|[\n\r])\s*Step\s*\d+\s*[:.)]\s*/im;
 const DANGLING_REF_PATTERNS = [
   { rx: /\b(?:in|from|using|of|for)\s+the\s+(?:problem|question|example|circuit|scenario|situation|case|calculation|exercise|experiment)\s+above\b/i, reason: 'references "the problem/question above"' },
   { rx: /\b(?:in|from|using|of|for|refer(?:ring)?\s+to)\s+the\s+(?:previous|preceding|earlier|prior|last)\s+(?:question|problem|example|part|item|step|exercise|circuit|experiment)\b/i, reason: 'references "the previous/preceding question"' },
@@ -527,6 +528,9 @@ function validateCoreAnswerKeyIntegrity(q, cType, opts = {}) {
     }
     if (BOILERPLATE_STEM_RX.test(solNoSvg)) {
       errors.push('Boilerplate heading detected in solution.');
+    }
+    if (BOILERPLATE_SOLUTION_STEP_RX.test(solNoSvg)) {
+      errors.push('Boilerplate "Step 1 / Step 2 / Step 3" heading detected in solution.');
     }
     if (OPT_NOSPACE_RX.test(solNoSvg)) {
       errors.push('Missing space in "OptionX" inside solution (use "Option A–D").');
