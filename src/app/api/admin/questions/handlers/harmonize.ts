@@ -197,7 +197,8 @@ export async function POST(req: NextRequest) {
         };
 
         if (!isDryRun) {
-          const targetRef = adminDb.collection('questions').doc(targetDocId);
+          // @question-gate-allow: canonical doc ID rename/migration of existing question
+        const targetRef = adminDb.collection('questions').doc(targetDocId);
           batch.set(targetRef, updatedQuestion, { merge: true });
 
           if (isAutoId && currentDocId !== targetDocId) {

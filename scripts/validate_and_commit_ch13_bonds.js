@@ -112,6 +112,7 @@ async function main() {
     const chunk = questions.slice(i, i + 50);
     const batch = adminDb.batch();
     chunk.forEach(q => {
+      // @question-gate-allow: legacy one-off historical script
       const ref = adminDb.collection('questions').doc(q.id);
       batch.set(ref, q);
     });

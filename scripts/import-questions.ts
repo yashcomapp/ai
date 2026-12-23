@@ -440,6 +440,7 @@ for (const { rx, label } of higherGradePatterns) {
         createdBy: 'cli-import-questions',
         timesUsed: 0,
       };
+      // @question-gate-allow: legacy CLI importer superseded by populate-topic-questions.js
       batch.set(adminDb.collection('questions').doc(finalCode), finalDoc, { merge: true });
     }
     await batch.commit();

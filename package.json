@@ -4,10 +4,11 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/check-firestore-queries.js && next build",
+    "build": "node scripts/check-firestore-queries.js && node scripts/check-question-ingestion.js && next build",
     "start": "next start",
     "lint": "next lint",
-    "check:queries": "node scripts/check-firestore-queries.js"
+    "check:queries": "node scripts/check-firestore-queries.js",
+    "check:questions": "node scripts/check-question-ingestion.js"
   },
   "dependencies": {
     "dompurify": "^3.4.17",
