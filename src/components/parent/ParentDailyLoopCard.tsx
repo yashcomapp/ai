@@ -65,8 +65,10 @@ function QuotientHeroCard({
   subtitle?: string;
   q: DualQuotientResult & { detailLine?: string };
 }) {
-  const sysWidthPct = q.teacherPending ? Math.min(100, q.total) : Math.min(30, q.system30);
-  const tchWidthPct = q.teacherPending ? 0 : Math.min(70, q.teacher70 ?? 0);
+  const safeSys30 = typeof q.system30 === 'number' ? q.system30 : 0;
+  const safeTch70 = typeof q.teacher70 === 'number' ? q.teacher70 : 0;
+  const sysWidthPct = q.teacherPending ? Math.min(100, q.total) : Math.min(30, safeSys30);
+  const tchWidthPct = q.teacherPending ? 0 : Math.min(70, safeTch70);
 
   return (
     <div
@@ -115,11 +117,14 @@ function QuotientHeroCard({
 
       <div style={{ fontSize: '10.5px', fontWeight: 700, color: 'var(--text-muted)', display: 'flex', justifyContent: 'space-between', gap: '4px', flexWrap: 'wrap' }}>
         {q.teacherPending ? (
-          <span>System-based • Teacher input pending</span>
+          <>
+            <span style={{ color: '#5a87ba' }}>System: {safeSys30}/30</span>
+            <span>Teacher (70%): Pending</span>
+          </>
         ) : (
           <>
-            <span style={{ color: '#5a87ba' }}>System: {q.system30}/30</span>
-            <span style={{ color: '#2aa66a' }}>Teacher: {q.teacher70}/70</span>
+            <span style={{ color: '#5a87ba' }}>System: {safeSys30}/30</span>
+            <span style={{ color: '#2aa66a' }}>Teacher: {safeTch70}/70</span>
           </>
         )}
       </div>
@@ -172,13 +177,14 @@ export function ParentDailyLoopCard({
   const fetchLoop = useCallback(async (force = false) => {
     if (!firebaseUser || !studentCode) return;
     const winNow = getParentCheckInWindowState();
-    const cacheKey = `dl_snap_${studentCode}_${getDateKeyIST(new Date())}`;
+    const cacheKey = `dl_snap_v2_${studentCode}_${getDateKeyIST(new Date())}`;
     if (!force && winNow.status !== 'open' && typeof window !== 'undefined') {
       try {
         const raw = window.sessionStorage.getItem(cacheKey);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed?.ts && Date.now() - parsed.ts < 30 * 60 * 1000 && parsed?.data) {
+          const hasValid3070 = typeof parsed?.data?.sq?.system30 === 'number' && typeof parsed?.data?.pq?.system30 === 'number';
+          if (parsed?.ts && Date.now() - parsed.ts < 30 * 60 * 1000 && hasValid3070) {
             setLoop(parsed.data);
             setLoading(false);
             return;
