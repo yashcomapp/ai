@@ -1258,14 +1258,14 @@ function ExamReportContent() {
         `;
       }).join('');
 
-      // Absent students section with first+last name formatting
+      // Absent students section with first+last name formatting (larger bold font for visibility)
       const absentHtml = notStartedStudents.length > 0 ? `
-        <div style="margin-top: 18px; padding: 12px 18px; background: #fef2f2; border: 1.5px solid #fca5a5; border-radius: 8px;">
-          <div style="font-size: 12.5px; font-weight: 900; color: #991b1b; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 5px;">
+        <div style="margin-top: 18px; padding: 14px 18px; background: #fef2f2; border: 1.5px solid #fca5a5; border-radius: 8px;">
+          <div style="font-size: 13.5px; font-weight: 900; color: #991b1b; text-transform: uppercase; letter-spacing: 0.6px; margin-bottom: 6px;">
             🔴 Absent Students (${notStartedStudents.length})
           </div>
-          <div style="font-size: 13px; color: #7f1d1d; font-weight: 700; line-height: 1.6;">
-            ${notStartedStudents.map(s => `${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}${hasField('absentLastLogin') ? ` <span style="font-size: 11px; font-weight: 600; color: #991b1b; opacity: 0.85;">${formatAbsentLogin(s.lastLoginAt)}</span>` : ''}`).join(' • ')}
+          <div style="font-size: 17px; color: #7f1d1d; font-weight: 900; line-height: 1.65;">
+            ${notStartedStudents.map(s => `${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}${hasField('absentLastLogin') ? ` <span style="font-size: 11px; font-weight: 600; color: #991b1b; opacity: 0.85;">${formatAbsentLogin(s.lastLoginAt)}</span>` : ''}`).join(' &nbsp;•&nbsp; ')}
           </div>
         </div>
       ` : '';
@@ -1615,25 +1615,25 @@ function ExamReportContent() {
                     <tr 
                       style={{ borderBottom: '1px solid var(--border-light)', background: 'var(--danger-bg, rgba(234, 108, 117, 0.10))' }}
                     >
-                      <td colSpan={8} style={{ padding: '8px 12px', color: 'var(--danger)' }}>
-                        <div style={{ textAlign: 'center', fontWeight: 800, fontSize: '12px', marginBottom: '6px', color: 'var(--danger)', letterSpacing: '0.2px' }}>
+                      <td colSpan={8} style={{ padding: '10px 14px', color: 'var(--danger)' }}>
+                        <div style={{ textAlign: 'center', fontWeight: 900, fontSize: '13.5px', marginBottom: '8px', color: 'var(--danger)', letterSpacing: '0.3px' }}>
                           🔴 Absent Students ({notStartedStudents.length})
                         </div>
                         <div style={{ 
                           display: 'flex', 
                           flexWrap: 'wrap', 
-                          gap: '4px 8px',
-                          fontSize: '11.5px',
-                          fontWeight: 600,
+                          gap: '6px 10px',
+                          fontSize: '15px',
+                          fontWeight: 800,
                           color: 'var(--danger)'
                         }}>
                           {[...notStartedStudents]
                             .sort((a, b) => a.name.localeCompare(b.name))
                             .map(a => (
-                              <div key={a.code} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', background: 'rgba(234, 108, 117, 0.08)', padding: '2px 6px', borderRadius: '4px', flex: '1 1 200px', maxWidth: '100%' }}>
-                                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--danger)', fontWeight: 600, fontSize: '11.5px' }} title={`${a.name} - ${formatAbsentLogin(a.lastLoginAt)}`}>
+                              <div key={a.code} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', background: 'rgba(234, 108, 117, 0.10)', padding: '5px 10px', borderRadius: '6px', flex: '1 1 240px', maxWidth: '100%' }}>
+                                <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--danger)', fontWeight: 800, fontSize: '15px' }} title={`${a.name} - ${formatAbsentLogin(a.lastLoginAt)}`}>
                                   • {a.name}{' '}
-                                  <span style={{ fontSize: '10px', fontWeight: 500, color: 'var(--danger-muted)', opacity: 0.9, marginLeft: '4px' }}>
+                                  <span style={{ fontSize: '10.5px', fontWeight: 500, color: 'var(--danger-muted)', opacity: 0.9, marginLeft: '4px' }}>
                                     {formatAbsentLogin(a.lastLoginAt)}
                                   </span>
                                 </span>
