@@ -4,6 +4,7 @@ import * as admin from 'firebase-admin';
 import { getFromCache, setInCache } from '@/lib/firebase/cache';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { getBulkMasterySummaries, getOrBackfillMasterySummarySnapshot } from '@/lib/studentMasterySummary';
+import { getBulkEvalSummaries, getOrBackfillEvalSummarySnapshot } from '@/lib/studentEvalSummary';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { deriveTopicCodeFromQuestionCode, normalizeTopicCode } from '@/lib/questionTypes';
 import { chunkArray } from '@/lib/firestoreUtils';
@@ -1258,7 +1259,7 @@ export class QuotientService {
       })(),
       objExamsQuery,
       subjExamsQuery,
-      adminDb.collection('evaluations').where('studentCode', '==', studentCode).get(),
+      getOrBackfillEvalSummarySnapshot(studentCode),
       baPromise
     ]);
 
@@ -1444,7 +1445,7 @@ export class QuotientService {
       bulkMasteryMap,
       integritySnaps,
       reviewsSnaps,
-      evaluationsSnaps,
+      bulkEvalMap,
       examsSnap,
       subjectiveExamsSnap,
       baResult,
@@ -1465,7 +1466,7 @@ export class QuotientService {
           adminDb.collection('parentReviews').where('studentCode', 'in', chunk).select(...PRACTICE_REVIEW_SSOT_FIELDS).get().catch(() => null as any)
         );
       })),
-      Promise.all(activeStudentChunks.map(chunk => adminDb.collection('evaluations').where('studentCode', 'in', chunk).select(...EVALUATION_SSOT_FIELDS).get().catch(() => null as any))),
+      getBulkEvalSummaries(Array.from(studentBatchesMap.keys())),
       objExamsPromise,
       subjExamsPromise,
       baPromise,
@@ -1490,7 +1491,7 @@ export class QuotientService {
     const rawIntegrity = flattenDocs(integritySnaps).map((d: any) => d.data()).filter((i: any) => !isDemoUser(i));
     const rawObservations: any[] = [];
     const rawReviews = flattenDocs(reviewsSnaps).map((d: any) => d.data()).filter((r: any) => !isDemoUser(r) && r.type === 'practice');
-    const rawEvaluations = flattenDocs(evaluationsSnaps).map((d: any) => d.data()).filter((e: any) => !isDemoUser(e));
+    const rawEvaluations = Array.from(bulkEvalMap.values()).flat().filter((e: any) => !isDemoUser(e));
 
     // Hydrate any referenced objective exams missing from class query (from attempts, assignments & batch assignments)
     const referencedExamIds = new Set<string>();

@@ -337,6 +337,7 @@ export async function DELETE(request: Request) {
       });
       batch.delete(adminDb.collection('studentSummaries').doc(studentCode));
       batch.delete(adminDb.collection('studentMasterySummaries').doc(studentCode));
+      batch.delete(adminDb.collection('studentEvalSummaries').doc(studentCode));
       
       // 3. Delete examAttempts / reviews matching studentCode
       const attemptsSnap = await adminDb.collection('examAttempts')

@@ -12,6 +12,7 @@ import { isDemoUser, resolveTopicNames } from '@/lib/studentDb';
 import { getDateKeyIST, getMidnightIST } from '@/lib/dateUtils';
 import { MasteryService } from '@/services/mastery.service';
 import { ExamService } from '@/services/exam.service';
+import { invalidateEvalSummaryForStudents } from '@/lib/studentEvalSummary';
 
 async function resolveObjectiveExam(inputExamId: string) {
   let snap = await adminDb.collection('exams').doc(inputExamId).get();
@@ -508,6 +509,9 @@ export async function POST(req: NextRequest) {
           .where('studentCode', '==', targetStudentCode)
           .get();
         evalSnap.docs.forEach(d => deletePromises.push(d.ref.delete()));
+        if (!evalSnap.empty && targetStudentCode) {
+          deletePromises.push(invalidateEvalSummaryForStudents([targetStudentCode]));
+        }
       }
 
       await Promise.all(deletePromises);

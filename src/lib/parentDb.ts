@@ -14,6 +14,7 @@ import { deriveScoreMetrics, deriveScorePercent } from '@/lib/scoreUtils';
 import { getStudentMode } from '@/types/user.types';
 import { getOrBackfillStudentSummary } from '@/lib/studentSummary';
 import { getOrBackfillMasterySummarySnapshot } from '@/lib/studentMasterySummary';
+import { getOrBackfillEvalSummarySnapshot } from '@/lib/studentEvalSummary';
 
 export async function getParentDashboardData(
   parentEmail: string,
@@ -222,10 +223,8 @@ export async function getParentDashboardData(
     // Topics Mastery (1-read studentMasterySummaries rollup)
     getOrBackfillMasterySummarySnapshot(targetStudentCode),
 
-    // Evaluations (all evaluations regardless of evaluatorType)
-    adminDb.collection('evaluations')
-      .where('studentCode', '==', targetStudentCode)
-      .get(),
+    // Evaluations (1-read studentEvalSummaries rollup)
+    getOrBackfillEvalSummarySnapshot(targetStudentCode),
 
     // All-time practice summary (1 read)
     getOrBackfillStudentSummary(targetStudentCode)

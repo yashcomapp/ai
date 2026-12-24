@@ -21,6 +21,7 @@ import { getAssignmentsForBatches, isAssignmentApplicableToStudent } from '@/ser
 import { ReportCacheManager } from '@/lib/reportCache';
 import { getOrBackfillStudentSummary, StudentSummaryDoc } from '@/lib/studentSummary';
 import { getOrBackfillMasterySummarySnapshot } from '@/lib/studentMasterySummary';
+import { getOrBackfillEvalSummarySnapshot } from '@/lib/studentEvalSummary';
 
 export { getAssignmentsForBatches, isAssignmentApplicableToStudent };
 
@@ -312,9 +313,7 @@ export async function loadStudentCoreData(
           .where('studentCode', '==', studentCode)
           .select(...EXAM_ATTEMPT_SSOT_FIELDS)
           .get(),
-        adminDb.collection('evaluations')
-          .where('studentCode', '==', studentCode)
-          .get(),
+        getOrBackfillEvalSummarySnapshot(studentCode),
         getCachedSyllabus(),
         fetchBatchSubjectiveExamsCached('classroom_test', batchIds),
         fetchBatchSubjectiveExamsCached('home_practice', batchIds),

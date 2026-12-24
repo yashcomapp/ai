@@ -8,6 +8,7 @@ import { MasteryService } from './mastery.service';
 import { IntegrityService } from './integrity.service';
 import { invalidateCache, getFromCache, setInCache } from '@/lib/firebase/cache';
 import { ReportCacheManager } from '@/lib/reportCache';
+import { invalidateEvalSummaryForStudents } from '@/lib/studentEvalSummary';
 import { chunkArray } from '@/lib/firestoreUtils';
 
 /**
@@ -785,7 +786,15 @@ export class ExamService {
     subjReviewsSnap.docs.forEach(d => batch.delete(d.ref));
 
     const evaluationsDeleted = evalsSnap.size;
-    evalsSnap.docs.forEach(d => batch.delete(d.ref));
+    const evalStudentCodes: string[] = [];
+    evalsSnap.docs.forEach(d => {
+      const sc = d.data()?.studentCode;
+      if (sc) evalStudentCodes.push(sc);
+      batch.delete(d.ref);
+    });
+    if (evalStudentCodes.length > 0) {
+      await invalidateEvalSummaryForStudents(evalStudentCodes);
+    }
 
     const peerAssignmentsDeleted = peerAssignSnap.size;
     peerAssignSnap.docs.forEach(d => batch.delete(d.ref));
@@ -1191,12 +1200,18 @@ export class ExamService {
       }
     });
 
+    const resetEvalStudentCodes: string[] = [];
     evalsSnap.docs.forEach(doc => {
       if (shouldDeleteDoc(doc.data(), doc.id)) {
+        const sc = doc.data()?.studentCode;
+        if (sc) resetEvalStudentCodes.push(sc);
         batch.delete(doc.ref);
         evaluationsDeleted++;
       }
     });
+    if (resetEvalStudentCodes.length > 0) {
+      await invalidateEvalSummaryForStudents(resetEvalStudentCodes);
+    }
 
     peerAssignSnap.docs.forEach(doc => {
       if (shouldDeleteDoc(doc.data(), doc.id)) {

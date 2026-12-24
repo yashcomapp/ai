@@ -6,6 +6,7 @@ import { ReportCacheManager } from '@/lib/reportCache';
 import { chunkArray } from '@/lib/firestoreUtils';
 import { MasteryService } from '@/services/mastery.service';
 import { ExamService } from '@/services/exam.service';
+import { invalidateEvalSummaryForStudents, patchEvalSummaryEntries } from '@/lib/studentEvalSummary';
 
 export async function GET(req: NextRequest) {
   try {
@@ -427,6 +428,9 @@ export async function POST(req: NextRequest) {
       evaluationsSnap.docs.forEach(doc => {
         batch.delete(doc.ref);
       });
+      if (attempt.studentCode) {
+        await invalidateEvalSummaryForStudents([attempt.studentCode]);
+      }
 
       // Reset peerAssignments status back to pending
       if (attempt.studentCode && examId) {
@@ -521,9 +525,10 @@ export async function POST(req: NextRequest) {
 
     // C. Write teacher evaluations records
     const attemptMode = attempt.mode || 'home';
+    const evalSummaryUpdates: Record<string, any> = {};
     await Promise.all(
-      questionReviews.map((qr: any) =>
-        adminDb.collection('evaluations').add({
+      questionReviews.map(async (qr: any) => {
+        const evalPayload = {
           studentCode: attempt.studentCode,
           questionId: qr.questionId,
           attemptId: attemptId,
@@ -541,9 +546,20 @@ export async function POST(req: NextRequest) {
           isFinal: true,
           createdAt: new Date(),
           updatedAt: new Date()
-        }).catch(e => console.warn(`Error writing teacher evaluation for question ${qr.questionId}:`, e.message))
-      )
+        };
+        const ref = await adminDb.collection('evaluations').add(evalPayload)
+          .catch(e => {
+            console.warn(`Error writing teacher evaluation for question ${qr.questionId}:`, e.message);
+            return null;
+          });
+        if (ref) {
+          evalSummaryUpdates[ref.id] = evalPayload;
+        }
+      })
     );
+    if (attempt.studentCode && Object.keys(evalSummaryUpdates).length > 0) {
+      await patchEvalSummaryEntries(attempt.studentCode, evalSummaryUpdates);
+    }
 
     // D. Process topic mastery updates for Class 10 students
     try {

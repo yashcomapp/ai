@@ -10,6 +10,7 @@ import { MasteryService } from '@/services/mastery.service';
 import { ExamService } from '@/services/exam.service';
 import { getFromCache, setInCache, invalidateCache } from '@/lib/firebase/cache';
 import { invalidateStudentComputedCaches } from '@/lib/studentDb';
+import { invalidateEvalSummaryForStudents } from '@/lib/studentEvalSummary';
 import { resolveParentStudentCodes } from '@/lib/dashboardDbUtils';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { deriveScoreMetrics } from '@/lib/scoreUtils';
@@ -960,6 +961,7 @@ export async function POST(req: NextRequest) {
 
     if (success) {
       // Invalidate in-memory + persistent parent/student caches
+      await invalidateEvalSummaryForStudents([childStudentCode]);
       invalidateCache(`parent_reviews_${childStudentCode}`);
       invalidateCache(`student_results_${childStudentCode}`);
       invalidateCache(childStudentCode);
