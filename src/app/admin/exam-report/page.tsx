@@ -1195,16 +1195,22 @@ function ExamReportContent() {
         const modeBadge = getReportStudentModeBadge(studentObj || a);
         const isGamble = stats.isHighGamble;
         const isRedRemark = isGamble || stats.accuracy < 50;
+        const scorePct = Number(a.percentage) || 0;
+        const isBelowAvg = scorePct < avgPct;
         const rowBg = idx % 2 === 0 ? '#ffffff' : '#f8fafc';
+        // Distinct red shades: deeper red for penalty trap / accuracy < 50%, softer rose-red for below batch average
         const blunderStyle = isRedRemark 
-          ? 'background-color: #fee2e2; border-left: 5px solid #e07070; border-bottom: 1px solid #fca5a5;'
-          : `background-color: ${rowBg}; border-bottom: 1px solid #e2e8f0;`;
+          ? 'background-color: #fecaca; border-left: 5px solid #dc2626; border-bottom: 1px solid #f87171;'
+          : isBelowAvg
+            ? 'background-color: #fef2f2; border-left: 4px solid #fb7185; border-bottom: 1px solid #fecdd3;'
+            : `background-color: ${rowBg}; border-bottom: 1px solid #e2e8f0;`;
 
         const rankBadge = isRedRemark
-          ? `<span style="display:inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4px; background: #fee2e2; color: #991b1b; font-weight: 800; font-size: 12px; border: 1px solid #fca5a5;">${rank}</span>`
-          : (rank === 1 ? '🥇 1' : rank === 2 ? '🥈 2' : rank === 3 ? '🥉 3' : `<span style="display:inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4px; background: #e2e8f0; color: #1e293b; font-weight: 800; font-size: 12px;">${rank}</span>`);
+          ? `<span style="display:inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4px; background: #fecaca; color: #991b1b; font-weight: 800; font-size: 12px; border: 1px solid #f87171;">${rank}</span>`
+          : isBelowAvg
+            ? `<span style="display:inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4px; background: #ffe4e6; color: #be123c; font-weight: 800; font-size: 12px; border: 1px solid #fda4af;">${rank}</span>`
+            : (rank === 1 ? '🥇 1' : rank === 2 ? '🥈 2' : rank === 3 ? '🥉 3' : `<span style="display:inline-block; min-width: 24px; padding: 2px 6px; border-radius: 4px; background: #e2e8f0; color: #1e293b; font-weight: 800; font-size: 12px;">${rank}</span>`);
 
-        const scorePct = Number(a.percentage) || 0;
         const attemptRate = stats.totalCount > 0 ? (stats.attemptedCount / stats.totalCount) * 100 : 0;
 
         let remarkHtml = '';
@@ -1660,13 +1666,18 @@ function ExamReportContent() {
                       <td colSpan={8} style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)' }}>📭 No attempts matching the criteria.</td>
                     </tr>
                   ) : (
-                    filteredAttempts.map((a, idx) => {
+                    (() => {
+                      const tableBatchAvgPct = attempts.length > 0
+                        ? attempts.reduce((sum, item) => sum + (Number(item.percentage) || 0), 0) / attempts.length
+                        : 0;
+                      return filteredAttempts.map((a, idx) => {
                       const vCount = totalViolations(a);
                       const isPending = a.status === 'pending';
                       const scoreVal = a.score || 0;
                       const statusDate = a.reviewedAt || a.completedAt;
                       const stats = getAttemptStats(a);
                       const isRedRemark = stats.isHighGamble || stats.accuracy < 50;
+                      const isBelowAvg = (Number(a.percentage) || 0) < tableBatchAvgPct;
 
                       return (
                         <tr 
@@ -1681,11 +1692,21 @@ function ExamReportContent() {
                             setStudentModalOpen(true); 
                           }}
                           style={{ 
-                            borderBottom: isRedRemark ? '1px solid rgba(239, 68, 68, 0.4)' : '1px solid var(--border-light)', 
-                            borderLeft: isRedRemark ? '4px solid #e07070' : 'none',
+                            borderBottom: isRedRemark
+                              ? '1px solid rgba(220, 38, 38, 0.45)'
+                              : isBelowAvg
+                                ? '1px solid rgba(248, 113, 113, 0.30)'
+                                : '1px solid var(--border-light)', 
+                            borderLeft: isRedRemark
+                              ? '4px solid #dc2626'
+                              : isBelowAvg
+                                ? '4px solid #f87171'
+                                : 'none',
                             background: isRedRemark 
-                              ? 'rgba(239, 68, 68, 0.14)' 
-                              : 'transparent',
+                              ? 'rgba(220, 38, 38, 0.22)' 
+                              : isBelowAvg
+                                ? 'rgba(248, 113, 113, 0.11)'
+                                : 'transparent',
                             cursor: 'pointer', 
                             height: '34px' 
                           }}
@@ -1781,7 +1802,8 @@ function ExamReportContent() {
                           </td>
                         </tr>
                       );
-                    })
+                    });
+                    })()
                   )}
                 </tbody>
               </table>
