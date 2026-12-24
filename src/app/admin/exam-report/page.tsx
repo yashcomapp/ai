@@ -9,7 +9,7 @@ import { preprocessMathText, formatRichText, parseAnswerList, isOptionSelectedBy
 import QuestionDisplay, { RichMathText } from '@/components/QuestionDisplay';
 import { playNotificationSound } from '@/lib/audioUtils';
 import { getDateKeyIST, formatDateDMY, formatTimeIST, calculateEndDatetime, toLocalISOString, getMorningTestTimes, getEveningTestTimes, formatDateTimeShort as formatDate } from '@/lib/dateUtils';
-import { formatReportStudentName, getScoreChip, getDeepScoreColor, loadHtml2Canvas, getReportStudentModeBadge } from '@/lib/lqCardExport';
+import { formatReportStudentName, getScoreChip, getDeepScoreColor, loadHtml2Canvas } from '@/lib/lqCardExport';
 import { Batch } from '@/types/batch.types';
 import { Student } from '@/types/user.types';
 import { Exam } from '@/types/exam.types';
@@ -1192,7 +1192,10 @@ function ExamReportContent() {
           ? studentObj.name
           : ((a.studentName && !a.studentName.startsWith('ST-')) ? a.studentName : (studentObj?.name || 'Student'));
         const displayName = formatReportStudentName(rawName);
-        const modeBadge = getReportStudentModeBadge(studentObj || a);
+        const isAutonomous = getStudentMode(studentObj || a) === 'autonomous';
+        const autoPrefix = isAutonomous ? '* ' : '';
+        const diceCount = stats.errorRatio >= 1 ? Math.min(6, Math.floor(stats.errorRatio)) : 0;
+        const dicePrefix = diceCount > 0 ? `<span style="margin-right: 4px; letter-spacing: -1px;" title="${stats.errorRatio.toFixed(1)}x error ratio">${'🎲'.repeat(diceCount)}</span>` : '';
         const isGamble = stats.isHighGamble;
         const isRedRemark = isGamble || stats.accuracy < 50;
         const scorePct = Number(a.percentage) || 0;
@@ -1215,7 +1218,9 @@ function ExamReportContent() {
 
         let remarkHtml = '';
         if (isGamble) {
-          remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #fee2e2; color: #991b1b; border: 1.5px solid #fca5a5; white-space: nowrap;">🚨 ${stats.errorRatio >= 2 ? stats.errorRatio.toFixed(1) + 'x Errors' : 'Blind Guessing'} (-${stats.penaltyLost}m)</span>`;
+          remarkHtml = stats.errorRatio >= 2
+            ? `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #fecaca; color: #991b1b; border: 1.5px solid #f87171; white-space: nowrap;">💥 ${stats.errorRatio.toFixed(1)}x Errors (-${stats.penaltyLost}m)</span>`
+            : `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #fee2e2; color: #991b1b; border: 1.5px solid #fca5a5; white-space: nowrap;">🎲 Blind Guessing (-${stats.penaltyLost}m)</span>`;
         } else if (stats.accuracy < 50) {
           remarkHtml = `<span style="display:inline-block; padding: 4px 10px; border-radius: 6px; font-size: 11.5px; font-weight: 800; background: #fee2e2; color: #991b1b; border: 1.5px solid #fca5a5; white-space: nowrap;">🚨 Penalty Trap</span>`;
         } else if (scorePct >= 85 && stats.accuracy >= 90 && attemptRate >= 75) {
@@ -1236,7 +1241,7 @@ function ExamReportContent() {
           <tr style="border-bottom: 1px solid #e2e8f0; height: 42px; ${blunderStyle}">
             ${hasField('rank') ? `<td style="padding: 8px 10px; text-align: center; font-weight: 900; font-size: 13.5px; color: #0f172a;">${rankBadge}</td>` : ''}
             <td style="padding: 8px 14px; font-weight: 800; font-size: 14.5px; color: #0f172a; white-space: nowrap;">
-              ${displayName}${modeBadge}
+              ${dicePrefix}${autoPrefix}${displayName}
               ${a.isLate ? '<span style="margin-left: 6px; font-size: 10px; padding: 2px 6px; background: #fee2e2; color: #991b1b; border: 1.5px solid #fca5a5; border-radius: 4px; font-weight: 900;">LATE</span>' : ''}
             </td>
             ${hasField('score') ? `<td style="padding: 8px 12px; text-align: center; white-space: nowrap;">
@@ -1271,7 +1276,7 @@ function ExamReportContent() {
             🔴 Absent Students (${notStartedStudents.length})
           </div>
           <div style="font-size: 17px; color: #7f1d1d; font-weight: 900; line-height: 1.65;">
-            ${notStartedStudents.map(s => `${formatReportStudentName(s.name)}${getReportStudentModeBadge(s)}${hasField('absentLastLogin') ? ` <span style="font-size: 11px; font-weight: 600; color: #991b1b; opacity: 0.85;">${formatAbsentLogin(s.lastLoginAt)}</span>` : ''}`).join(' &nbsp;•&nbsp; ')}
+            ${notStartedStudents.map(s => `${getStudentMode(s) === 'autonomous' ? '* ' : ''}${formatReportStudentName(s.name)}${hasField('absentLastLogin') ? ` <span style="font-size: 11px; font-weight: 600; color: #991b1b; opacity: 0.85;">${formatAbsentLogin(s.lastLoginAt)}</span>` : ''}`).join(' &nbsp;•&nbsp; ')}
           </div>
         </div>
       ` : '';
@@ -1638,7 +1643,7 @@ function ExamReportContent() {
                             .map(a => (
                               <div key={a.code} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', background: 'rgba(234, 108, 117, 0.10)', padding: '5px 10px', borderRadius: '6px', flex: '1 1 240px', maxWidth: '100%' }}>
                                 <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: 'var(--danger)', fontWeight: 800, fontSize: '15px' }} title={`${a.name} - ${formatAbsentLogin(a.lastLoginAt)}`}>
-                                  • {a.name}{' '}
+                                  • {getStudentMode(a) === 'autonomous' ? `* ${a.name}` : a.name}{' '}
                                   <span style={{ fontSize: '10.5px', fontWeight: 500, color: 'var(--danger-muted)', opacity: 0.9, marginLeft: '4px' }}>
                                     {formatAbsentLogin(a.lastLoginAt)}
                                   </span>
@@ -1717,7 +1722,22 @@ function ExamReportContent() {
                                 ⏰ LATE
                               </span>
                             )}
-                            {students.find(s => s.studentCode === a.studentCode)?.name || (a.studentName && !a.studentName.startsWith('ST-') ? a.studentName : 'Student')}{getStudentModeSuffix(students.find(s => s.studentCode === a.studentCode))}
+                            {(() => {
+                              const sObj = students.find(s => s.studentCode === a.studentCode);
+                              const isAuto = getStudentMode(sObj || a) === 'autonomous';
+                              const dCount = stats.errorRatio >= 1 ? Math.min(6, Math.floor(stats.errorRatio)) : 0;
+                              const sName = sObj?.name || (a.studentName && !a.studentName.startsWith('ST-') ? a.studentName : 'Student');
+                              return (
+                                <>
+                                  {dCount > 0 && (
+                                    <span style={{ marginRight: '4px', letterSpacing: '-1px' }} title={`${stats.errorRatio.toFixed(1)}x error ratio`}>
+                                      {'🎲'.repeat(dCount)}
+                                    </span>
+                                  )}
+                                  {isAuto ? `* ${sName}` : sName}
+                                </>
+                              );
+                            })()}
                             {a.micAvailable === false && (
                               <span style={{ marginLeft: '6px', color: 'var(--warning)', background: 'var(--warning-bg, rgba(217, 119, 6, 0.1))', padding: '1px 6px', borderRadius: '4px', fontSize: '10px', fontWeight: 700 }} title="Microphone Bypassed / Offline">
                                 🎙️
@@ -1762,7 +1782,7 @@ function ExamReportContent() {
                               border: stats.accuracy < 50 ? '1px solid rgba(239, 68, 68, 0.3)' : 'none'
                             }}>
                               {stats.accuracy.toFixed(1)}%
-                              {stats.isHighGamble && <span title={`${stats.errorRatio.toFixed(1)}x error blunder! High gambling detected`} style={{ fontSize: '10px' }}>⚠️</span>}
+                              {stats.isHighGamble && <span title={`${stats.errorRatio.toFixed(1)}x error ratio!`} style={{ fontSize: '10px' }}>{stats.errorRatio >= 2 ? '💥' : '🎲'}</span>}
                             </span>
                           </td>
                           <td style={{ padding: '5px 8px', whiteSpace: 'nowrap' }}>
