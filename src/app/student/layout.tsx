@@ -7,11 +7,9 @@ import TopBarTimeTracker from '@/components/TopBarTimeTracker';
 import { db } from '@/lib/firebase/firestore';
 import { doc, getDoc } from 'firebase/firestore';
 
-import { LogOut, Bell, Settings, CreditCard, MessageSquare } from 'lucide-react';
+import { Bell, Settings } from 'lucide-react';
 import Image from 'next/image';
 import { isStudentBlockedByCurfew, isCurfewBypassed } from '@/lib/curfew';
-import TopBarChatButton from '@/components/chat/TopBarChatButton';
-import { useUnreadChatCount } from '@/hooks/useUnreadChatCount';
 import { triggerNavStart } from '@/components/NavigationProgressBar';
 import ModernBottomNav from '@/components/common/ModernBottomNav';
 
@@ -19,7 +17,6 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
   const pathname = usePathname() || '';
   const router = useRouter();
   const { user, logout } = useAuth();
-  const unreadChatCount = useUnreadChatCount('student', pathname);
   const [curfewActive, setCurfewActive] = useState(false);
   const [maintenance, setMaintenance] = useState<{ active: boolean; message: string } | null>(null);
 
@@ -163,16 +160,14 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         }
       `}</style>
 
-      {/* Universal Top Header Bar (Single top bar for all student pages) */}
-      <header className="page-header glass" style={{ 
+      {/* Minimal Anti-Glare Top Header (Logo · Timer · Bell · Settings) */}
+      <header className="page-header" style={{ 
         padding: '10px 16px', 
         display: 'flex', 
         justifyContent: 'space-between', 
         alignItems: 'center', 
-        borderBottom: '1px solid var(--border)',
-        background: 'var(--surface-glass)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
+        borderBottom: '1px solid var(--border-light)',
+        background: 'var(--bg)',
         zIndex: 100
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
@@ -205,11 +200,11 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             onMouseEnter={() => router.prefetch('/student/notifications')}
             title="Notifications"
             style={{ 
-              background: pathname === '/student/notifications' ? 'var(--accent-soft)' : 'rgba(255,255,255,0.08)', 
-              border: '1px solid rgba(255,255,255,0.15)', 
+              background: pathname === '/student/notifications' ? 'var(--accent-soft)' : 'var(--surface-2)', 
+              border: '1px solid var(--border)', 
               borderRadius: '50%', 
-              width: '36px', 
-              height: '36px', 
+              width: '38px', 
+              height: '38px', 
               display: 'flex', 
               alignItems: 'center', 
               justifyContent: 'center', 
@@ -218,47 +213,21 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
               flexShrink: 0
             }}
           >
-            <Bell size={16} />
+            <Bell size={17} />
           </button>
 
-          {/* Live Chat Button with Unread Counter */}
-          <TopBarChatButton role="student" chatUrl="/student/chat" count={unreadChatCount} />
-
-          {/* Fees & Invoices Button */}
-          <button 
-            className="page-header-btn" 
-            onClick={() => { triggerNavStart(); router.push('/student/fees'); }} 
-            onMouseEnter={() => router.prefetch('/student/fees')}
-            title="Fees & Dues"
-            style={{ 
-              background: pathname === '/student/fees' ? 'var(--accent-soft)' : 'rgba(255,255,255,0.08)', 
-              border: '1px solid rgba(255,255,255,0.15)', 
-              borderRadius: '50%', 
-              width: '36px', 
-              height: '36px', 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'center', 
-              cursor: 'pointer',
-              color: pathname === '/student/fees' ? 'var(--accent)' : 'var(--text)',
-              flexShrink: 0
-            }}
-          >
-            <CreditCard size={16} />
-          </button>
-
-          {/* Settings Button */}
+          {/* Profile & Settings (includes Fees & Sign Out) */}
           <button 
             className="page-header-btn" 
             onClick={() => { triggerNavStart(); router.push('/student/settings'); }} 
             onMouseEnter={() => router.prefetch('/student/settings')}
-            title="Profile & Settings"
+            title="Profile, Fees & Settings"
             style={{ 
-              background: pathname === '/student/settings' ? 'var(--accent-soft)' : 'rgba(255,255,255,0.08)', 
-              border: '1px solid rgba(255,255,255,0.15)', 
+              background: pathname === '/student/settings' ? 'var(--accent-soft)' : 'var(--surface-2)', 
+              border: '1px solid var(--border)', 
               borderRadius: '50%', 
-              width: '36px', 
-              height: '36px', 
+              width: '38px', 
+              height: '38px', 
               display: 'flex', 
               alignItems: 'center', 
               justifyContent: 'center', 
@@ -267,29 +236,7 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
               flexShrink: 0
             }}
           >
-            <Settings size={16} />
-          </button>
-
-          {/* Logout Button */}
-          <button 
-            className="page-header-btn"
-            onClick={logout} 
-            style={{ 
-              background: 'rgba(255,255,255,0.08)', 
-              border: '1px solid rgba(255,255,255,0.15)', 
-              borderRadius: '50%', 
-              width: '36px', 
-              height: '36px', 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'center', 
-              color: 'var(--danger)', 
-              cursor: 'pointer',
-              flexShrink: 0
-            }}
-            title="Logout"
-          >
-            <LogOut size={16} />
+            <Settings size={17} />
           </button>
         </div>
       </header>

@@ -4,7 +4,6 @@ import React from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { Bell, LogOut } from 'lucide-react';
-import TopBarChatButton from '@/components/chat/TopBarChatButton';
 import { triggerNavStart } from '@/components/NavigationProgressBar';
 
 interface ParentHeaderProps {
@@ -23,15 +22,13 @@ export const ParentHeader = React.memo(function ParentHeader({
   const router = useRouter();
 
   return (
-    <div className="page-header glass" style={{ 
-      padding: '12px 20px', 
+    <div className="page-header" style={{ 
+      padding: '10px 16px', 
       display: 'flex', 
       justifyContent: 'space-between', 
       alignItems: 'center', 
-      borderBottom: '1px solid var(--border)',
-      background: 'var(--surface-glass)',
-      backdropFilter: 'blur(16px)',
-      WebkitBackdropFilter: 'blur(16px)'
+      borderBottom: '1px solid var(--border-light)',
+      background: 'var(--bg)'
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
         <div 
@@ -53,14 +50,14 @@ export const ParentHeader = React.memo(function ParentHeader({
         </div>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
         {/* Notifications Bell Icon Button */}
         <button 
           onClick={onOpenNotifications}
           style={{ 
             position: 'relative', 
-            background: 'rgba(255,255,255,0.05)', 
-            border: '1px solid var(--border-light)', 
+            background: 'var(--surface-2)', 
+            border: '1px solid var(--border)', 
             borderRadius: '50%', 
             width: '38px', 
             height: '38px', 
@@ -72,7 +69,7 @@ export const ParentHeader = React.memo(function ParentHeader({
           }}
           title="Notifications"
         >
-          <Bell size={18} />
+          <Bell size={17} />
           {pendingReviewsCount > 0 && (
             <span style={{
               position: 'absolute',
@@ -81,29 +78,26 @@ export const ParentHeader = React.memo(function ParentHeader({
               background: 'var(--danger)',
               color: 'white',
               fontSize: '10px',
-              fontWeight: 800,
+              fontWeight: 700,
               width: '18px',
               height: '18px',
               borderRadius: '50%',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              border: '2px solid var(--surface-popover)'
+              border: '2px solid var(--bg)'
             }}>
               {pendingReviewsCount}
             </span>
           )}
         </button>
 
-        {/* Live Chat with Unread Badge Counter */}
-        <TopBarChatButton role="parent" chatUrl="/parent/chat" count={count} />
-
-        {/* User Profile / Logout */}
+        {/* Logout */}
         <button 
           onClick={onLogout} 
           style={{ 
-            background: 'rgba(255,255,255,0.05)', 
-            border: '1px solid var(--border-light)', 
+            background: 'var(--surface-2)', 
+            border: '1px solid var(--border)', 
             borderRadius: '50%', 
             width: '38px', 
             height: '38px', 
@@ -115,7 +109,7 @@ export const ParentHeader = React.memo(function ParentHeader({
           }}
           title="Logout"
         >
-          <LogOut size={18} />
+          <LogOut size={17} />
         </button>
       </div>
     </div>
