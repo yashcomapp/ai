@@ -342,14 +342,67 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
           />
         )}
 
-        {/* Quick Navigation Card (single SSOT grid with all 5 real destinations, live attendance % & studentCode params) */}
+        {/* Modern Matte Obsidian Bento Glance (always visible on Home, matching Student Home) */}
+        {(() => {
+          const snap = data?.snapshot;
+          const avgExamScore = snap ? Math.round(snap.avgScore || 0) : 0;
+          const lqScore = snap ? Math.round(snap.lqScore ?? snap.overallMastery ?? 0) : 0;
+          const effortsScore = snap ? Math.round(snap.effortsPercent ?? 0) : 0;
+          const retentionScore = snap?.averageRetention ?? (data as any)?.srsStats?.retentionScore ?? 0;
+          const childQuery = selectedChildCode ? `?studentCode=${encodeURIComponent(selectedChildCode)}` : '';
+          return (
+            <div className="yc-bento-grid" style={{ marginTop: '10px' }}>
+              <div
+                className="yc-bento-ring-card"
+                onClick={() => router.push(`/parent/learning${childQuery}`)}
+                title="View Topic Mastery & Learning OS"
+              >
+                <div className="yc-bento-ring" style={{ '--p': lqScore } as React.CSSProperties}>
+                  <div className="yc-bento-ring-inner">{lqScore}%</div>
+                </div>
+                <div style={{ fontSize: '13px', fontWeight: 600, color: '#b6c7bc' }}>
+                  Topic Mastery
+                </div>
+                <div style={{ fontSize: '11px', color: '#8fa698' }}>
+                  {retentionScore}% retention
+                </div>
+              </div>
+
+              <div className="yc-bento-stack">
+                <div
+                  className="yc-bento-stat yc-bento-stat--plum"
+                  onClick={() => router.push(`/parent/review?child=${encodeURIComponent(selectedChildCode || '')}`)}
+                  title="View detailed exam reviews"
+                >
+                  <div className="yc-bento-stat-value" style={{ color: '#d2cde0' }}>
+                    {avgExamScore}%
+                  </div>
+                  <div className="yc-bento-stat-label" style={{ color: '#9f96b3' }}>
+                    Average marks
+                  </div>
+                </div>
+
+                <div
+                  className="yc-bento-stat"
+                  onClick={() => router.push(`/parent/learning${childQuery}`)}
+                  title="Practice effort completion"
+                >
+                  <div className="yc-bento-stat-value">{effortsScore}%</div>
+                  <div className="yc-bento-stat-label">Effort</div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Modern 4-Tile Bento Navigation (replaces boxy Quick Actions card) */}
         <ParentQuickActions
           selectedChildCode={selectedChildCode}
           data={data}
           childData={data}
         />
 
-        {/* Collapsible Secondary Details (keeps Home Screen calm & focused) */}
+        {/* Collapsible Secondary Details (SRS & Pending Reviews Ledger) */}
         <div style={{ marginTop: '10px', textAlign: 'center' }}>
           <button
             type="button"
@@ -361,27 +414,20 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
               background: 'var(--surface)',
               color: 'var(--text-muted)',
               fontSize: '12px',
-              fontWeight: 800,
+              fontWeight: 600,
               cursor: 'pointer',
             }}
           >
-            {showMoreDetails ? '▲ Hide Detailed Analytics' : '▼ View Detailed Analytics & Reviews'}
+            {showMoreDetails ? '▲ Hide Pending Reviews & Refresher' : `▼ Pending Reviews${pendingReviews.length > 0 ? ` (${pendingReviews.length})` : ''} & Refresher`}
           </button>
         </div>
 
         {showMoreDetails && (
           <div style={{ marginTop: '10px' }}>
-            {/* CARD 1: Child at a Glance */}
-            <ParentGlanceCard
-              isLoading={isChildDataLoading}
-              selectedChildCode={selectedChildCode}
-              data={data}
-            />
-
             {/* SRS Memory Refresher Alert Card */}
             <ParentSrsCard data={data} />
 
-            {/* CARD 2: Pending Reviews / Action Ledger */}
+            {/* Pending Reviews / Action Ledger */}
             <ParentActionLedger
               selectedChildCode={selectedChildCode}
               pendingReviews={pendingReviews}
