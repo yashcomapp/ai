@@ -369,45 +369,38 @@ export function ParentDailyLoopCard({
         <button
           type="button"
           onClick={() => setManualExpanded(true)}
-          className="liquid-glass-pill"
           style={{
             width: '100%',
-            padding: '9px 14px',
-            display: 'flex',
+            padding: '16px 18px',
+            borderRadius: '22px',
+            background: 'var(--surface)',
+            border: '1px solid var(--border)',
+            display: 'grid',
+            gridTemplateColumns: '1fr 1fr',
             alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '8px',
-            flexWrap: 'wrap',
             cursor: 'pointer',
-            color: 'var(--text)',
             textAlign: 'left',
           }}
         >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', fontSize: '12px', fontWeight: 800 }}>
-            <span>
-              SQ <strong style={{ color: loop.sq.tierColor }}>{loop.sq.total}</strong>
-            </span>
-            <span style={{ color: 'var(--text-muted)' }}>•</span>
-            <span>
-              PQ <strong style={{ color: loop.pq.tierColor }}>{loop.pq.total}</strong>
-            </span>
-            {loop.todayNotes.length > 0 && (
-              <span style={{
-                padding: '1px 7px',
-                borderRadius: '999px',
-                background: 'rgba(75,157,200,0.14)',
-                color: '#4b9dc8',
-                fontSize: '10.5px',
-                fontWeight: 800,
-              }}>
-                {loop.todayNotes.length} note{loop.todayNotes.length > 1 ? 's' : ''}
-              </span>
-            )}
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', fontSize: '11.5px', fontWeight: 800 }}>
-            <span style={{ color: statusColor }}>{statusLabel}</span>
-            <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>View ▾</span>
-          </span>
+          <div style={{ borderRight: '1px solid var(--border)', paddingRight: '14px' }}>
+            <div style={{ fontSize: '28px', fontWeight: 600, color: 'var(--text-white)', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+              {loop.sq.total}
+            </div>
+            <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '3px', fontWeight: 500 }}>
+              Student Quotient
+            </div>
+          </div>
+          <div style={{ paddingLeft: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+            <div>
+              <div style={{ fontSize: '28px', fontWeight: 600, color: 'var(--text-white)', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+                {loop.pq.total}
+              </div>
+              <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '3px', fontWeight: 500 }}>
+                Parent Quotient
+              </div>
+            </div>
+            <span style={{ color: 'var(--text-muted)', fontSize: '12px' }}>▾</span>
+          </div>
         </button>
       </div>
     );
