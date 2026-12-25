@@ -99,6 +99,8 @@ function TakeSubjectiveExamContent() {
   const [isStartingExam, setIsStartingExam] = useState(false);
   const [submitCooldown, setSubmitCooldown] = useState(0);
   const [submitErrorMessage, setSubmitErrorMessage] = useState('');
+  const [showSubmitConfirmModal, setShowSubmitConfirmModal] = useState(false);
+  const [backBlockedToast, setBackBlockedToast] = useState(false);
 
   // Submit cooldown timer
   useEffect(() => {
@@ -111,6 +113,39 @@ function TakeSubjectiveExamContent() {
 
   const [examSubmitted, setExamSubmitted] = useState(false);
   const [autoSubmittedReason, setAutoSubmittedReason] = useState<string | null>(null);
+
+  // Prevent accidental Back button / tab-close navigation while exam is active
+  useEffect(() => {
+    if (loading || !started || examSubmitted || mode === 'peer-review') return;
+
+    const stateMarker = { examGuard: true, examId };
+    try {
+      window.history.pushState(stateMarker, '', window.location.href);
+    } catch {}
+
+    let toastTimer: ReturnType<typeof setTimeout> | null = null;
+    const handlePopState = () => {
+      try {
+        window.history.pushState(stateMarker, '', window.location.href);
+      } catch {}
+      setBackBlockedToast(true);
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => setBackBlockedToast(false), 3500);
+    };
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      if (toastTimer) clearTimeout(toastTimer);
+    };
+  }, [loading, started, examSubmitted, mode, examId]);
 
   // Grace period timer ref
   const startTimeRef = useRef<number>(0);
@@ -848,7 +883,7 @@ function TakeSubjectiveExamContent() {
                 <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
                   <button 
                     className="btn btn-primary" 
-                    onClick={() => handleSubmitExam()} 
+                    onClick={() => setShowSubmitConfirmModal(true)} 
                     disabled={submitting || submitCooldown > 0} 
                     style={{ 
                       width: '100%', 
@@ -872,6 +907,82 @@ function TakeSubjectiveExamContent() {
               )
             )}
           </div>
+          {backBlockedToast && (
+            <div style={{
+              position: 'fixed',
+              top: '18px',
+              left: '50%',
+              transform: 'translateX(-50%)',
+              background: 'rgba(15, 23, 42, 0.96)',
+              color: '#fef3c7',
+              border: '1px solid #f59e0b',
+              borderRadius: '10px',
+              padding: '10px 16px',
+              fontSize: '13px',
+              fontWeight: 700,
+              zIndex: 31000,
+              boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+              maxWidth: '92vw',
+              textAlign: 'center'
+            }}>
+              ⚠️ Back button is disabled during an active exam. Use &ldquo;Submit Exam&rdquo; when you finish.
+            </div>
+          )}
+          {showSubmitConfirmModal && !examSubmitted && (
+            <div style={{
+              position: 'fixed',
+              inset: 0,
+              background: 'rgba(15, 23, 42, 0.78)',
+              backdropFilter: 'blur(4px)',
+              WebkitBackdropFilter: 'blur(4px)',
+              zIndex: 30500,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              padding: '16px'
+            }}>
+              <div style={{
+                background: 'var(--surface)',
+                border: '1px solid var(--border-light)',
+                borderRadius: '14px',
+                maxWidth: '420px',
+                width: '100%',
+                padding: '22px',
+                boxShadow: '0 20px 50px rgba(0,0,0,0.4)',
+                textAlign: 'center'
+              }}>
+                <div style={{ fontSize: '34px', marginBottom: '8px' }}>📝</div>
+                <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', fontWeight: 800, color: 'var(--text)' }}>
+                  Submit Exam?
+                </h3>
+                <p style={{ margin: '0 0 18px 0', fontSize: '13.5px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                  Please confirm that you have finished writing all answers on paper. Once submitted, this exam cannot be reopened.
+                </p>
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setShowSubmitConfirmModal(false)}
+                    style={{ flex: 1, fontWeight: 700, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)' }}
+                  >
+                    Go Back &amp; Review
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    disabled={submitting}
+                    onClick={() => {
+                      setShowSubmitConfirmModal(false);
+                      handleSubmitExam();
+                    }}
+                    style={{ flex: 1, fontWeight: 700 }}
+                  >
+                    Yes, Submit Exam
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
         </main>
       </>
       ) : (

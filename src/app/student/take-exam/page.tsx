@@ -74,7 +74,42 @@ function TakeExamContent() {
   const [submitCooldown, setSubmitCooldown] = useState(0);
   const [submitErrorMessage, setSubmitErrorMessage] = useState('');
   const [submissionRescueOpen, setSubmissionRescueOpen] = useState(false);
+  const [showSubmitConfirmModal, setShowSubmitConfirmModal] = useState(false);
+  const [backBlockedToast, setBackBlockedToast] = useState(false);
   const [tokenCopied, setTokenCopied] = useState(false);
+
+  // Prevent accidental Back button / tab-close navigation while exam is active
+  useEffect(() => {
+    if (loading || cameraModalOpen || examSubmitted || !exam) return;
+
+    const stateMarker = { examGuard: true, examId };
+    try {
+      window.history.pushState(stateMarker, '', window.location.href);
+    } catch {}
+
+    let toastTimer: ReturnType<typeof setTimeout> | null = null;
+    const handlePopState = () => {
+      try {
+        window.history.pushState(stateMarker, '', window.location.href);
+      } catch {}
+      setBackBlockedToast(true);
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => setBackBlockedToast(false), 3500);
+    };
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      if (toastTimer) clearTimeout(toastTimer);
+    };
+  }, [loading, cameraModalOpen, examSubmitted, exam, examId]);
   const questionTimeSpentRef = useRef<number[]>([]);
   const lastSavedAnswersHashRef = useRef<string>('');
 
@@ -1320,7 +1355,7 @@ function TakeExamContent() {
                 <button 
                   className="btn btn-danger" 
                   disabled={isSubmitting || submitCooldown > 0 || isEarlySubmitLocked}
-                  onClick={() => submitExamAction()}
+                  onClick={() => setShowSubmitConfirmModal(true)}
                   style={{ 
                     opacity: (isSubmitting || submitCooldown > 0 || isEarlySubmitLocked) ? 0.6 : 1,
                     cursor: (isSubmitting || submitCooldown > 0 || isEarlySubmitLocked) ? 'not-allowed' : 'pointer',
@@ -1350,6 +1385,126 @@ function TakeExamContent() {
               </button>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Back Navigation Blocked Toast */}
+      {backBlockedToast && (
+        <div style={{
+          position: 'fixed',
+          top: '18px',
+          left: '50%',
+          transform: 'translateX(-50%)',
+          background: 'rgba(15, 23, 42, 0.96)',
+          color: '#fef3c7',
+          border: '1px solid #f59e0b',
+          borderRadius: '10px',
+          padding: '10px 16px',
+          fontSize: '13px',
+          fontWeight: 700,
+          zIndex: 31000,
+          boxShadow: '0 8px 24px rgba(0,0,0,0.35)',
+          maxWidth: '92vw',
+          textAlign: 'center'
+        }}>
+          ⚠️ Back button is disabled during an active exam. Use &ldquo;Submit Exam&rdquo; when you finish.
+        </div>
+      )}
+
+      {/* Submit Confirmation Modal */}
+      {showSubmitConfirmModal && !examSubmitted && exam && (
+        <div style={{
+          position: 'fixed',
+          inset: 0,
+          background: 'rgba(15, 23, 42, 0.78)',
+          backdropFilter: 'blur(4px)',
+          WebkitBackdropFilter: 'blur(4px)',
+          zIndex: 30500,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '16px'
+        }}>
+          {(() => {
+            const totalQs = exam.questions?.length || 0;
+            const answeredQs = userAnswers.filter(a => a.answer !== '').length;
+            const unansweredQs = Math.max(0, totalQs - answeredQs);
+            return (
+              <div style={{
+                background: 'var(--surface)',
+                border: '1px solid var(--border-light)',
+                borderRadius: '14px',
+                maxWidth: '420px',
+                width: '100%',
+                padding: '22px',
+                boxShadow: '0 20px 50px rgba(0,0,0,0.4)',
+                textAlign: 'center'
+              }}>
+                <div style={{ fontSize: '34px', marginBottom: '8px' }}>📋</div>
+                <h3 style={{ margin: '0 0 8px 0', fontSize: '18px', fontWeight: 800, color: 'var(--text)' }}>
+                  Submit Exam?
+                </h3>
+                <p style={{ margin: '0 0 14px 0', fontSize: '13.5px', color: 'var(--text-muted)', lineHeight: 1.5 }}>
+                  Once submitted, you cannot change your answers or reopen this exam.
+                </p>
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(3, 1fr)',
+                  gap: '8px',
+                  marginBottom: '16px'
+                }}>
+                  <div style={{ background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: '8px', padding: '10px 6px' }}>
+                    <div style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text)' }}>{totalQs}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Total</div>
+                  </div>
+                  <div style={{ background: 'rgba(16, 185, 129, 0.12)', border: '1px solid rgba(16, 185, 129, 0.35)', borderRadius: '8px', padding: '10px 6px' }}>
+                    <div style={{ fontSize: '18px', fontWeight: 800, color: '#10b981' }}>{answeredQs}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Answered</div>
+                  </div>
+                  <div style={{ background: unansweredQs > 0 ? 'rgba(245, 158, 11, 0.14)' : 'var(--surface-2)', border: unansweredQs > 0 ? '1px solid rgba(245, 158, 11, 0.4)' : '1px solid var(--border)', borderRadius: '8px', padding: '10px 6px' }}>
+                    <div style={{ fontSize: '18px', fontWeight: 800, color: unansweredQs > 0 ? '#f59e0b' : 'var(--text-muted)' }}>{unansweredQs}</div>
+                    <div style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>Unanswered</div>
+                  </div>
+                </div>
+                {unansweredQs > 0 && (
+                  <div style={{
+                    fontSize: '12px',
+                    color: '#d97706',
+                    background: 'rgba(245, 158, 11, 0.1)',
+                    border: '1px solid rgba(245, 158, 11, 0.3)',
+                    borderRadius: '8px',
+                    padding: '8px 10px',
+                    marginBottom: '16px',
+                    fontWeight: 600
+                  }}>
+                    You still have {unansweredQs} unanswered question{unansweredQs === 1 ? '' : 's'}.
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setShowSubmitConfirmModal(false)}
+                    style={{ flex: 1, fontWeight: 700, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)' }}
+                  >
+                    Go Back &amp; Review
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      setShowSubmitConfirmModal(false);
+                      submitExamAction();
+                    }}
+                    style={{ flex: 1, fontWeight: 700 }}
+                  >
+                    Yes, Submit Exam
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       )}
 
