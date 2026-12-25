@@ -691,15 +691,20 @@ export class PracticeService {
             : `Integrity violation: Practice session flagged for red-level proctoring/integrity risk (Honesty score: ${effectiveHonestyScore}%${proctoringViolationTriggered ? ', proctoring threshold exceeded' : ''}). Session voided and a 30-minute review cooldown has been applied.`)
       : null;
 
-    // Query existing count for this student & topic to determine the sequential practiceNumber
+    // Query existing count for this student across this topic AND child subtopics (SSOT parity with dashboardMetrics.ts)
     let practiceNumber = 1;
     try {
-      const countSnap = await adminDb.collection('parentReviews')
+      const familySnap = await adminDb.collection('parentReviews')
         .where('studentCode', '==', studentCode)
-        .where('topicCode', '==', topicCode)
-        .count()
+        .where('type', '==', 'practice')
+        .select('topicCode')
+        .limit(500)
         .get();
-      practiceNumber = (countSnap.data().count || 0) + 1;
+      const familyCount = familySnap.docs.filter(d => {
+        const tc = String(d.data().topicCode || '');
+        return tc === topicCode || tc.startsWith(topicCode + '.');
+      }).length;
+      practiceNumber = familyCount + 1;
     } catch (cErr) {
       console.warn('Failed to calculate practice test sequence number:', cErr);
     }

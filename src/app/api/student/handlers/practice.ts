@@ -92,14 +92,17 @@ export async function GET(req: NextRequest) {
       }, { status: 403 });
     }
 
-    // Check if maximum 3 practices completed limit has been reached
-    const countSnap = await adminDb.collection('parentReviews')
+    // Check completed practices across this topic AND its child subtopics (SSOT parity with dashboardMetrics.ts)
+    const familySnap = await adminDb.collection('parentReviews')
       .where('studentCode', '==', studentCode)
-      .where('topicCode', '==', topicCode)
       .where('type', '==', 'practice')
-      .count()
+      .select('topicCode')
+      .limit(500)
       .get();
-    const completedPractices = countSnap.data().count;
+    const completedPractices = familySnap.docs.filter(d => {
+      const tc = String(d.data().topicCode || '');
+      return tc === topicCode || tc.startsWith(topicCode + '.');
+    }).length;
 
     // 1.1 Load mastery and history
     let mastery = 0;

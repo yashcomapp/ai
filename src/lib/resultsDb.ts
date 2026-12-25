@@ -268,26 +268,36 @@ export async function getStudentResultsData(
       subject: resolvedSubjectName,
       chapter: resolvedChapterName,
       topicName: resolvedTopicName,
-      suspiciousLevel: data.suspiciousLevel || 'green'
+      suspiciousLevel: data.suspiciousLevel || 'green',
+      storedPracticeNumber: Number(data.practiceNumber || data.practiceSetNumber || 0) || 0
     };
   });
 
-  // Sort chronologically (oldest first) to compute stable sequential numbers
+  // Sort chronologically (oldest first) to compute stable sequential numbers (rolling up child subtopics onto parent topics)
   const chronologicalPrac = [...mappedPracticeResults].sort((a, b) => a.rawTimestamp - b.rawTimestamp);
   const pracSequenceMap = new Map<string, number>();
   const pracTopicCounts = new Map<string, number>();
 
   chronologicalPrac.forEach(r => {
     const tCode = r.examCode || 'unknown';
-    const nextSeq = (pracTopicCounts.get(tCode) || 0) + 1;
-    pracTopicCounts.set(tCode, nextSeq);
-    pracSequenceMap.set(r.id, nextSeq);
+    let priorChildCount = 0;
+    pracTopicCounts.forEach((cnt, k) => {
+      if (k !== tCode && k.startsWith(tCode + '.')) {
+        priorChildCount += cnt;
+      }
+    });
+    const ownNext = (pracTopicCounts.get(tCode) || 0) + 1;
+    pracTopicCounts.set(tCode, ownNext);
+    const computedSeq = ownNext + priorChildCount;
+    // Prefer computed family-aware sequence, or stored practiceNumber if higher (prevents Practice #1 regression on grouped parent topics)
+    pracSequenceMap.set(r.id, Math.max(computedSeq, r.storedPracticeNumber || 0));
   });
 
   const practiceResults = mappedPracticeResults.map(r => {
     const seqNum = pracSequenceMap.get(r.id) || 1;
+    const { storedPracticeNumber: _unused, ...rest } = r;
     return {
-      ...r,
+      ...rest,
       practiceNumber: seqNum
     };
   });
