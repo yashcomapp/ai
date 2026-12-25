@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useRef } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, usePathname } from 'next/navigation';
 import useSWR from 'swr';
@@ -342,7 +343,27 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
           />
         )}
 
-        {/* Quick Navigation Card (always 1 tap away) */}
+        {/* Modern Matte Obsidian Bento Quick Tiles (always 1 tap away) */}
+        <div className="yc-bento-tiles" style={{ marginTop: '10px' }}>
+          <Link href="/parent/review" className="yc-bento-tile yc-bento-tile--plum">
+            <span className="yc-bento-tile-arrow">↗</span>
+            <span>Review{pendingReviews.length > 0 ? ` (${pendingReviews.length})` : ''}</span>
+          </Link>
+          <Link href="/parent/attendance" className="yc-bento-tile yc-bento-tile--sage">
+            <span className="yc-bento-tile-arrow">↗</span>
+            <span>Attendance</span>
+          </Link>
+          <Link href="/parent/fees" className="yc-bento-tile yc-bento-tile--terra">
+            <span className="yc-bento-tile-arrow">↗</span>
+            <span>Fees</span>
+          </Link>
+          <Link href="/parent/learning" className="yc-bento-tile yc-bento-tile--navy">
+            <span className="yc-bento-tile-arrow">↗</span>
+            <span>Learning</span>
+          </Link>
+        </div>
+
+        {/* Quick Navigation Card (preserves all existing contextual badges & actions) */}
         <ParentQuickActions
           selectedChildCode={selectedChildCode}
           data={data}

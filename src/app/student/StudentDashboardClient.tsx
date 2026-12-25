@@ -3,6 +3,7 @@
 import { getStudentMode } from '@/types/user.types';
 
 import React, { useState, useEffect, useRef, useMemo } from 'react';
+import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { t } from '@/lib/i18n';
 import { useRouter } from 'next/navigation';
@@ -641,79 +642,126 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
             {/* CARD 1 & CARD 2: Glance & Action Items (Removed in Limited Mode) */}
             {!isLimited && (
               <>
-                {/* CARD 1: Glance (Soothing Matte Card) */}
-                <div className="card card-blue" style={{
-                  borderRadius: 'var(--radius)',
-                  padding: '10px 12px',
-                  marginBottom: '8px',
-                  boxShadow: 'var(--shadow-sm)',
-                  position: 'relative'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'nowrap', gap: '6px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <TrendingUp size={18} color="var(--info)" />
-                      <h3 style={{ fontSize: '14px', fontWeight: 800, margin: 0, color: 'var(--text)', lineHeight: 1.2, whiteSpace: 'nowrap' }}>Glance</h3>
-                    </div>
-                    <span style={{
-                      background: 'var(--surface-2)',
-                      color: 'var(--text-muted)',
-                      fontSize: '10px',
-                      fontWeight: 700,
-                      padding: '3px 8px',
-                      borderRadius: 'var(--radius-pill)',
-                      border: '1px solid var(--border)',
-                      whiteSpace: 'nowrap'
-                    }}>
-                      Overall / समग्र
-                    </span>
-                  </div>
-
-                  {/* 3 Stats Grid */}
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', alignItems: 'center' }}>
-                    {/* Stat 1: Avg Exam Marks (Click opens results page) */}
-                    <div 
-                      onClick={() => router.push('/student/results')}
-                      style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', justifyContent: 'center', gap: '2px', cursor: 'pointer', background: 'var(--surface-2)', padding: '8px 4px', borderRadius: '10px', border: '1px solid var(--border)', transition: 'all 0.2s', boxShadow: 'var(--shadow-sm)' }}
-                      title="Click to view detailed exam results"
-                    >
-                      <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--info)', lineHeight: 1 }}>
-                        {resultsSummary?.examCount ? Math.round(resultsSummary.averageScore) : 0}%
-                      </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                        Average Marks
-                      </div>
-                    </div>
-
-                    {/* Stat 2: LQ Score */}
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', justifyContent: 'center', gap: '2px', background: 'var(--surface-2)', padding: '8px 4px', borderRadius: '10px', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
-                      <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--success)', lineHeight: 1 }}>
-                        {Math.round((profile as any)?.lqScore ?? profile?.overallMastery ?? 0)}%
-                      </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                        Topic Mastery (LOS)
-                      </div>
-                      {Boolean((profile as any)?.srsEnabled) ? (
-                        <div style={{ fontSize: '9.5px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                          🧠 {(profile as any)?.averageRetention ?? 0}% Retention
+                {/* MODERN MATTE OBSIDIAN BENTO OVERVIEW (replaces old boxy Glance card; 100% live SSOT data) */}
+                {(() => {
+                  const avgScore = resultsSummary?.examCount ? Math.round(resultsSummary.averageScore) : 0;
+                  const masteryPct = Math.round((profile as any)?.lqScore ?? profile?.overallMastery ?? 0);
+                  const effortPct = Math.round(
+                    (profile as any)?.effortsPercent ??
+                      Math.min(
+                        100,
+                        Math.round(
+                          (((profile as any)?.practicesCompletedCount || 0) /
+                            Math.max(1, (profile as any)?.totalTopicsCount || 24)) *
+                            100
+                        )
+                      )
+                  );
+                  const firstName = (profile?.name || user?.name || 'Student').split(' ')[0];
+                  const nextActionLabel = hasActionItems
+                    ? `${totalActionCount} Action Item${totalActionCount === 1 ? '' : 's'} Pending`
+                    : 'All caught up today';
+                  return (
+                    <>
+                      <div className="yc-bento-hero">
+                        <svg
+                          width="220"
+                          height="220"
+                          viewBox="0 0 220 220"
+                          aria-hidden="true"
+                          style={{ position: 'absolute', right: '-28px', top: '-20px', opacity: 0.55, pointerEvents: 'none' }}
+                        >
+                          <circle cx="155" cy="90" r="105" fill="rgba(125,165,196,0.08)" />
+                          <circle cx="155" cy="90" r="65" fill="rgba(125,165,196,0.08)" />
+                          <rect x="92" y="34" width="66" height="136" rx="18" transform="rotate(20 125 102)" fill="none" stroke="rgba(196,208,224,0.28)" strokeWidth="1.6" />
+                          <line x1="196" y1="22" x2="78" y2="205" stroke="#5fa07b" strokeWidth="3" strokeLinecap="round" />
+                        </svg>
+                        <div className="yc-bento-hero-top">
+                          <div className="yc-bento-eyebrow">{getGreeting(mounted)}</div>
+                          <h2 className="yc-bento-hero-title">Hi, {firstName}</h2>
+                          <div className="yc-bento-chips">
+                            <span className="yc-bento-chip">{(profile as any)?.className || (user as any)?.className || 'Student Portal'}</span>
+                            <span className="yc-bento-chip">{nextActionLabel}</span>
+                          </div>
                         </div>
-                      ) : (
-                        <div style={{ fontSize: '9.5px', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                          Mastery Index
-                        </div>
-                      )}
-                    </div>
+                        <Link
+                          href="/student/learning"
+                          onClick={() => triggerNavStart()}
+                          className="yc-bento-cta"
+                        >
+                          Continue learning
+                          <span className="yc-bento-cta-icon">↗</span>
+                        </Link>
+                      </div>
 
-                    {/* Stat 3: Efforts % */}
-                    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', justifyContent: 'center', gap: '2px', background: 'var(--surface-2)', padding: '8px 4px', borderRadius: '10px', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
-                      <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--warning)', lineHeight: 1 }}>
-                        {Math.round((profile as any)?.effortsPercent ?? Math.min(100, Math.round((((profile as any)?.practicesCompletedCount || 0) / Math.max(1, (profile as any)?.totalTopicsCount || 24)) * 100)))}%
+                      <div className="yc-bento-grid">
+                        <div
+                          className="yc-bento-ring-card"
+                          onClick={() => { triggerNavStart(); router.push('/student/learning'); }}
+                          title="Open Topic Mastery & Practice"
+                        >
+                          <div
+                            className="yc-bento-ring"
+                            style={{ '--p': masteryPct } as React.CSSProperties}
+                          >
+                            <div className="yc-bento-ring-inner">{masteryPct}%</div>
+                          </div>
+                          <div style={{ fontSize: '13px', fontWeight: 600, color: '#b6c7bc' }}>
+                            Topics mastered
+                          </div>
+                          {Boolean((profile as any)?.srsEnabled) && (
+                            <div style={{ fontSize: '11px', color: '#8fa698' }}>
+                              {(profile as any)?.averageRetention ?? 0}% retention
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="yc-bento-stack">
+                          <div
+                            className="yc-bento-stat yc-bento-stat--plum"
+                            onClick={() => { triggerNavStart(); router.push('/student/results'); }}
+                            title="Click to view detailed exam results"
+                          >
+                            <div className="yc-bento-stat-value" style={{ color: '#d2cde0' }}>
+                              {avgScore}%
+                            </div>
+                            <div className="yc-bento-stat-label" style={{ color: '#9f96b3' }}>
+                              Average marks
+                            </div>
+                          </div>
+
+                          <div
+                            className="yc-bento-stat"
+                            onClick={() => { triggerNavStart(); router.push('/student/learning'); }}
+                            title="Conducted topic practice completion"
+                          >
+                            <div className="yc-bento-stat-value">{effortPct}%</div>
+                            <div className="yc-bento-stat-label">Effort</div>
+                          </div>
+                        </div>
                       </div>
-                      <div style={{ fontSize: '11px', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                        Efforts %
+
+                      <div className="yc-bento-tiles">
+                        <Link href="/student/results" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--plum">
+                          <span className="yc-bento-tile-arrow">↗</span>
+                          <span>Results</span>
+                        </Link>
+                        <Link href="/student/attendance" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--sage">
+                          <span className="yc-bento-tile-arrow">↗</span>
+                          <span>Attendance</span>
+                        </Link>
+                        <Link href="/student/fees" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--terra">
+                          <span className="yc-bento-tile-arrow">↗</span>
+                          <span>Fees</span>
+                        </Link>
+                        <Link href="/student/learning" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--navy">
+                          <span className="yc-bento-tile-arrow">↗</span>
+                          <span>Practice</span>
+                        </Link>
                       </div>
-                    </div>
-                  </div>
-                </div>
+                    </>
+                  );
+                })()}
 
                 {/* CARD 2: Action Needed / All Clear Ledger */}
                 <div className={hasActionItems ? "card card-amber" : "card card-emerald"} style={{
