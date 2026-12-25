@@ -1,13 +1,17 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { db } from '@/lib/firebase/firestore';
 import { doc, getDoc } from 'firebase/firestore';
 import { isCurfewBypassed } from '@/lib/curfew';
+import ModernBottomNav from '@/components/common/ModernBottomNav';
 
 export default function ParentLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
+  const pathname = usePathname() || '';
+  const hideNav = /\/chat/.test(pathname);
   const [maintenance, setMaintenance] = useState<{ active: boolean; message: string } | null>(null);
 
   useEffect(() => {
@@ -75,5 +79,12 @@ export default function ParentLayout({ children }: { children: React.ReactNode }
     );
   }
 
-  return <>{children}</>;
+  return (
+    <>
+      <div className={hideNav ? undefined : 'yc-has-bottom-nav'} style={{ minHeight: '100vh' }}>
+        {children}
+      </div>
+      <ModernBottomNav role="parent" />
+    </>
+  );
 }

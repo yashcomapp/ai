@@ -1,0 +1,343 @@
+/* ============================================================
+   MODERN-OBSIDIAN.CSS — Matte Anti-Glare Dark Visual Layer
+   Zero-halation obsidian surfaces, soft rounded bento geometry,
+   and one-handed mobile ergonomics.
+   SAFE ROLLBACK: Remove this import from src/app/layout.tsx.
+   ============================================================ */
+
+:root,
+html[data-theme="dark"],
+html.dark {
+  /* Core Matte Obsidian surfaces */
+  --bg: #111318;
+  --bg-soft: #151820;
+  --bg-grad: #111318;
+  --surface: #181b23;
+  --surface-2: #1f232d;
+  --surface-3: #272c38;
+  --surface-popover: #1b1f28;
+  --surface-glass: rgba(24, 27, 35, 0.88);
+  --surface-tint: rgba(125, 165, 196, 0.04);
+
+  /* Low-glare hairline borders */
+  --border: rgba(255, 255, 255, 0.07);
+  --border-light: rgba(255, 255, 255, 0.05);
+  --border-glass: rgba(255, 255, 255, 0.09);
+  --border-popover: rgba(255, 255, 255, 0.11);
+
+  /* Zero-halation typography */
+  --text: #c4cbd6;
+  --text-2: #9ba5b5;
+  --text-secondary: #8f9aab;
+  --text-muted: #7c8798;
+  --text-faint: #5f697a;
+  --text-white: #cfd5df;
+  --text-on-primary: #d8e0eb;
+  --text-on-accent: #14171e;
+
+  /* Muted matte category & action tokens (zero neon glare) */
+  --primary: #263c5a;
+  --primary-hover: #2f496d;
+  --primary-dark: #1d2e47;
+  --primary-soft: rgba(93, 138, 168, 0.16);
+  --primary-ring: rgba(125, 165, 196, 0.32);
+  --secondary: #5d8aa8;
+
+  --accent: #7da5c4;
+  --accent-dark: #5d8aa8;
+  --accent-hover: #96b8d2;
+  --accent-grad: linear-gradient(145deg, #1d2e47, #263c5a);
+  --accent-soft: rgba(93, 138, 168, 0.14);
+  --accent-ring: rgba(125, 165, 196, 0.30);
+  --accent-tint: rgba(93, 138, 168, 0.05);
+  --accent-light: rgba(93, 138, 168, 0.09);
+
+  /* Semantic anti-glare accents */
+  --success: #5fa07b;
+  --success-bg: rgba(95, 160, 123, 0.13);
+  --warning: #c29b57;
+  --warning-bg: rgba(194, 155, 87, 0.13);
+  --danger: #c47e6e;
+  --danger-muted: #b07466;
+  --danger-bg: rgba(196, 126, 110, 0.13);
+  --danger-border: rgba(196, 126, 110, 0.25);
+  --info: #5d8aa8;
+  --info-bg: rgba(93, 138, 168, 0.13);
+  --purple: #9a86ba;
+  --purple-bg: rgba(154, 134, 186, 0.13);
+
+  /* Matte tinted bento tokens (opt-in / subtle) */
+  --yc-hero-bg: #1d2e47;
+  --yc-hero-bg-2: #263c5a;
+  --yc-sage-bg: #1c2822;
+  --yc-plum-bg: #231f2e;
+  --yc-terra-bg: #2b211e;
+  --yc-nav-bg: #1b1f28;
+  --yc-nav-active-bg: #2c3444;
+  --yc-nav-active-text: #d0d7e2;
+
+  /* Review & scorecard matte surfaces */
+  --review-card-bg: #181b23;
+  --review-card-border: rgba(255, 255, 255, 0.07);
+  --review-option-bg: #1f232d;
+  --review-option-border: rgba(255, 255, 255, 0.07);
+
+  /* Balanced modern radii */
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius: 22px;
+  --radius-lg: 26px;
+
+  /* Typography (Next.js 14 built-in Inter + clean system sans fallback) */
+  --font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-family);
+  -webkit-font-smoothing: antialiased;
+}
+
+h1, h2, h3, .brand, .stat-value {
+  letter-spacing: -0.025em;
+}
+
+/* Soft matte card elevation (zero harsh glow or thick borders) */
+.card,
+.stat-card,
+.form-card,
+.detail-card,
+.profile-card,
+.subject-card,
+.journey-card,
+.parent-snap-card,
+.exam-listing-card,
+.practice-listing-card,
+.modern-listing-card,
+.table-container,
+.modal-content {
+  background: var(--surface);
+  border-color: var(--border);
+  border-radius: 22px;
+  box-shadow: none;
+}
+
+.stat-item,
+.template-card {
+  border-radius: 18px;
+}
+
+/* Header polish across all roles */
+.page-header,
+.page-header.glass {
+  background: rgba(17, 19, 24, 0.92);
+  border-bottom: 1px solid var(--border-light);
+  backdrop-filter: blur(10px);
+}
+
+.page-header-btn {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 999px !important;
+}
+
+.brand {
+  color: var(--text-white);
+  font-weight: 600;
+}
+
+/* Calm pill controls & active states (no stark white glare) */
+.btn,
+.tab-btn,
+.filter-chip,
+.period-btn,
+.pill-btn,
+.badge,
+.status-badge,
+.chip {
+  border-radius: 999px;
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: var(--text-on-primary);
+  border-color: rgba(125, 165, 196, 0.22);
+}
+
+.btn-primary:hover:not(:disabled) {
+  background: var(--primary-hover);
+}
+
+.btn-secondary {
+  background: var(--surface-2);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.tab-btn.active,
+.test-type-tab.active,
+.nav-item.active {
+  background: var(--yc-nav-active-bg) !important;
+  color: var(--yc-nav-active-text) !important;
+  border-color: rgba(255, 255, 255, 0.09) !important;
+}
+
+/* Segmented tab bars */
+.tabs-container,
+.test-type-tabs,
+.review-tabs,
+.outcome-tabs {
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: 999px;
+  padding: 4px;
+  gap: 4px;
+}
+
+.tabs-container .tab-btn,
+.test-type-tabs .test-type-tab,
+.review-tabs .tab-btn,
+.outcome-tabs > * {
+  border-radius: 999px;
+  border-color: transparent;
+}
+
+/* Clean rounded tables — keeps Admin density compact */
+.table-container {
+  overflow-x: auto;
+}
+
+.data-table th,
+.data-table td {
+  border-color: var(--border-light);
+}
+
+/* Subtle subject / chapter accordion cards for Student & Parent Learn */
+.subject-group {
+  background: var(--surface) !important;
+  border: 1px solid var(--border) !important;
+  border-radius: 22px !important;
+  overflow: hidden;
+}
+
+.chapter-group {
+  background: var(--surface-2) !important;
+  border: 1px solid var(--border-light) !important;
+  border-radius: 16px !important;
+}
+
+.subject-progress-bar,
+.chapter-progress-bar {
+  height: 8px !important;
+  border-radius: 999px !important;
+  background: var(--surface-3) !important;
+}
+
+/* Calmer practice & exam options (zero hover jump, matte blue active state) */
+.option {
+  border-radius: 18px !important;
+  background: var(--surface-2) !important;
+  border: 1.5px solid var(--border) !important;
+}
+
+.option:hover {
+  transform: none !important;
+  border-color: rgba(125, 165, 196, 0.35) !important;
+}
+
+.option:has(input:checked) {
+  background: #213552 !important;
+  border-color: #5a82ad !important;
+  color: #d6e2ee !important;
+}
+
+/* Soft focus ring for keyboard accessibility */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Floating Matte Obsidian Bottom Navigation (Student & Parent) */
+.yc-bottom-nav {
+  position: fixed;
+  z-index: 90;
+  left: 14px;
+  right: 14px;
+  bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  max-width: 440px;
+  margin: 0 auto;
+  height: 62px;
+  padding: 6px;
+  border-radius: 31px;
+  background: rgba(27, 31, 40, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.yc-bottom-nav-item {
+  flex: 1;
+  height: 100%;
+  border-radius: 25px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.16s ease, color 0.16s ease, flex 0.16s ease;
+  white-space: nowrap;
+}
+
+.yc-bottom-nav-item:hover {
+  color: var(--text-white);
+}
+
+.yc-bottom-nav-item[aria-current="page"] {
+  flex: 1.55;
+  background: var(--yc-nav-active-bg);
+  color: var(--yc-nav-active-text);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+/* Safe padding spacer so bottom nav never overlaps last card or modal trigger */
+.yc-has-bottom-nav {
+  padding-bottom: 92px !important;
+}
+
+/* Slightly tighter radii & padding on compact Android phones (< 400px) */
+@media (max-width: 400px) {
+  .card,
+  .stat-card,
+  .subject-group {
+    border-radius: 18px;
+  }
+
+  .yc-bottom-nav {
+    left: 10px;
+    right: 10px;
+    height: 58px;
+  }
+
+  .yc-bottom-nav-item {
+    font-size: 12.5px;
+  }
+}
+
+/* Print safety */
+@media print {
+  .yc-bottom-nav {
+    display: none !important;
+  }
+
+  .yc-has-bottom-nav {
+    padding-bottom: 0 !important;
+  }
+}

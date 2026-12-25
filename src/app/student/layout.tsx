@@ -13,6 +13,7 @@ import { isStudentBlockedByCurfew, isCurfewBypassed } from '@/lib/curfew';
 import TopBarChatButton from '@/components/chat/TopBarChatButton';
 import { useUnreadChatCount } from '@/hooks/useUnreadChatCount';
 import { triggerNavStart } from '@/components/NavigationProgressBar';
+import ModernBottomNav from '@/components/common/ModernBottomNav';
 
 export default function StudentLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || '';
@@ -294,9 +295,10 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
       </header>
 
       {/* Children workspace content */}
-      <div style={{ flex: 1, display: 'flex', flexDirection: 'column', paddingBottom: '40px' }}>
+      <div className={/\/take-(subjective-)?exam|\/topic|\/chat/.test(pathname) ? undefined : 'yc-has-bottom-nav'} style={{ flex: 1, display: 'flex', flexDirection: 'column', paddingBottom: '40px' }}>
         {children}
       </div>
+      <ModernBottomNav role="student" />
     </div>
   );
 }
