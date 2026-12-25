@@ -160,14 +160,17 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         }
       `}</style>
 
-      {/* Minimal Anti-Glare Top Header (Logo · Timer · Bell · Settings) */}
+      {/* Seamless Borderless Floating Header (matches modern bento language) */}
       <header className="page-header" style={{ 
-        padding: '10px 16px', 
+        padding: '12px 16px 4px', 
         display: 'flex', 
         justifyContent: 'space-between', 
         alignItems: 'center', 
-        borderBottom: '1px solid var(--border-light)',
-        background: 'var(--bg)',
+        maxWidth: '1000px',
+        width: '100%',
+        margin: '0 auto',
+        borderBottom: 'none',
+        background: 'transparent',
         zIndex: 100
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>

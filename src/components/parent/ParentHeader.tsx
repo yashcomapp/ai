@@ -23,12 +23,15 @@ export const ParentHeader = React.memo(function ParentHeader({
 
   return (
     <div className="page-header" style={{ 
-      padding: '10px 16px', 
+      padding: '12px 16px 4px', 
       display: 'flex', 
       justifyContent: 'space-between', 
       alignItems: 'center', 
-      borderBottom: '1px solid var(--border-light)',
-      background: 'var(--bg)'
+      maxWidth: '1000px',
+      width: '100%',
+      margin: '0 auto',
+      borderBottom: 'none',
+      background: 'transparent'
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
         <div 
