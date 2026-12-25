@@ -33,6 +33,15 @@ export default function StudentSelfReflectionModal({
 
   useMathRender([reviewData, filterTab]);
 
+  // Prevent background page scroll from hijacking touch scroll inside the modal
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, []);
+
   useEffect(() => {
     if (!examId || !firebaseUser) return;
     let isMounted = true;
@@ -152,36 +161,38 @@ export default function StudentSelfReflectionModal({
     <div style={{
       position: 'fixed',
       inset: 0,
-      background: 'rgba(0, 0, 0, 0.75)',
+      background: 'rgba(0, 0, 0, 0.78)',
       backdropFilter: 'blur(6px)',
       WebkitBackdropFilter: 'blur(6px)',
       zIndex: 25000,
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
-      padding: '20px'
+      padding: '12px',
+      overflow: 'hidden',
+      overscrollBehavior: 'contain'
     }}>
       <div style={{
         background: 'var(--surface)',
         border: '1px solid var(--border-light)',
-        borderRadius: '16px',
+        borderRadius: '18px',
         maxWidth: '820px',
         width: '100%',
-        height: 'fit-content',
-        maxHeight: '90vh',
+        maxHeight: '90dvh',
         display: 'flex',
         flexDirection: 'column',
-        overflowY: 'hidden',
+        overflow: 'hidden',
         boxShadow: 'var(--shadow-xl)'
       }}>
         {/* Header */}
         <div style={{
-          padding: '16px 24px',
+          padding: '14px 18px',
           borderBottom: '1px solid var(--border-light)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          background: 'var(--surface-2)'
+          background: 'var(--surface-2)',
+          flexShrink: 0
         }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <span style={{ fontSize: '20px' }}>📝</span>
@@ -210,7 +221,15 @@ export default function StudentSelfReflectionModal({
         </div>
 
         {/* Modal Body */}
-        <div style={{ padding: '20px 24px', overflowY: 'auto', flex: 1 }}>
+        <div style={{
+          padding: '16px 18px',
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          flex: '1 1 auto',
+          minHeight: 0,
+          WebkitOverflowScrolling: 'touch',
+          overscrollBehavior: 'contain'
+        }}>
           {loading ? (
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: '50px 0', gap: '12px' }}>
               <div className="spinner"></div>
@@ -383,7 +402,7 @@ export default function StudentSelfReflectionModal({
                             Select your error reason:
                           </span>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                            <div style={{ display: 'flex', gap: '6px' }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                               {['Reading Errors', 'Time Management', 'Over-Thinking'].map(reason => {
                                 const isSelected = selectedReasons[qItem.globalIdx] === reason;
                                 return (
@@ -392,9 +411,9 @@ export default function StudentSelfReflectionModal({
                                     type="button"
                                     onClick={() => setSelectedReasons(prev => ({ ...prev, [qItem.globalIdx]: reason }))}
                                     style={{
-                                      flex: 1,
-                                      padding: '6px 4px',
-                                      fontSize: '10.5px',
+                                      flex: '1 1 95px',
+                                      padding: '8px 6px',
+                                      fontSize: '11px',
                                       borderRadius: 'var(--radius-sm)',
                                       border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border-light)',
                                       background: isSelected ? 'var(--accent-soft)' : 'var(--surface)',
@@ -408,7 +427,7 @@ export default function StudentSelfReflectionModal({
                                 );
                               })}
                             </div>
-                            <div style={{ display: 'flex', gap: '6px' }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
                               {['Calculation / Slip', 'Need Concept Revision', 'Other'].map(reason => {
                                 const isSelected = selectedReasons[qItem.globalIdx] === reason;
                                 return (
@@ -417,9 +436,9 @@ export default function StudentSelfReflectionModal({
                                     type="button"
                                     onClick={() => setSelectedReasons(prev => ({ ...prev, [qItem.globalIdx]: reason }))}
                                     style={{
-                                      flex: 1,
-                                      padding: '6px 4px',
-                                      fontSize: '10.5px',
+                                      flex: '1 1 95px',
+                                      padding: '8px 6px',
+                                      fontSize: '11px',
                                       borderRadius: 'var(--radius-sm)',
                                       border: isSelected ? '1px solid var(--accent)' : '1px solid var(--border-light)',
                                       background: isSelected ? 'var(--accent-soft)' : 'var(--surface)',
@@ -512,7 +531,7 @@ export default function StudentSelfReflectionModal({
 
         {/* Footer & Submit Action */}
         {!loading && !error && totalToReview > 0 && (
-          <div style={{ padding: '14px 24px', borderTop: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '8px', background: 'var(--surface-2)' }}>
+          <div style={{ padding: '12px 18px', borderTop: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '8px', background: 'var(--surface-2)', flexShrink: 0 }}>
             <div style={{
               padding: '8px 12px',
               fontSize: '12px',
