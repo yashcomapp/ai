@@ -18,90 +18,61 @@ export const LearningStatusBar: React.FC<LearningStatusBarProps> = React.memo(({
 }) => {
   const completionPercent = totalConducted > 0 ? Math.round((masteredCount / totalConducted) * 100) : 0;
   const practicedPercent = totalConducted > 0 && practicedCount !== undefined ? Math.round((practicedCount / totalConducted) * 100) : 0;
-  const isAllExhausted = totalConducted > 0 && masteredCount === totalConducted;
+  const segCount = 7;
+  const masteredSegs = Math.round((completionPercent / 100) * segCount);
+  const practicedSegs = Math.round((practicedPercent / 100) * segCount);
 
   return (
-    <div style={{
-      background: isAllExhausted 
-        ? 'linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(56, 189, 248, 0.12))' 
-        : 'var(--surface)',
-      border: `1px solid ${isAllExhausted ? 'rgba(52, 211, 153, 0.4)' : 'var(--border-light)'}`,
-      borderRadius: 'var(--radius)',
-      padding: '10px 14px',
-      marginBottom: '12px',
-      display: 'flex',
-      flexWrap: 'wrap',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      gap: '12px'
-    }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap' }}>
-        {practicedCount !== undefined ? (
-          <>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
-              <span style={{ color: 'var(--text-muted)' }}>🔄 Practiced:</span>
-              <span style={{ color: 'var(--text)', fontWeight: 800 }}>
-                {practicedCount} / {totalConducted}
-              </span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                ({practicedPercent}%)
-              </span>
-            </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '12px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: practicedCount !== undefined ? '1fr 1fr' : '1fr', gap: '10px' }}>
+        <div style={{
+          background: 'var(--yc-sage-bg)',
+          border: '1px solid rgba(95, 160, 123, 0.18)',
+          borderRadius: '22px',
+          padding: '14px 16px',
+        }}>
+          <div style={{ fontSize: '26px', fontWeight: 600, color: '#cddbd2', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+            {completionPercent}%
+          </div>
+          <div style={{ fontSize: '12px', color: '#8fa698', marginTop: '3px', fontWeight: 500 }}>
+            Mastered · {masteredCount}/{totalConducted}
+          </div>
+        </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
-              <span style={{ color: 'var(--text-muted)' }}>🏆 Mastered:</span>
-              <span style={{ color: isAllExhausted ? 'var(--success)' : 'var(--accent)', fontWeight: 800 }}>
-                {masteredCount} / {totalConducted}
-              </span>
-              <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>
-                ({completionPercent}%)
-              </span>
+        {practicedCount !== undefined && (
+          <div style={{
+            background: 'var(--yc-hero-bg)',
+            border: '1px solid rgba(125, 165, 196, 0.18)',
+            borderRadius: '22px',
+            padding: '14px 16px',
+          }}>
+            <div style={{ fontSize: '26px', fontWeight: 600, color: '#d2dce8', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+              {practicedPercent}%
             </div>
-          </>
-        ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap' }}>
-            <span style={{ color: 'var(--text-muted)', fontWeight: 800 }}>Status:</span>
-            <span style={{ color: isAllExhausted ? 'var(--success)' : 'var(--accent)', fontWeight: 800 }}>
-              {masteredCount} / {totalConducted} Topics Done
-            </span>
-            <span style={{ fontSize: '11px', color: 'var(--text-muted)', fontWeight: 600 }}>
-              ({completionPercent}%)
-            </span>
+            <div style={{ fontSize: '12px', color: '#9bb0c9', marginTop: '3px', fontWeight: 500 }}>
+              Practiced · {practicedCount}/{totalConducted}
+            </div>
           </div>
         )}
       </div>
 
-      <div style={{ flex: '1', minWidth: '120px', maxWidth: '200px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-        <div style={{ flex: '1', height: '7px', background: 'var(--surface-2)', borderRadius: '4px', overflow: 'hidden', position: 'relative' }}>
-          {practicedCount !== undefined && (
-            <div 
-              style={{ 
-                position: 'absolute', 
-                top: 0, 
-                left: 0, 
-                width: `${practicedPercent}%`, 
-                height: '100%', 
-                background: 'rgba(59, 130, 246, 0.4)', 
-                borderRadius: '4px',
-                transition: 'width 0.3s ease'
-              }} 
-              title={`Practiced: ${practicedPercent}%`} 
-            />
-          )}
-          <div 
-            style={{ 
-              position: 'absolute', 
-              top: 0, 
-              left: 0, 
-              width: `${completionPercent}%`, 
-              height: '100%', 
-              background: isAllExhausted ? 'var(--success)' : 'var(--accent)', 
-              borderRadius: '4px', 
-              transition: 'width 0.3s ease' 
-            }} 
-            title={`Mastered: ${completionPercent}%`} 
+      {/* Segmented Matte Progress Track (matches ModernLearn preview) */}
+      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${segCount}, 1fr)`, gap: '5px', padding: '0 2px' }}>
+        {Array.from({ length: segCount }).map((_, idx) => (
+          <div
+            key={idx}
+            style={{
+              height: '7px',
+              borderRadius: '999px',
+              background: idx < masteredSegs
+                ? '#5fa07b'
+                : idx < practicedSegs
+                  ? '#5d8aa8'
+                  : 'var(--surface-3)',
+              transition: 'background-color 0.25s ease',
+            }}
           />
-        </div>
+        ))}
       </div>
     </div>
   );
@@ -128,93 +99,63 @@ export const LearningTabControls: React.FC<LearningTabControlsProps> = React.mem
   onSelectTab,
   counts
 }) => {
+  const tabs: { key: LearningTabControlsProps['activeTab']; label: string; count?: number }[] = [
+    ...(counts.all !== undefined ? [{ key: 'all' as const, label: 'All', count: counts.all }] : []),
+    { key: 'needsAttention', label: 'Focus', count: counts.needsAttention },
+    { key: 'continuePractice', label: 'Practice', count: counts.continuePractice },
+    { key: 'mastered', label: 'Mastered', count: counts.mastered },
+  ];
+
   return (
-    <div className="review-tabs" style={{ display: 'flex', gap: '6px', marginBottom: '10px', borderBottom: 'none' }}>
-      {counts.all !== undefined && (
-        <button 
-          className={`tab-btn ${activeTab === 'all' ? 'active' : ''}`} 
-          onClick={() => onSelectTab('all')}
-          style={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '8px 4px',
-            borderBottom: activeTab === 'all' ? '2px solid var(--accent)' : '2px solid transparent'
-          }}
-        >
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', fontSize: '13px', fontWeight: 700 }}>
-            <span>📋</span><span>All</span>
-          </span>
-          <span className="tab-count" style={{ marginTop: '4px', marginInline: 'auto' }}>
-            {counts.all}
-          </span>
-        </button>
-      )}
-
-      <button 
-        className={`tab-btn ${activeTab === 'needsAttention' ? 'active' : ''}`} 
-        onClick={() => onSelectTab('needsAttention')}
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '8px 4px',
-          borderBottom: activeTab === 'needsAttention' ? '2px solid var(--accent)' : '2px solid transparent'
-        }}
-      >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', fontSize: '13px', fontWeight: 700 }}>
-          <span>🚨</span><span>Focus</span>
-        </span>
-        <span className="tab-count" style={{ marginTop: '4px', marginInline: 'auto' }}>
-          {counts.needsAttention}
-        </span>
-      </button>
-
-      <button 
-        className={`tab-btn ${activeTab === 'continuePractice' ? 'active' : ''}`} 
-        onClick={() => onSelectTab('continuePractice')}
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '8px 4px',
-          borderBottom: activeTab === 'continuePractice' ? '2px solid var(--accent)' : '2px solid transparent'
-        }}
-      >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', fontSize: '13px', fontWeight: 700 }}>
-          <span>🔄</span><span>Practice</span>
-        </span>
-        <span className="tab-count" style={{ marginTop: '4px', marginInline: 'auto' }}>
-          {counts.continuePractice}
-        </span>
-      </button>
-
-      <button 
-        className={`tab-btn ${activeTab === 'mastered' ? 'active' : ''}`} 
-        onClick={() => onSelectTab('mastered')}
-        style={{
-          flex: 1,
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          padding: '8px 4px',
-          borderBottom: activeTab === 'mastered' ? '2px solid var(--accent)' : '2px solid transparent'
-        }}
-      >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap', fontSize: '13px', fontWeight: 700 }}>
-          <span>🏆</span><span>Mastered</span>
-        </span>
-        <span className="tab-count" style={{ marginTop: '4px', marginInline: 'auto' }}>
-          {counts.mastered}
-        </span>
-      </button>
+    <div style={{
+      display: 'flex',
+      gap: '6px',
+      marginBottom: '12px',
+      overflowX: 'auto',
+      padding: '4px',
+      borderRadius: '999px',
+      background: 'var(--surface)',
+      border: '1px solid var(--border)',
+    }}>
+      {tabs.map((tab) => {
+        const isActive = activeTab === tab.key;
+        return (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => onSelectTab(tab.key)}
+            style={{
+              flex: 1,
+              minWidth: '72px',
+              padding: '9px 10px',
+              borderRadius: '999px',
+              border: isActive ? '1px solid rgba(255,255,255,0.09)' : '1px solid transparent',
+              background: isActive ? 'var(--yc-nav-active-bg)' : 'transparent',
+              color: isActive ? 'var(--text-white)' : 'var(--text-muted)',
+              fontSize: '12.5px',
+              fontWeight: 600,
+              cursor: 'pointer',
+              whiteSpace: 'nowrap',
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '5px',
+              transition: 'background-color 0.15s ease, color 0.15s ease',
+            }}
+          >
+            <span>{tab.label}</span>
+            <span style={{
+              fontSize: '11px',
+              padding: '1px 6px',
+              borderRadius: '999px',
+              background: isActive ? 'rgba(255,255,255,0.12)' : 'var(--surface-2)',
+              color: isActive ? 'var(--text-white)' : 'var(--text-muted)',
+            }}>
+              {tab.count}
+            </span>
+          </button>
+        );
+      })}
     </div>
   );
 });
