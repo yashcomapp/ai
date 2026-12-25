@@ -741,24 +741,62 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                         </div>
                       </div>
 
-                      <div className="yc-bento-tiles">
-                        <Link href="/student/attendance" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--sage">
-                          <span className="yc-bento-tile-arrow">↗</span>
-                          <span>Attendance ({attendanceRate})</span>
-                        </Link>
-                        <Link href="/exam-register" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--navy">
-                          <span className="yc-bento-tile-arrow">↗</span>
-                          <span>Exam Register</span>
-                        </Link>
-                        <Link href="/student/fees" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--terra">
-                          <span className="yc-bento-tile-arrow">↗</span>
-                          <span>Fees &amp; Dues</span>
-                        </Link>
-                        <Link href="/student/chat" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--plum">
-                          <span className="yc-bento-tile-arrow">↗</span>
-                          <span>Class WhatsApp</span>
-                        </Link>
-                      </div>
+                      {/* Next Upcoming / Live Exam Row (matches screenshot rhythm) */}
+                      {(() => {
+                        const nextExam =
+                          exams.pendingObjectiveExams[0] ||
+                          exams.pendingSubjectiveExams[0] ||
+                          exams.scheduledObjectiveExams[0] ||
+                          exams.scheduledSubjectiveExams[0] ||
+                          exams.pendingEntranceExams?.[0] ||
+                          exams.scheduledEntranceExams?.[0];
+                        if (!nextExam) return null;
+                        const dt = nextExam.startAt ? new Date(nextExam.startAt) : null;
+                        const dayStr = dt && !isNaN(dt.getTime())
+                          ? dt.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit' })
+                          : 'LIVE';
+                        const monStr = dt && !isNaN(dt.getTime())
+                          ? dt.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', month: 'short' })
+                          : 'NOW';
+                        const timeStr = dt && !isNaN(dt.getTime())
+                          ? dt.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', hour: '2-digit', minute: '2-digit' })
+                          : 'Available now';
+                        return (
+                          <div
+                            onClick={() => {
+                              const el = document.getElementById('exams');
+                              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            }}
+                            style={{
+                              background: 'var(--surface)',
+                              border: '1px solid var(--border)',
+                              borderRadius: '22px',
+                              padding: '14px 16px',
+                              marginBottom: '10px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '14px',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <div style={{ textAlign: 'center', minWidth: '40px', flexShrink: 0 }}>
+                              <div style={{ fontSize: '20px', fontWeight: 600, color: 'var(--text-white)', lineHeight: 1 }}>{dayStr}</div>
+                              <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '3px', textTransform: 'uppercase' }}>{monStr}</div>
+                            </div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div style={{ fontSize: '14.5px', fontWeight: 600, color: 'var(--text-white)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                {nextExam.name}
+                              </div>
+                              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                                {timeStr}{nextExam.subject ? ` · ${nextExam.subject}` : ''}
+                              </div>
+                            </div>
+                            <span style={{ width: '36px', height: '36px', borderRadius: '50%', background: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.06)', display: 'grid', placeItems: 'center', color: 'var(--text-white)', flexShrink: 0, fontSize: '14px' }}>
+                              ↗
+                            </span>
+                          </div>
+                        );
+                      })()}
                     </>
                   );
                 })()}

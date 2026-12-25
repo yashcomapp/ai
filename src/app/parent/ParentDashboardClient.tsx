@@ -342,6 +342,56 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
           />
         )}
 
+        {/* Inline Fee Summary Card (matches screenshot rhythm; 100% live fee data) */}
+        {(() => {
+          const fee = (data as any)?.feeRecord;
+          const outstanding = typeof fee?.outstandingAmount === 'number' ? fee.outstandingAmount : null;
+          const hasOverdue = Boolean(fee?.hasOverdueInstallment);
+          const childQuery = selectedChildCode ? `?studentCode=${encodeURIComponent(selectedChildCode)}` : '';
+          if (outstanding === null) return null;
+          return (
+            <div
+              style={{
+                background: hasOverdue ? 'var(--yc-terra-bg)' : 'var(--surface)',
+                border: `1px solid ${hasOverdue ? 'rgba(196, 126, 110, 0.24)' : 'var(--border)'}`,
+                borderRadius: '22px',
+                padding: '15px 18px',
+                marginTop: '10px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '12px',
+              }}
+            >
+              <div>
+                <div style={{ fontSize: '22px', fontWeight: 600, color: hasOverdue ? '#dfd0cb' : 'var(--text-white)', letterSpacing: '-0.02em', lineHeight: 1.1 }}>
+                  ₹{outstanding.toLocaleString('en-IN')}
+                </div>
+                <div style={{ fontSize: '12px', color: hasOverdue ? '#b5948a' : 'var(--text-muted)', marginTop: '3px' }}>
+                  {outstanding === 0 ? 'All fees paid' : hasOverdue ? 'Overdue fee balance' : 'Outstanding balance'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push(`/parent/fees${childQuery}`)}
+                style={{
+                  background: '#263c5a',
+                  color: '#cfdbe8',
+                  border: '1px solid rgba(125,165,196,0.22)',
+                  borderRadius: '999px',
+                  padding: '9px 18px',
+                  fontSize: '13px',
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                View fee
+              </button>
+            </div>
+          );
+        })()}
+
         {/* Modern Matte Obsidian Bento Glance (always visible on Home, matching Student Home) */}
         {(() => {
           const snap = data?.snapshot;
