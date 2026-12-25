@@ -709,11 +709,6 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                           <div style={{ fontSize: '13px', fontWeight: 600, color: '#b6c7bc' }}>
                             Topics mastered
                           </div>
-                          {Boolean((profile as any)?.srsEnabled) && (
-                            <div style={{ fontSize: '11px', color: '#8fa698' }}>
-                              {(profile as any)?.averageRetention ?? 0}% retention
-                            </div>
-                          )}
                         </div>
 
                         <div className="yc-bento-stack">

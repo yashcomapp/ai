@@ -334,13 +334,167 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
           onSelectChild={setSelectedChildCode}
         />
 
-        {/* HERO: Equal 50/50 SQ & PQ + Today's Live Class Notes + 9:20-10:20 PM IST Camera Check-In */}
-        {selectedChildCode && firebaseUser && (
-          <ParentDailyLoopCard
-            studentCode={selectedChildCode}
-            firebaseUser={firebaseUser}
-          />
-        )}
+        {/* Clean 2-Line Headline (matches ui-preview rhythm) */}
+        {(() => {
+          const activeChild = children.find(c => c.studentCode === selectedChildCode) || children[0];
+          const childFirst = (activeChild?.name || 'Student').split(' ')[0];
+          const lqVal = Math.round(data?.snapshot?.lqScore ?? data?.snapshot?.overallMastery ?? 0);
+          const headlineSub =
+            pendingReviews.length > 0
+              ? `${pendingReviews.length} review${pendingReviews.length === 1 ? '' : 's'} need attention.`
+              : lqVal >= 80
+                ? 'Mastery is strong & steady.'
+                : 'Keep daily practice going.';
+          return (
+            <h1 style={{
+              margin: '2px 0 12px',
+              fontSize: 'clamp(1.45rem, 5vw, 1.8rem)',
+              fontWeight: 600,
+              lineHeight: 1.18,
+              color: 'var(--text-white)',
+              letterSpacing: '-0.025em',
+            }}>
+              {childFirst}&apos;s daily snapshot.<br />
+              <span style={{ color: 'var(--text-2)' }}>{headlineSub}</span>
+            </h1>
+          );
+        })()}
+
+        {/* Illustrated Plum Check-in Hero Card (matches ui-preview; opens real Daily Loop below) */}
+        <div style={{
+          position: 'relative',
+          overflow: 'hidden',
+          borderRadius: '26px',
+          padding: '20px',
+          minHeight: '176px',
+          marginBottom: '12px',
+          background: 'var(--yc-plum-bg)',
+          border: '1px solid rgba(154,134,186,0.18)',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          gap: '14px',
+        }}>
+          <svg
+            width="180"
+            height="190"
+            viewBox="0 0 180 190"
+            aria-hidden="true"
+            style={{ position: 'absolute', right: 0, bottom: 0, pointerEvents: 'none' }}
+          >
+            <circle cx="140" cy="130" r="105" fill="rgba(154,134,186,0.08)" />
+            <circle cx="90" cy="96" r="22" fill="#6d5d91" />
+            <path d="M48 190a42 42 0 0 1 84 0" fill="#5e507e" />
+            <circle cx="144" cy="122" r="18" fill="#b47b6c" />
+            <path d="M108 190a36 36 0 0 1 72 0" fill="#9c6a5d" />
+          </svg>
+          <div style={{ position: 'relative' }}>
+            <div style={{ fontSize: '13.5px', color: '#aca2c2', fontWeight: 500 }}>Tonight&apos;s check-in</div>
+            <div style={{ fontSize: '36px', fontWeight: 600, color: '#d6d0e3', letterSpacing: '-0.03em', marginTop: '4px', lineHeight: 1.05 }}>
+              9:20 PM
+            </div>
+            <div style={{ fontSize: '13px', color: '#9b91b0', marginTop: '4px' }}>Closes at 10:20 PM IST</div>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              const el = document.getElementById('parent-daily-loop');
+              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }}
+            style={{
+              position: 'relative',
+              background: '#2f3545',
+              color: '#cfd5df',
+              border: '1px solid rgba(255,255,255,0.09)',
+              borderRadius: '999px',
+              padding: '10px 20px',
+              width: 'fit-content',
+              fontSize: '13.5px',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Get ready
+          </button>
+        </div>
+
+        {/* 2-Column Balanced Bento Metrics (matches ui-preview: Sage Attendance + Charcoal Mastery) */}
+        {(() => {
+          const snap = data?.snapshot;
+          const attRate = (data as any)?.stats?.attendanceRate !== undefined
+            ? Math.round((data as any).stats.attendanceRate)
+            : ((data as any)?.profile?.attendanceRate !== undefined
+              ? Math.round((data as any).profile.attendanceRate)
+              : 100);
+          const lqScore = snap ? Math.round(snap.lqScore ?? snap.overallMastery ?? 0) : 0;
+          const avgExamScore = snap ? Math.round(snap.avgScore || 0) : 0;
+          const childQuery = selectedChildCode ? `?studentCode=${encodeURIComponent(selectedChildCode)}` : '';
+          const filledSegs = Math.max(0, Math.min(6, Math.round((lqScore / 100) * 6)));
+          return (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+              <div
+                onClick={() => router.push(`/parent/attendance${childQuery}`)}
+                style={{
+                  background: 'var(--yc-sage-bg)',
+                  border: '1px solid rgba(95,160,123,0.18)',
+                  borderRadius: '24px',
+                  padding: '16px',
+                  cursor: 'pointer',
+                }}
+              >
+                <div style={{ fontSize: '30px', fontWeight: 600, color: '#cddbd2', letterSpacing: '-0.03em', lineHeight: 1.05 }}>{attRate}%</div>
+                <div style={{ fontSize: '13px', color: '#8fa698', marginTop: '3px' }}>Attendance</div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '14px' }}>
+                  {['S', 'M', 'T', 'W', 'T', 'F'].map((d, idx) => (
+                    <div key={idx} style={{ textAlign: 'center' }}>
+                      <div style={{ width: '8px', height: '28px', borderRadius: '99px', background: idx === 5 ? '#3a5245' : '#5fa07b' }} />
+                      <div style={{ fontSize: '10.5px', color: '#8fa698', marginTop: '4px' }}>{d}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div
+                onClick={() => router.push(`/parent/learning${childQuery}`)}
+                style={{
+                  background: 'var(--surface)',
+                  border: '1px solid var(--border)',
+                  borderRadius: '24px',
+                  padding: '16px',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '30px', fontWeight: 600, color: 'var(--text-white)', letterSpacing: '-0.03em', lineHeight: 1.05 }}>{lqScore}%</div>
+                  <div style={{ fontSize: '13px', color: 'var(--text-muted)', marginTop: '3px' }}>Topic mastery</div>
+                </div>
+                <div>
+                  <div style={{ display: 'flex', gap: '5px', marginTop: '18px' }}>
+                    {[0, 1, 2, 3, 4, 5].map((i) => (
+                      <span key={i} style={{ flex: 1, height: '9px', borderRadius: '99px', background: i < filledSegs ? 'var(--info)' : 'var(--surface-3)' }} />
+                    ))}
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '10px' }}>
+                    Avg marks: {avgExamScore}%
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* HERO: Real Live SQ/PQ + Today's Live Class Notes + 9:20-10:20 PM IST Camera Check-In */}
+        <div id="parent-daily-loop" style={{ scrollMarginTop: '20px' }}>
+          {selectedChildCode && firebaseUser && (
+            <ParentDailyLoopCard
+              studentCode={selectedChildCode}
+              firebaseUser={firebaseUser}
+            />
+          )}
+        </div>
 
         {/* Inline Fee Summary Card (matches screenshot rhythm; 100% live fee data) */}
         {(() => {
@@ -391,66 +545,6 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
             </div>
           );
         })()}
-
-        {/* Modern Matte Obsidian Bento Glance (always visible on Home, matching Student Home) */}
-        {(() => {
-          const snap = data?.snapshot;
-          const avgExamScore = snap ? Math.round(snap.avgScore || 0) : 0;
-          const lqScore = snap ? Math.round(snap.lqScore ?? snap.overallMastery ?? 0) : 0;
-          const effortsScore = snap ? Math.round(snap.effortsPercent ?? 0) : 0;
-          const retentionScore = snap?.averageRetention ?? (data as any)?.srsStats?.retentionScore ?? 0;
-          const childQuery = selectedChildCode ? `?studentCode=${encodeURIComponent(selectedChildCode)}` : '';
-          return (
-            <div className="yc-bento-grid" style={{ marginTop: '10px' }}>
-              <div
-                className="yc-bento-ring-card"
-                onClick={() => router.push(`/parent/learning${childQuery}`)}
-                title="View Topic Mastery & Learning OS"
-              >
-                <div className="yc-bento-ring" style={{ '--p': lqScore } as React.CSSProperties}>
-                  <div className="yc-bento-ring-inner">{lqScore}%</div>
-                </div>
-                <div style={{ fontSize: '13px', fontWeight: 600, color: '#b6c7bc' }}>
-                  Topic Mastery
-                </div>
-                <div style={{ fontSize: '11px', color: '#8fa698' }}>
-                  {retentionScore}% retention
-                </div>
-              </div>
-
-              <div className="yc-bento-stack">
-                <div
-                  className="yc-bento-stat yc-bento-stat--plum"
-                  onClick={() => router.push(`/parent/review?child=${encodeURIComponent(selectedChildCode || '')}`)}
-                  title="View detailed exam reviews"
-                >
-                  <div className="yc-bento-stat-value" style={{ color: '#d2cde0' }}>
-                    {avgExamScore}%
-                  </div>
-                  <div className="yc-bento-stat-label" style={{ color: '#9f96b3' }}>
-                    Average marks
-                  </div>
-                </div>
-
-                <div
-                  className="yc-bento-stat"
-                  onClick={() => router.push(`/parent/learning${childQuery}`)}
-                  title="Practice effort completion"
-                >
-                  <div className="yc-bento-stat-value">{effortsScore}%</div>
-                  <div className="yc-bento-stat-label">Effort</div>
-                </div>
-              </div>
-            </div>
-          );
-        })()}
-
-        {/* Modern 4-Tile Bento Navigation (replaces boxy Quick Actions card) */}
-        <ParentQuickActions
-          selectedChildCode={selectedChildCode}
-          data={data}
-          childData={data}
-        />
 
         {/* Collapsible Secondary Details (SRS & Pending Reviews Ledger) */}
         <div style={{ marginTop: '10px', textAlign: 'center' }}>
