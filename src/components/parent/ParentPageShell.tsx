@@ -6,27 +6,11 @@ import { PageShell, PageShellProps } from '@/components/common/PageShell';
 
 export type ParentPageShellProps = Omit<PageShellProps, 'role'>;
 
-const BANNER_META: Record<string, { title: string; subtitle: string; tone: 'navy' | 'plum' | 'sage' | 'terra' }> = {
-  '/parent/learning': {
-    title: 'Progress',
-    subtitle: 'Subject mastery, chapter strength, and practice activity',
-    tone: 'navy',
-  },
-  '/parent/attendance': {
-    title: 'Attendance',
-    subtitle: 'Daily class presence, leave records, and monthly summary',
-    tone: 'sage',
-  },
-  '/parent/fees': {
-    title: 'Fees',
-    subtitle: 'Fee package, installments, dues, and payment receipts',
-    tone: 'terra',
-  },
-  '/parent/review': {
-    title: 'Review & Check-in',
-    subtitle: 'Pending exam sign-offs, reflections, and acknowledgments',
-    tone: 'plum',
-  },
+const BANNER_META: Record<string, { title: string; tone: 'navy' | 'plum' | 'sage' | 'terra' }> = {
+  '/parent/learning': { title: 'Progress', tone: 'navy' },
+  '/parent/attendance': { title: 'Attendance', tone: 'sage' },
+  '/parent/fees': { title: 'Fees', tone: 'terra' },
+  '/parent/review': { title: 'Review', tone: 'plum' },
 };
 
 export function ParentPageShell({ children, ...rest }: ParentPageShellProps) {
@@ -38,7 +22,6 @@ export function ParentPageShell({ children, ...rest }: ParentPageShellProps) {
       {banner && (
         <div className={`yc-page-banner yc-page-banner--${banner.tone}`}>
           <h1>{banner.title}</h1>
-          <p>{banner.subtitle}</p>
         </div>
       )}
       {children}
