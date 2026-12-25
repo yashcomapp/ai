@@ -26,6 +26,10 @@ export default function StudentFeesPage() {
   return (
     <StudentPageShell maxWidth="900px">
       <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div className="yc-page-banner yc-page-banner--terra">
+          <h1>Fees</h1>
+          <p>Academic package, installments, and payment receipts</p>
+        </div>
         {error && <div className="alert-box alert-box-danger">Failed to load fees details.</div>}
 
         {isLoading ? (

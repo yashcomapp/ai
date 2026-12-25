@@ -286,6 +286,10 @@ export default function StudentResults({ initialData }: { initialData?: { result
       `}</style>
 
       <div className="dashboard-container" style={{ maxWidth: '1000px', width: '100%', margin: '0 auto', padding: '10px 8px 30px 8px' }}>
+        <div className="yc-page-banner yc-page-banner--navy">
+          <h1>Results</h1>
+          <p>Submitted exams, practice sets, and detailed scorecards</p>
+        </div>
         {loading ? (
           <>
             {renderWidgetsSkeleton()}

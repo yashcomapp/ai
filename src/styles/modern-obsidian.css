@@ -573,6 +573,65 @@ h1, h2, h3, .brand, .stat-value {
   }
 }
 
+/* ============================================================
+   MATTE OBSIDIAN SUB-PAGE BANNER (Student & Parent)
+   Calm low-glare header band — zero neon, compact height
+   ============================================================ */
+.yc-page-banner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 24px;
+  padding: 18px 20px;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.yc-page-banner--navy {
+  background: linear-gradient(145deg, var(--yc-hero-bg), var(--yc-hero-bg-2));
+  border-color: rgba(125, 165, 196, 0.18);
+}
+
+.yc-page-banner--plum {
+  background: linear-gradient(145deg, #211d2b, #2c263b);
+  border-color: rgba(154, 134, 186, 0.18);
+}
+
+.yc-page-banner--sage {
+  background: linear-gradient(145deg, #1a2620, #23332b);
+  border-color: rgba(95, 160, 123, 0.18);
+}
+
+.yc-page-banner--terra {
+  background: linear-gradient(145deg, #281f1c, #352824);
+  border-color: rgba(196, 126, 110, 0.18);
+}
+
+.yc-page-banner h1 {
+  margin: 0;
+  font-size: clamp(1.4rem, 4.2vw, 1.8rem);
+  font-weight: 600;
+  line-height: 1.1;
+  color: #d6dde8;
+  letter-spacing: -0.03em;
+}
+
+.yc-page-banner p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+@media (max-width: 480px) {
+  .yc-page-banner {
+    padding: 15px 16px;
+    border-radius: 20px;
+  }
+}
+
 /* Print safety */
 @media print {
   .yc-bottom-nav {

@@ -379,6 +379,10 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
       `}</style>
 
       <div className="dashboard-container" style={{ maxWidth: '1000px', margin: '0 auto', padding: '10px 8px 30px 8px' }}>
+        <div className="yc-page-banner yc-page-banner--plum">
+          <h1>Learn</h1>
+          <p>Track mastery, practice sets, and upcoming chapters</p>
+        </div>
         {loading ? (
           <>
             {renderToolbarSkeleton()}

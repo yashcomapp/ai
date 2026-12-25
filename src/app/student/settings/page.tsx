@@ -252,7 +252,11 @@ export default function StudentSettingsPage() {
         </div>
       )}
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          <div className="yc-page-banner yc-page-banner--plum">
+            <h1>{profile.name || 'Profile'}</h1>
+            <p>Account details, camera/mic diagnostics, and preferences</p>
+          </div>
           {loading ? (
             <>
               {/* Top forms split layout */}
