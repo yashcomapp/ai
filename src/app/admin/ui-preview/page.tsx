@@ -27,12 +27,20 @@ import {
   Check,
 } from 'lucide-react';
 
+type RoleFilter = 'all' | 'student' | 'parent' | 'admin';
+
 type ScreenKey =
   | 'student-home'
   | 'student-learn'
   | 'student-practice'
   | 'student-exams'
+  | 'student-fees'
+  | 'student-profile'
   | 'parent-home'
+  | 'parent-progress'
+  | 'parent-attendance'
+  | 'parent-fees'
+  | 'parent-review'
   | 'admin-dashboard';
 
 type ToneKey = 'matte' | 'warm-night' | 'crisp-slate';
@@ -173,13 +181,19 @@ const PALETTES: Record<ToneKey, Palette> = {
   },
 };
 
-const SCREENS: { key: ScreenKey; label: string; kind: 'mobile' | 'desktop' }[] = [
-  { key: 'student-home', label: 'Student Home', kind: 'mobile' },
-  { key: 'student-learn', label: 'Student Learn', kind: 'mobile' },
-  { key: 'student-practice', label: 'Practice Question', kind: 'mobile' },
-  { key: 'student-exams', label: 'Student Exams', kind: 'mobile' },
-  { key: 'parent-home', label: 'Parent Home', kind: 'mobile' },
-  { key: 'admin-dashboard', label: 'Admin Dashboard', kind: 'desktop' },
+const SCREENS: { key: ScreenKey; label: string; kind: 'mobile' | 'desktop'; role: Exclude<RoleFilter, 'all'> }[] = [
+  { key: 'student-home', label: 'Home', kind: 'mobile', role: 'student' },
+  { key: 'student-learn', label: 'Learn', kind: 'mobile', role: 'student' },
+  { key: 'student-practice', label: 'Practice', kind: 'mobile', role: 'student' },
+  { key: 'student-exams', label: 'Exams', kind: 'mobile', role: 'student' },
+  { key: 'student-fees', label: 'Fees', kind: 'mobile', role: 'student' },
+  { key: 'student-profile', label: 'Profile', kind: 'mobile', role: 'student' },
+  { key: 'parent-home', label: 'Home', kind: 'mobile', role: 'parent' },
+  { key: 'parent-progress', label: 'Progress', kind: 'mobile', role: 'parent' },
+  { key: 'parent-attendance', label: 'Attendance', kind: 'mobile', role: 'parent' },
+  { key: 'parent-fees', label: 'Fees', kind: 'mobile', role: 'parent' },
+  { key: 'parent-review', label: 'Check-in / Review', kind: 'mobile', role: 'parent' },
+  { key: 'admin-dashboard', label: 'Dashboard', kind: 'desktop', role: 'admin' },
 ];
 
 function Ring({
@@ -235,14 +249,26 @@ function Ring({
 }
 
 export default function AdminUiPreviewPage() {
+  const [roleFilter, setRoleFilter] = useState<RoleFilter>('student');
   const [screen, setScreen] = useState<ScreenKey>('student-home');
   const [tone, setTone] = useState<ToneKey>('matte');
   const [selectedSubject, setSelectedSubject] = useState('Science 1');
   const [selectedOption, setSelectedOption] = useState<'A' | 'B' | 'C' | 'D'>('B');
   const [examTab, setExamTab] = useState<'upcoming' | 'results'>('upcoming');
+  const [notifOn, setNotifOn] = useState(true);
+  const [darkOn, setDarkOn] = useState(true);
 
+  const visibleScreens = roleFilter === 'all' ? SCREENS : SCREENS.filter((s) => s.role === roleFilter);
   const p = PALETTES[tone];
   const currentMeta = SCREENS.find((s) => s.key === screen)!;
+
+  const handleRoleChange = (nextRole: RoleFilter) => {
+    setRoleFilter(nextRole);
+    if (nextRole !== 'all') {
+      const first = SCREENS.find((s) => s.role === nextRole);
+      if (first) setScreen(first.key);
+    }
+  };
 
   const phoneShellStyle: React.CSSProperties = {
     width: '390px',
@@ -281,19 +307,22 @@ export default function AdminUiPreviewPage() {
     flexShrink: 0,
   };
 
-  const renderBottomNav = (active: 'home' | 'learn' | 'exams' | 'profile', isParent = false) => {
+  const renderBottomNav = (
+    active: 'home' | 'learn' | 'exams' | 'profile' | 'review' | 'progress' | 'fees',
+    isParent = false
+  ) => {
     const items = isParent
       ? [
           { id: 'home', label: 'Home', Icon: Home, target: 'parent-home' as ScreenKey },
-          { id: 'video', label: 'Check-in', Icon: Video, target: 'parent-home' as ScreenKey },
-          { id: 'chart', label: 'Progress', Icon: BarChart3, target: 'student-learn' as ScreenKey },
-          { id: 'fees', label: 'Fees', Icon: CreditCard, target: 'parent-home' as ScreenKey },
+          { id: 'review', label: 'Review', Icon: Video, target: 'parent-review' as ScreenKey },
+          { id: 'progress', label: 'Progress', Icon: BarChart3, target: 'parent-progress' as ScreenKey },
+          { id: 'fees', label: 'Fees', Icon: CreditCard, target: 'parent-fees' as ScreenKey },
         ]
       : [
           { id: 'home', label: 'Home', Icon: Home, target: 'student-home' as ScreenKey },
           { id: 'learn', label: 'Learn', Icon: BookOpen, target: 'student-learn' as ScreenKey },
           { id: 'exams', label: 'Exams', Icon: ClipboardCheck, target: 'student-exams' as ScreenKey },
-          { id: 'profile', label: 'Profile', Icon: User, target: 'student-home' as ScreenKey },
+          { id: 'profile', label: 'Profile', Icon: User, target: 'student-profile' as ScreenKey },
         ];
 
     return (
@@ -444,7 +473,7 @@ export default function AdminUiPreviewPage() {
         </div>
       </div>
 
-      {/* Screen Selector Pills */}
+      {/* Role Tabs + Screen Selector Pills */}
       <div
         style={{
           display: 'flex',
@@ -452,41 +481,78 @@ export default function AdminUiPreviewPage() {
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: '10px',
-          marginBottom: '20px',
+          marginBottom: '12px',
         }}
       >
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-          {SCREENS.map((s) => {
-            const active = screen === s.key;
+        <div style={{ display: 'inline-flex', gap: '4px', padding: '4px', borderRadius: '999px', background: 'var(--surface)', border: '1px solid var(--border)' }}>
+          {([
+            ['student', 'Student Flow (6)'],
+            ['parent', 'Parent Flow (5)'],
+            ['admin', 'Admin (1)'],
+            ['all', 'All (12)'],
+          ] as [RoleFilter, string][]).map(([r, lbl]) => {
+            const active = roleFilter === r;
             return (
               <button
-                key={s.key}
+                key={r}
                 type="button"
-                onClick={() => setScreen(s.key)}
+                onClick={() => handleRoleChange(r)}
                 style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '7px',
-                  padding: '9px 15px',
+                  padding: '7px 14px',
                   borderRadius: '999px',
-                  fontSize: '13px',
+                  fontSize: '12.5px',
                   fontWeight: 600,
                   cursor: 'pointer',
-                  border: active ? '1px solid rgba(255,255,255,0.16)' : '1px solid var(--border)',
-                  background: active ? p.navActiveBg : 'var(--surface)',
+                  border: 'none',
+                  background: active ? p.navActiveBg : 'transparent',
                   color: active ? p.textBright : 'var(--text-muted)',
                 }}
               >
-                {s.kind === 'mobile' ? <Smartphone size={14} /> : <Monitor size={14} />}
-                {s.label}
+                {lbl}
               </button>
             );
           })}
         </div>
 
         <div style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-          Active tone: <strong style={{ color: 'var(--text)' }}>{p.label}</strong> — {p.desc}
+          Active tone: <strong style={{ color: 'var(--text)' }}>{p.label}</strong> — tap inside the phone nav to click through screens!
         </div>
+      </div>
+
+      <div
+        style={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: '8px',
+          marginBottom: '18px',
+        }}
+      >
+        {visibleScreens.map((s) => {
+          const active = screen === s.key;
+          return (
+            <button
+              key={s.key}
+              type="button"
+              onClick={() => setScreen(s.key)}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '7px',
+                padding: '8px 14px',
+                borderRadius: '999px',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                cursor: 'pointer',
+                border: active ? '1px solid rgba(255,255,255,0.16)' : '1px solid var(--border)',
+                background: active ? p.navActiveBg : 'var(--surface)',
+                color: active ? p.textBright : 'var(--text-muted)',
+              }}
+            >
+              {s.kind === 'mobile' ? <Smartphone size={13} /> : <Monitor size={13} />}
+              {roleFilter === 'all' ? `${s.role[0].toUpperCase() + s.role.slice(1)} · ${s.label}` : s.label}
+            </button>
+          );
+        })}
       </div>
 
       {/* Palette Swatch Strip */}
@@ -948,9 +1014,9 @@ export default function AdminUiPreviewPage() {
                 <div style={{ fontSize: '36px', fontWeight: 600, color: '#d6d0e3', letterSpacing: '-0.03em', marginTop: '4px' }}>9:20 PM</div>
                 <div style={{ fontSize: '13px', color: '#9b91b0', marginTop: '3px' }}>Closes at 10:20 PM</div>
               </div>
-              <div style={{ position: 'relative', background: '#2f3545', color: '#cfd5df', border: '1px solid rgba(255,255,255,0.09)', borderRadius: '999px', padding: '10px 20px', width: 'fit-content', fontSize: '13.5px', fontWeight: 600 }}>
+              <button type="button" onClick={() => setScreen('parent-review')} style={{ position: 'relative', background: '#2f3545', color: '#cfd5df', border: '1px solid rgba(255,255,255,0.09)', borderRadius: '999px', padding: '10px 20px', width: 'fit-content', fontSize: '13.5px', fontWeight: 600, cursor: 'pointer' }}>
                 Get ready
-              </div>
+              </button>
             </div>
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
@@ -983,9 +1049,9 @@ export default function AdminUiPreviewPage() {
                 <div style={{ fontSize: '24px', fontWeight: 600, color: p.textBright }}>₹4,500</div>
                 <div style={{ fontSize: '12.5px', color: p.textMuted, marginTop: '2px' }}>Due 31 December</div>
               </div>
-              <div style={{ background: p.heroBg2, color: '#cfdbe8', border: `1px solid ${p.heroBorder}`, borderRadius: '999px', padding: '10px 18px', fontSize: '13.5px', fontWeight: 600 }}>
+              <button type="button" onClick={() => setScreen('parent-fees')} style={{ background: p.heroBg2, color: '#cfdbe8', border: `1px solid ${p.heroBorder}`, borderRadius: '999px', padding: '10px 18px', fontSize: '13.5px', fontWeight: 600, cursor: 'pointer' }}>
                 View fee
-              </div>
+              </button>
             </div>
 
             <div style={{ ...cardStyle, display: 'grid', gridTemplateColumns: '1fr 1fr', padding: '16px 18px' }}>
@@ -1000,6 +1066,259 @@ export default function AdminUiPreviewPage() {
             </div>
 
             {renderBottomNav('home', true)}
+          </div>
+        )}
+
+        {screen === 'student-fees' && (
+          <div style={phoneShellStyle}>
+            <div style={{ fontSize: '32px', fontWeight: 600, color: p.textBright, letterSpacing: '-0.03em' }}>Fees</div>
+            <div style={{ background: p.terraBg, border: '1px solid rgba(196,126,110,0.18)', borderRadius: '26px', padding: '22px', position: 'relative', overflow: 'hidden' }}>
+              <div style={{ fontSize: '13px', color: '#b29790' }}>January instalment</div>
+              <div style={{ fontSize: '38px', fontWeight: 600, color: '#dfd0cb', letterSpacing: '-0.03em', marginTop: '6px' }}>₹4,500</div>
+              <div style={{ fontSize: '13px', color: '#a8918a', marginTop: '4px' }}>Due by 31 December</div>
+            </div>
+            <div style={cardStyle}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <span style={{ fontSize: '15px', fontWeight: 600, color: p.textBright }}>Paid ₹31,500</span>
+                <span style={{ fontSize: '12.5px', color: p.textMuted }}>of ₹54,000</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: '4px', margin: '14px 0 10px' }}>
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <div key={i} style={{ height: '10px', borderRadius: '99px', background: i < 7 ? p.infoAccent : i === 7 ? p.terraAccent : p.surface3 }} />
+                ))}
+              </div>
+              <div style={{ fontSize: '12.5px', color: p.textMuted }}>7 of 12 instalments. ₹22,500 left this year.</div>
+            </div>
+            <div style={{ ...cardStyle, padding: '14px 16px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                <span style={{ fontSize: '15.5px', fontWeight: 600, color: p.textBright }}>Receipts</span>
+                <span style={{ fontSize: '12.5px', color: '#7da5c4', fontWeight: 600 }}>See all 7</span>
+              </div>
+              {[
+                ['December', 'UPI, paid 28 Nov', '₹4,500'],
+                ['November', 'Cash, paid 30 Oct', '₹4,500'],
+                ['October', 'UPI, paid 29 Sep', '₹4,500'],
+              ].map(([m, sub, amt], idx) => (
+                <div key={m} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 0', borderBottom: idx < 2 ? `1px solid ${p.borderSoft}` : 'none' }}>
+                  <span style={{ width: '34px', height: '34px', borderRadius: '50%', background: p.sageBg, color: p.sageAccent, display: 'grid', placeItems: 'center' }}><Check size={16} /></span>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: '14.5px', fontWeight: 600, color: p.textBright }}>{m}</div>
+                    <div style={{ fontSize: '12px', color: p.textMuted }}>{sub}</div>
+                  </div>
+                  <span style={{ fontSize: '14.5px', fontWeight: 600, color: p.textBright }}>{amt}</span>
+                </div>
+              ))}
+            </div>
+            {renderBottomNav('profile')}
+          </div>
+        )}
+
+        {screen === 'student-profile' && (
+          <div style={phoneShellStyle}>
+            <div style={{ position: 'relative', overflow: 'hidden', borderRadius: '28px', padding: '22px', minHeight: '176px', background: p.plumBg, border: '1px solid rgba(154,134,186,0.18)', display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+              <svg width="160" height="176" viewBox="0 0 160 176" style={{ position: 'absolute', right: '-8px', bottom: 0, pointerEvents: 'none' }}>
+                <circle cx="112" cy="115" r="88" fill="rgba(154,134,186,0.10)" />
+                <circle cx="96" cy="74" r="24" fill="#b47b6c" />
+                <path d="M52 176a46 46 0 0 1 92 0" fill="#a26d5f" />
+              </svg>
+              <div style={{ position: 'relative', fontSize: '13.5px', color: '#aca2c2', fontWeight: 500 }}>Class 10<br />Maharashtra Board</div>
+              <div style={{ position: 'relative', fontSize: '30px', fontWeight: 600, color: '#d8d2e6', lineHeight: 1.05, letterSpacing: '-0.025em' }}>Aarav<br />Patil</div>
+            </div>
+            <div style={{ ...cardStyle, padding: '4px 16px' }}>
+              {[
+                { label: 'Attendance', sub: '94% this year', bg: p.sageBg, col: p.sageAccent, Icon: Calendar, target: 'student-home' as ScreenKey },
+                { label: 'Fees & Receipts', sub: '₹4,500 due 31 Dec', bg: p.heroBg, col: '#7da5c4', Icon: CreditCard, target: 'student-fees' as ScreenKey },
+                { label: 'Camera and mic test', sub: 'Do this before every exam', bg: p.terraBg, col: p.terraAccent, Icon: Video, target: 'student-exams' as ScreenKey },
+              ].map((item, idx) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => setScreen(item.target)}
+                  style={{ display: 'flex', alignItems: 'center', gap: '12px', width: '100%', padding: '13px 0', background: 'none', border: 'none', borderBottom: idx < 2 ? `1px solid ${p.borderSoft}` : 'none', textAlign: 'left', cursor: 'pointer' }}
+                >
+                  <span style={{ width: '40px', height: '40px', borderRadius: '14px', background: item.bg, color: item.col, display: 'grid', placeItems: 'center' }}><item.Icon size={18} /></span>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: '14.5px', fontWeight: 600, color: p.textBright }}>{item.label}</div>
+                    <div style={{ fontSize: '12px', color: p.textMuted }}>{item.sub}</div>
+                  </div>
+                  <span style={{ color: p.textMuted, fontSize: '18px' }}>›</span>
+                </button>
+              ))}
+            </div>
+            <div style={{ ...cardStyle, padding: '4px 16px' }}>
+              {[
+                { label: 'Notifications', sub: 'Exams, fees and notices', on: notifOn, toggle: () => setNotifOn((v) => !v), bg: p.sageBg, col: p.sageAccent, Icon: Bell },
+                { label: 'Anti-glare Dark Mode', sub: 'Calibrated for low eye strain', on: darkOn, toggle: () => setDarkOn((v) => !v), bg: p.plumBg, col: p.plumAccent, Icon: Eye },
+              ].map((row, idx) => (
+                <div key={row.label} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '13px 0', borderBottom: idx === 0 ? `1px solid ${p.borderSoft}` : 'none' }}>
+                  <span style={{ width: '40px', height: '40px', borderRadius: '14px', background: row.bg, color: row.col, display: 'grid', placeItems: 'center' }}><row.Icon size={18} /></span>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: '14.5px', fontWeight: 600, color: p.textBright }}>{row.label}</div>
+                    <div style={{ fontSize: '12px', color: p.textMuted }}>{row.sub}</div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={row.toggle}
+                    aria-label={row.label}
+                    style={{ width: '46px', height: '26px', borderRadius: '99px', border: 'none', padding: '3px', background: row.on ? p.infoAccent : p.surface3, cursor: 'pointer', display: 'flex', justifyContent: row.on ? 'flex-end' : 'flex-start', alignItems: 'center' }}
+                  >
+                    <span style={{ width: '20px', height: '20px', borderRadius: '50%', background: '#d4dce8' }} />
+                  </button>
+                </div>
+              ))}
+            </div>
+            <div style={{ textAlign: 'center', color: p.terraAccent, fontSize: '14px', fontWeight: 600, padding: '6px 0' }}>Sign out</div>
+            {renderBottomNav('profile')}
+          </div>
+        )}
+
+        {screen === 'parent-progress' && (
+          <div style={phoneShellStyle}>
+            <div>
+              <div style={{ fontSize: '32px', fontWeight: 600, color: p.textBright, letterSpacing: '-0.03em' }}>Progress</div>
+              <div style={{ fontSize: '13px', color: p.textMuted, marginTop: '2px' }}>How well Aarav knows each subject</div>
+            </div>
+            {[
+              { name: 'Science 2', sub: 'Strong and steady', pct: 74, bg: p.sageBg, fg: p.sageAccent, tr: p.sageTrack },
+              { name: 'Science 1', sub: 'Up 6 points this month', pct: 67, bg: p.heroBg, fg: '#7da5c4', tr: '#283d59' },
+              { name: 'Maths 1', sub: 'Quadratic equations is hard', pct: 51, bg: p.terraBg, fg: p.terraAccent, tr: p.terraTrack },
+            ].map((s) => (
+              <div key={s.name} style={{ background: s.bg, border: `1px solid ${p.border}`, borderRadius: '24px', padding: '16px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+                <Ring size={62} stroke={8} pct={s.pct} fg={s.fg} track={s.tr} label={String(s.pct)} textColor={p.textBright} />
+                <div>
+                  <div style={{ fontSize: '18px', fontWeight: 600, color: p.textBright }}>{s.name}</div>
+                  <div style={{ fontSize: '13px', color: p.text2, marginTop: '2px' }}>{s.sub}</div>
+                </div>
+              </div>
+            ))}
+            <div style={cardStyle}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '14px' }}>
+                <span style={{ fontSize: '21px', fontWeight: 600, color: p.textBright }}>2 h 44 min</span>
+                <span style={{ fontSize: '12px', color: p.textMuted }}>practice this week</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: '8px', alignItems: 'end', height: '104px' }}>
+                {[['Sa', 42, false], ['Su', 24, false], ['Mo', 72, false], ['Tu', 18, false], ['We', 90, false], ['Th', 68, false], ['Fr', 82, true]].map(([d, h, on]) => (
+                  <div key={String(d)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '6px', height: '100%', justifyContent: 'flex-end' }}>
+                    <div style={{ width: '100%', height: `${h}%`, borderRadius: '8px', background: on ? p.infoAccent : p.surface3 }} />
+                    <span style={{ fontSize: '11px', color: on ? p.textBright : p.textMuted }}>{d}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+            <div style={{ background: p.surface2, border: `1px solid ${p.border}`, borderRadius: '24px', padding: '16px 18px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                <div style={{ fontSize: '15px', fontWeight: 600, color: p.textBright }}>Talk about it tonight</div>
+                <div style={{ fontSize: '12.5px', color: p.textMuted, marginTop: '2px' }}>Check-in opens at 9:20 PM</div>
+              </div>
+              <button type="button" onClick={() => setScreen('parent-review')} style={{ width: '40px', height: '40px', borderRadius: '50%', border: 'none', background: p.sageBg, color: p.sageAccent, display: 'grid', placeItems: 'center', cursor: 'pointer' }}>
+                <ArrowUpRight size={18} />
+              </button>
+            </div>
+            {renderBottomNav('progress', true)}
+          </div>
+        )}
+
+        {screen === 'parent-attendance' && (
+          <div style={phoneShellStyle}>
+            <div style={{ fontSize: '32px', fontWeight: 600, color: p.textBright, letterSpacing: '-0.03em' }}>Attendance</div>
+            <div style={{ background: p.sageBg, border: '1px solid rgba(95,160,123,0.18)', borderRadius: '26px', padding: '20px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                <div style={{ fontSize: '13px', color: '#8fa698' }}>December 2026</div>
+                <div style={{ fontSize: '40px', fontWeight: 600, color: '#cddbd2', lineHeight: 1.05, marginTop: '4px' }}>94%</div>
+                <div style={{ fontSize: '12.5px', color: '#9eb5a6', marginTop: '4px' }}>17 Present · 1 Absent · 0 Leave</div>
+              </div>
+              <Ring size={82} stroke={10} pct={94} fg={p.sageAccent} track={p.sageTrack} />
+            </div>
+            <div style={cardStyle}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: '6px', textAlign: 'center', fontSize: '11px', color: p.textMuted, marginBottom: '10px' }}>
+                {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((d, i) => <span key={i}>{d}</span>)}
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: '6px' }}>
+                {Array.from({ length: 28 }).map((_, i) => {
+                  const day = i + 1;
+                  const isAbsent = day === 10;
+                  const isFuture = day > 25;
+                  return (
+                    <div key={day} style={{ height: '38px', borderRadius: '12px', display: 'grid', placeItems: 'center', fontSize: '12.5px', fontWeight: 600, background: isFuture ? p.bgSoft : isAbsent ? p.terraBg : p.sageBg, color: isFuture ? p.textMuted : isAbsent ? p.terraAccent : '#b9d4c4', border: `1px solid ${isAbsent ? 'rgba(196,126,110,0.22)' : 'transparent'}` }}>
+                      {day}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+            <div style={{ background: p.terraBg, border: '1px solid rgba(196,126,110,0.16)', borderRadius: '22px', padding: '14px 16px' }}>
+              <div style={{ fontSize: '14px', fontWeight: 600, color: '#d6c6c1' }}>Absent on 10 Dec</div>
+              <div style={{ fontSize: '12.5px', color: '#a8918a', marginTop: '2px' }}>Acknowledged by parent • Maths 1 class</div>
+            </div>
+            {renderBottomNav('home', true)}
+          </div>
+        )}
+
+        {screen === 'parent-fees' && (
+          <div style={phoneShellStyle}>
+            <div style={{ fontSize: '32px', fontWeight: 600, color: p.textBright, letterSpacing: '-0.03em' }}>Fees</div>
+            <div style={{ background: p.terraBg, border: '1px solid rgba(196,126,110,0.18)', borderRadius: '26px', padding: '22px' }}>
+              <div style={{ fontSize: '13px', color: '#b29790' }}>January fee (Aarav, Class 10)</div>
+              <div style={{ fontSize: '38px', fontWeight: 600, color: '#dfd0cb', marginTop: '6px' }}>₹4,500</div>
+              <div style={{ fontSize: '13px', color: '#a8918a', marginTop: '4px' }}>Due by 31 December</div>
+            </div>
+            <div style={cardStyle}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
+                <span style={{ fontSize: '15px', fontWeight: 600, color: p.textBright }}>Paid ₹31,500</span>
+                <span style={{ fontSize: '12.5px', color: p.textMuted }}>of ₹54,000</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(12,1fr)', gap: '4px', margin: '14px 0 10px' }}>
+                {Array.from({ length: 12 }).map((_, i) => (
+                  <div key={i} style={{ height: '10px', borderRadius: '99px', background: i < 7 ? p.infoAccent : i === 7 ? p.terraAccent : p.surface3 }} />
+                ))}
+              </div>
+              <div style={{ fontSize: '12.5px', color: p.textMuted }}>7 of 12 instalments completed</div>
+            </div>
+            <div style={{ ...cardStyle, padding: '14px 16px' }}>
+              <div style={{ fontSize: '15.5px', fontWeight: 600, color: p.textBright, marginBottom: '6px' }}>Recent Receipts</div>
+              {[
+                ['December', 'UPI · 28 Nov', '₹4,500'],
+                ['November', 'Cash · 30 Oct', '₹4,500'],
+                ['October', 'UPI · 29 Sep', '₹4,500'],
+              ].map(([m, sub, amt], idx) => (
+                <div key={m} style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '12px 0', borderBottom: idx < 2 ? `1px solid ${p.borderSoft}` : 'none' }}>
+                  <span style={{ width: '34px', height: '34px', borderRadius: '50%', background: p.sageBg, color: p.sageAccent, display: 'grid', placeItems: 'center' }}><Check size={16} /></span>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: '14.5px', fontWeight: 600, color: p.textBright }}>{m}</div>
+                    <div style={{ fontSize: '12px', color: p.textMuted }}>{sub}</div>
+                  </div>
+                  <span style={{ fontSize: '14.5px', fontWeight: 600, color: p.textBright }}>{amt}</span>
+                </div>
+              ))}
+            </div>
+            {renderBottomNav('fees', true)}
+          </div>
+        )}
+
+        {screen === 'parent-review' && (
+          <div style={phoneShellStyle}>
+            <div style={{ fontSize: '32px', fontWeight: 600, color: p.textBright, letterSpacing: '-0.03em' }}>Review</div>
+            <div style={{ background: p.plumBg, border: '1px solid rgba(154,134,186,0.18)', borderRadius: '26px', padding: '20px' }}>
+              <div style={{ fontSize: '13px', color: '#aca2c2' }}>Tonight&apos;s reflection check-in</div>
+              <div style={{ fontSize: '28px', fontWeight: 600, color: '#d8d2e6', marginTop: '4px' }}>9:20 PM – 10:20 PM</div>
+              <div style={{ fontSize: '13px', color: '#9b91b0', marginTop: '6px' }}>2 pending items for Aarav to review together tonight.</div>
+            </div>
+            <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '15px', fontWeight: 600, color: p.textBright }}>Maths 1 — Quadratics</span>
+                <span style={{ fontSize: '12px', fontWeight: 600, padding: '4px 10px', borderRadius: '99px', background: p.terraBg, color: p.terraAccent }}>Needs Sign-off</span>
+              </div>
+              <div style={{ fontSize: '13px', color: p.text2 }}>Score: 17/40 (42%) • Self-reflection completed by student.</div>
+              <div style={{ background: p.ctaBg, color: p.ctaText, borderRadius: '999px', padding: '11px', textAlign: 'center', fontSize: '13.5px', fontWeight: 600 }}>Acknowledge &amp; Sign Off</div>
+            </div>
+            <div style={{ ...cardStyle, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '15px', fontWeight: 600, color: p.textBright }}>Science 1 — Gravitation</span>
+                <span style={{ fontSize: '12px', fontWeight: 600, padding: '4px 10px', borderRadius: '99px', background: p.sageBg, color: p.sageAccent }}>Signed Off</span>
+              </div>
+              <div style={{ fontSize: '13px', color: p.text2 }}>Score: 34/40 (85%) • Reviewed on 21 Dec.</div>
+            </div>
+            {renderBottomNav('review', true)}
           </div>
         )}
 
