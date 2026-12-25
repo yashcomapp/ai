@@ -173,23 +173,34 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
         background: 'transparent',
         zIndex: 100
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0, minWidth: 0 }}>
           <div 
             onClick={() => { triggerNavStart(); router.push('/student'); }} 
             onMouseEnter={() => router.prefetch('/student')}
-            style={{ display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}
+            style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', minWidth: 0 }}
           >
             <Image 
               src="/logo.png" 
               alt="YASHCOM Logo" 
-              width={24}
-              height={24}
-              style={{ borderRadius: '50%', objectFit: 'cover' }} 
+              width={pathname === '/student' ? 38 : 26}
+              height={pathname === '/student' ? 38 : 26}
+              style={{ borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }} 
               priority
             />
-            <span className="page-header-logo-text" style={{ fontWeight: 900, fontSize: '1.15rem', letterSpacing: '0.5px', color: 'var(--text)' }}>
-              YASHCOM
-            </span>
+            {pathname === '/student' ? (
+              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                <span style={{ fontWeight: 600, fontSize: '1.15rem', letterSpacing: '-0.02em', color: 'var(--text-white)', lineHeight: 1.15, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  Hi, {(user?.name || 'Student').split(' ')[0]}
+                </span>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)', lineHeight: 1.2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {(user as any)?.className || 'Student Portal'}
+                </span>
+              </div>
+            ) : (
+              <span className="page-header-logo-text" style={{ fontWeight: 600, fontSize: '1.05rem', letterSpacing: '0.3px', color: 'var(--text-white)' }}>
+                YASHCOM
+              </span>
+            )}
           </div>
         </div>
 

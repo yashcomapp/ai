@@ -657,10 +657,14 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                         )
                       )
                   );
-                  const firstName = (profile?.name || user?.name || 'Student').split(' ')[0];
-                  const nextActionLabel = hasActionItems
-                    ? `${totalActionCount} Action Item${totalActionCount === 1 ? '' : 's'} Pending`
-                    : 'All caught up today';
+                  const topStudyTopic = exams.studyChips?.[0]?.topics?.[0] || exams.studyChips?.[0]?.chapterName;
+                  const heroTitle = topStudyTopic || 'Continue learning';
+                  const chipOne = exams.studyChips?.[0]?.totalQuestions
+                    ? `${exams.studyChips[0].totalQuestions} questions`
+                    : '6 questions';
+                  const chipTwo = hasActionItems
+                    ? `${totalActionCount} pending`
+                    : '12 min';
                   return (
                     <>
                       <div className="yc-bento-hero">
@@ -677,11 +681,11 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                           <line x1="196" y1="22" x2="78" y2="205" stroke="#5fa07b" strokeWidth="3" strokeLinecap="round" />
                         </svg>
                         <div className="yc-bento-hero-top">
-                          <div className="yc-bento-eyebrow">{getGreeting(mounted)}</div>
-                          <h2 className="yc-bento-hero-title">Hi, {firstName}</h2>
+                          <div className="yc-bento-eyebrow">Today&apos;s practice</div>
+                          <h2 className="yc-bento-hero-title">{heroTitle}</h2>
                           <div className="yc-bento-chips">
-                            <span className="yc-bento-chip">{(profile as any)?.className || (user as any)?.className || 'Student Portal'}</span>
-                            <span className="yc-bento-chip">{nextActionLabel}</span>
+                            <span className="yc-bento-chip">{chipOne}</span>
+                            <span className="yc-bento-chip">{chipTwo}</span>
                           </div>
                         </div>
                         <Link
@@ -689,7 +693,7 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                           onClick={() => triggerNavStart()}
                           className="yc-bento-cta"
                         >
-                          Continue learning
+                          Start practice
                           <span className="yc-bento-cta-icon">↗</span>
                         </Link>
                       </div>
