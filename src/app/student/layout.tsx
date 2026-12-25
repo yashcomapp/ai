@@ -7,7 +7,7 @@ import TopBarTimeTracker from '@/components/TopBarTimeTracker';
 import { db } from '@/lib/firebase/firestore';
 import { doc, getDoc } from 'firebase/firestore';
 
-import { Bell, Settings } from 'lucide-react';
+import { Bell, Settings, LogOut } from 'lucide-react';
 import Image from 'next/image';
 import { isStudentBlockedByCurfew, isCurfewBypassed } from '@/lib/curfew';
 import { triggerNavStart } from '@/components/NavigationProgressBar';
@@ -251,6 +251,28 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
             }}
           >
             <Settings size={17} />
+          </button>
+
+          {/* Logout */}
+          <button 
+            className="page-header-btn"
+            onClick={logout}
+            title="Logout"
+            style={{ 
+              background: 'var(--surface-2)', 
+              border: '1px solid var(--border)', 
+              borderRadius: '50%', 
+              width: '38px', 
+              height: '38px', 
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'center', 
+              cursor: 'pointer',
+              color: 'var(--danger)',
+              flexShrink: 0
+            }}
+          >
+            <LogOut size={17} />
           </button>
         </div>
       </header>
