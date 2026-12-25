@@ -742,299 +742,106 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                       </div>
 
                       <div className="yc-bento-tiles">
-                        <Link href="/student/results" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--plum">
-                          <span className="yc-bento-tile-arrow">↗</span>
-                          <span>Results</span>
-                        </Link>
                         <Link href="/student/attendance" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--sage">
                           <span className="yc-bento-tile-arrow">↗</span>
-                          <span>Attendance</span>
+                          <span>Attendance ({attendanceRate})</span>
+                        </Link>
+                        <Link href="/exam-register" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--navy">
+                          <span className="yc-bento-tile-arrow">↗</span>
+                          <span>Exam Register</span>
                         </Link>
                         <Link href="/student/fees" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--terra">
                           <span className="yc-bento-tile-arrow">↗</span>
-                          <span>Fees</span>
+                          <span>Fees &amp; Dues</span>
                         </Link>
-                        <Link href="/student/learning" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--navy">
+                        <Link href="/student/chat" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--plum">
                           <span className="yc-bento-tile-arrow">↗</span>
-                          <span>Practice</span>
+                          <span>Class WhatsApp</span>
                         </Link>
                       </div>
                     </>
                   );
                 })()}
 
-                {/* CARD 2: Action Needed / All Clear Ledger */}
-                <div className={hasActionItems ? "card card-amber" : "card card-emerald"} style={{
-                  borderRadius: 'var(--radius)',
-                  padding: '10px 12px',
-                  marginBottom: '8px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '6px'
-                }}>
-                  {/* Compact Header */}
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                {/* CARD 2: Calm Compact Action Needed / All Clear Row */}
+                <div
+                  style={{
+                    borderRadius: '20px',
+                    padding: '13px 16px',
+                    marginBottom: '10px',
+                    background: hasActionItems ? 'var(--yc-terra-bg)' : 'var(--yc-sage-bg)',
+                    border: `1px solid ${hasActionItems ? 'rgba(196, 126, 110, 0.22)' : 'rgba(95, 160, 123, 0.20)'}`,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
                       {hasActionItems ? (
-                        <AlertTriangle size={18} color="var(--warning)" style={{ flexShrink: 0 }} />
+                        <AlertTriangle size={18} color="#c47e6e" style={{ flexShrink: 0 }} />
                       ) : (
-                        <CheckCircle2 size={18} color="var(--success)" style={{ flexShrink: 0 }} />
+                        <CheckCircle2 size={18} color="#5fa07b" style={{ flexShrink: 0 }} />
                       )}
-                      <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: 'var(--text)', lineHeight: 1.2 }}>
-                        {hasActionItems 
-                          ? `${totalActionCount} Action Item(s) Need Attention` 
-                          : 'All Clear! You are fully on track!'}
-                      </h3>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontSize: '13.5px', fontWeight: 600, color: hasActionItems ? '#dfd0cb' : '#cddbd2', lineHeight: 1.25 }}>
+                          {hasActionItems
+                            ? `${totalActionCount} Action Item${totalActionCount === 1 ? '' : 's'} Pending`
+                            : 'All Clear! You are on track'}
+                        </div>
+                        {hasActionItems && ((data as any)?.practiceSummary?.zeroPracticeCount || 0) > 0 && (
+                          <div style={{ fontSize: '11.5px', color: '#a8918a', marginTop: '2px' }}>
+                            {(data as any).practiceSummary.zeroPracticeCount} topics need practice sets
+                          </div>
+                        )}
+                      </div>
                     </div>
-                    {hasActionItems && allActionItems.length > 3 && (
-                      <span style={{
-                        fontSize: '11px',
-                        fontWeight: 800,
-                        padding: '2px 8px',
-                        borderRadius: '12px',
-                        background: 'var(--danger-bg)',
-                        color: 'var(--danger)',
-                        border: '1px solid var(--danger-border)',
-                        whiteSpace: 'nowrap'
-                      }}>
-                        Showing 3 of {allActionItems.length}
-                      </span>
+
+                    {hasActionItems && allActionItems.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowAllActionsModal(true)}
+                        style={{
+                          padding: '7px 14px',
+                          borderRadius: '999px',
+                          border: '1px solid rgba(196, 126, 110, 0.28)',
+                          background: 'rgba(196, 126, 110, 0.14)',
+                          color: '#e6cfc8',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          whiteSpace: 'nowrap',
+                          cursor: 'pointer',
+                          flexShrink: 0,
+                        }}
+                      >
+                        Review →
+                      </button>
                     )}
                   </div>
 
-                  {/* Default View: Up to 3 Action Items */}
-                  {hasActionItems && (
+                  {/* Inline items only when count is small (≤ 2) to prevent home-screen bloat */}
+                  {hasActionItems && allActionItems.length <= 2 && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      {allActionItems.slice(0, 3).map(item => renderActionItem(item, false))}
+                      {allActionItems.map(item => renderActionItem(item, false))}
                     </div>
-                  )}
-
-                  {/* ZERO PRACTICE CALLOUT BANNER */}
-                  {((data as any)?.practiceSummary?.zeroPracticeCount || 0) > 0 && (
-                    <div 
-                      onClick={() => { triggerNavStart(); router.push('/student/learning'); }}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        padding: '8px 12px',
-                        marginTop: '6px',
-                        marginBottom: '4px',
-                        background: 'rgba(239, 68, 68, 0.08)',
-                        border: '1px solid rgba(239, 68, 68, 0.25)',
-                        borderRadius: 'var(--radius-sm)',
-                        cursor: 'pointer',
-                        gap: '8px'
-                      }}
-                    >
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span style={{ fontSize: '14px' }}>📚</span>
-                        <div style={{ fontSize: '11.5px', color: 'var(--text)' }}>
-                          <span style={{ fontWeight: 800, color: '#e07070' }}>
-                            {(data as any).practiceSummary.zeroPracticeCount} Topics
-                          </span>
-                          {' have 0 practice sets completed '}
-                          <span style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>
-                            ({((data as any).practiceSummary.focusCount || 0)} Critical Focus + {Math.max(0, (data as any).practiceSummary.zeroPracticeCount - ((data as any).practiceSummary.focusCount || 0))} In Syllabus)
-                          </span>
-                        </div>
-                      </div>
-                      <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent)', display: 'inline-flex', alignItems: 'center', gap: '2px', whiteSpace: 'nowrap' }}>
-                        Practice Now →
-                      </span>
-                    </div>
-                  )}
-
-                  {/* RED HIGHLIGHTED BUTTON: VIEW MORE */}
-                  {allActionItems.length > 3 && (
-                    <button
-                      type="button"
-                      onClick={() => setShowAllActionsModal(true)}
-                      style={{
-                        width: '100%',
-                        padding: '9px 14px',
-                        marginTop: '4px',
-                        fontSize: '12px',
-                        fontWeight: 800,
-                        letterSpacing: '0.6px',
-                        textTransform: 'uppercase',
-                        color: '#ffffff',
-                        background: 'linear-gradient(135deg, #e07070 0%, #cf6666 100%)',
-                        border: '1px solid #b91c1c',
-                        borderRadius: 'var(--radius-sm)',
-                        boxShadow: '0 2px 8px rgba(239, 68, 68, 0.4)',
-                        cursor: 'pointer',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: '8px',
-                        transition: 'all 0.18s ease'
-                      }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.background = 'linear-gradient(135deg, #cf6666 0%, #b91c1c 100%)';
-                        e.currentTarget.style.boxShadow = '0 4px 12px rgba(239, 68, 68, 0.55)';
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.background = 'linear-gradient(135deg, #e07070 0%, #cf6666 100%)';
-                        e.currentTarget.style.boxShadow = '0 2px 8px rgba(239, 68, 68, 0.4)';
-                      }}
-                    >
-                      <AlertTriangle size={15} color="#ffffff" />
-                      <span>VIEW MORE ({allActionItems.length - 3} MORE ACTION ITEMS)</span>
-                    </button>
                   )}
                 </div>
               </>
             )}
 
-            {/* CARD 3: Quick Navigation Hotspot Grid */}
-            <div className="card card-purple" style={{
-              borderRadius: 'var(--radius)',
-              padding: '10px 12px',
-              marginBottom: '8px',
-              boxShadow: 'var(--shadow-sm)',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: '8px'
-            }}>
-              <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 800, color: 'var(--text)', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <Rocket size={18} color="var(--accent)" /> Quick Navigation
-              </h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(70px, 1fr))', gap: '6px' }}>
-                {/* Hotspot 1: Learn OS (Removed in Limited Mode) */}
-                {!isLimited && (
-                  <div 
-                    onClick={() => { triggerNavStart(); router.push('/student/learning'); }}
-                    onMouseEnter={(e) => { router.prefetch('/student/learning'); e.currentTarget.style.borderColor = 'var(--accent)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      padding: '8px 4px',
-                      background: 'var(--surface-2)',
-                      border: '1px solid var(--border)',
-                      borderRadius: 'var(--radius-sm)',
-                      cursor: 'pointer',
-                      textAlign: 'center',
-                      gap: '4px',
-                      transition: 'all 0.2s ease',
-                      boxShadow: 'var(--shadow-sm)'
-                    }}
-                  >
-                    <GraduationCap size={24} color="var(--accent)" />
-                    <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text)' }}>Learn OS</span>
-                  </div>
-                )}
-
-                {/* Hotspot 2: Attendance showing % */}
-                <div 
-                  onClick={() => { triggerNavStart(); router.push('/student/attendance'); }}
-                  onMouseEnter={(e) => { router.prefetch('/student/attendance'); e.currentTarget.style.borderColor = 'var(--success)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '8px 4px',
-                    background: 'var(--surface-2)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 'var(--radius-sm)',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    gap: '4px',
-                    transition: 'all 0.2s ease',
-                    boxShadow: 'var(--shadow-sm)'
-                  }}
-                >
-                  <Calendar size={24} color="var(--success)" />
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text)' }}>
-                    Attendance ({attendanceRate})
-                  </span>
-                </div>
-
-                {/* Hotspot 3: Exam Register (Removed in Limited Mode) */}
-                {!isLimited && (
-                <div 
-                  onClick={() => { triggerNavStart(); router.push('/exam-register'); }}
-                  onMouseEnter={(e) => { router.prefetch('/exam-register'); e.currentTarget.style.borderColor = 'var(--warning)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '8px 4px',
-                    background: 'var(--surface-2)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 'var(--radius-sm)',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    gap: '4px',
-                    transition: 'all 0.2s ease',
-                    boxShadow: 'var(--shadow-sm)'
-                  }}
-                >
-                  <ClipboardList size={24} color="var(--warning)" />
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text)' }}>Exam Register</span>
-                </div>
-                )}
-                {/* Hotspot 4: Fees & Ledger */}
-                <div 
-                  onClick={() => { triggerNavStart(); router.push('/student/fees'); }}
-                  onMouseEnter={(e) => { router.prefetch('/student/fees'); e.currentTarget.style.borderColor = 'var(--primary)'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
-                  style={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '8px 4px',
-                    background: 'var(--surface-2)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 'var(--radius-sm)',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    gap: '4px',
-                    transition: 'all 0.2s ease',
-                    boxShadow: 'var(--shadow-sm)'
-                  }}
-                >
-                  <CreditCard size={24} color="var(--primary)" />
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text)' }}>Fees & Dues</span>
-                </div>
-
-                {/* Hotspot 5: Class WhatsApp (Chat Temporarily Disabled) */}
-                <div 
-                  onClick={() => { triggerNavStart(); router.push('/student/chat'); }}
-                  onMouseEnter={(e) => { router.prefetch('/student/chat'); e.currentTarget.style.borderColor = '#4a9e74'; e.currentTarget.style.transform = 'translateY(-2px)'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.borderColor = 'var(--border)'; e.currentTarget.style.transform = 'translateY(0)'; }}
-                  title="Chat is temporarily disabled. Please use your Class WhatsApp Group."
-                  style={{
-                    position: 'relative',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    padding: '8px 4px',
-                    background: 'var(--surface-2)',
-                    border: '1px solid var(--border)',
-                    borderRadius: 'var(--radius-sm)',
-                    cursor: 'pointer',
-                    textAlign: 'center',
-                    gap: '4px',
-                    transition: 'all 0.2s ease',
-                    boxShadow: 'var(--shadow-sm)'
-                  }}
-                >
-                  <MessageSquare size={24} color="#4a9e74" />
-                  <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text)' }}>Class WhatsApp</span>
-                  <span style={{ fontSize: '9px', fontWeight: 600, color: 'var(--text-muted)', lineHeight: 1 }}>Use WhatsApp</span>
-                </div>
+            {/* In Limited Mode only: compact shortcuts for Attendance & Fees */}
+            {isLimited && (
+              <div className="yc-bento-tiles" style={{ gridTemplateColumns: 'repeat(2, 1fr)' }}>
+                <Link href="/student/attendance" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--sage">
+                  <span className="yc-bento-tile-arrow">↗</span>
+                  <span>Attendance ({attendanceRate})</span>
+                </Link>
+                <Link href="/student/fees" onClick={() => triggerNavStart()} className="yc-bento-tile yc-bento-tile--terra">
+                  <span className="yc-bento-tile-arrow">↗</span>
+                  <span>Fees &amp; Dues</span>
+                </Link>
               </div>
-            </div>
+            )}
 
         {/* ROW 2: Exams & Review Card (Full Width) */}
         <div className="card card-academic" style={{ borderRadius: 'var(--radius)', overflow: 'hidden', marginBottom: '8px', boxShadow: 'var(--shadow-sm)' }}>
@@ -1397,82 +1204,7 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
               })}
             </div>
           </div>
-        ) : (
-          <div className="card card-cyan" style={{ 
-            borderRadius: 'var(--radius)', 
-            padding: '12px 14px', 
-            marginBottom: '8px',
-            boxShadow: 'var(--shadow-sm)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '10px'
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-              <div style={{ 
-                width: '36px', 
-                height: '36px', 
-                borderRadius: '8px', 
-                background: 'rgba(56, 189, 248, 0.12)', 
-                display: 'flex', 
-                alignItems: 'center', 
-                justifyContent: 'center',
-                flexShrink: 0 
-              }}>
-                <BookOpen size={20} color="var(--accent)" />
-              </div>
-              <div>
-                <h3 style={{ fontSize: '14px', fontWeight: 800, margin: 0, color: 'var(--text)' }}>Self-Study Practice</h3>
-                <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                  Practice syllabus topics and complete sets to achieve Mastery.
-                </div>
-              </div>
-            </div>
-            <button 
-              className="btn btn-primary btn-sm"
-              onClick={() => router.push('/student/learning')}
-              style={{ padding: '6px 14px', fontSize: '11.5px', fontWeight: 700, whiteSpace: 'nowrap' }}
-            >
-              🚀 Practice Topics
-            </button>
-          </div>
-        ))}
-
-            {/* Student Dashboard Footer with Account Status & Log Out */}
-            <div style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              padding: '14px 16px',
-              marginTop: '16px',
-              borderTop: '1px solid var(--border-light)',
-              borderRadius: 'var(--radius)',
-              background: 'var(--surface-2)',
-              gap: '12px',
-              flexWrap: 'wrap'
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12.5px', color: 'var(--text-muted)' }}>
-                <span>Signed in as <strong style={{ color: 'var(--text)' }}>{profile?.name || user?.name || 'Student'}</strong></span>
-              </div>
-              <button
-                onClick={logout}
-                className="btn btn-secondary"
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  fontSize: '12px',
-                  fontWeight: 600,
-                  color: 'var(--danger)',
-                  borderColor: 'var(--danger-border, rgba(239, 68, 68, 0.3))',
-                  padding: '6px 14px'
-                }}
-              >
-                <LogOut size={14} />
-                <span>Log Out</span>
-              </button>
-            </div>
+        ) : null)}
 
           </>
         )}
