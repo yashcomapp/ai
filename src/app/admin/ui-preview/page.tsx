@@ -27,6 +27,8 @@ import {
   Check,
 } from 'lucide-react';
 
+import { ExtraMobileScreen, ExtraAdminScreen } from './extraScreens';
+
 type RoleFilter = 'all' | 'student' | 'parent' | 'admin';
 
 type ScreenKey =
@@ -34,14 +36,29 @@ type ScreenKey =
   | 'student-learn'
   | 'student-practice'
   | 'student-exams'
+  | 'student-attendance'
+  | 'student-notifications'
+  | 'student-chat'
   | 'student-fees'
   | 'student-profile'
+  | 'student-take-exam'
+  | 'student-take-subjective'
   | 'parent-home'
   | 'parent-progress'
   | 'parent-attendance'
   | 'parent-fees'
   | 'parent-review'
-  | 'admin-dashboard';
+  | 'parent-chat'
+  | 'admin-dashboard'
+  | 'admin-live'
+  | 'admin-students'
+  | 'admin-exams'
+  | 'admin-qb'
+  | 'admin-attendance'
+  | 'admin-fees'
+  | 'admin-reports'
+  | 'admin-chat'
+  | 'admin-settings';
 
 type ToneKey = 'matte' | 'warm-night' | 'crisp-slate';
 
@@ -182,18 +199,36 @@ const PALETTES: Record<ToneKey, Palette> = {
 };
 
 const SCREENS: { key: ScreenKey; label: string; kind: 'mobile' | 'desktop'; role: Exclude<RoleFilter, 'all'> }[] = [
+  // All 11 Student routes
   { key: 'student-home', label: 'Home', kind: 'mobile', role: 'student' },
   { key: 'student-learn', label: 'Learn', kind: 'mobile', role: 'student' },
   { key: 'student-practice', label: 'Practice', kind: 'mobile', role: 'student' },
-  { key: 'student-exams', label: 'Exams', kind: 'mobile', role: 'student' },
+  { key: 'student-exams', label: 'Exams & Results', kind: 'mobile', role: 'student' },
+  { key: 'student-attendance', label: 'Attendance', kind: 'mobile', role: 'student' },
+  { key: 'student-notifications', label: 'Notices', kind: 'mobile', role: 'student' },
+  { key: 'student-chat', label: 'Live Chat', kind: 'mobile', role: 'student' },
   { key: 'student-fees', label: 'Fees', kind: 'mobile', role: 'student' },
   { key: 'student-profile', label: 'Profile', kind: 'mobile', role: 'student' },
+  { key: 'student-take-exam', label: 'Objective Exam', kind: 'mobile', role: 'student' },
+  { key: 'student-take-subjective', label: 'Subjective Exam', kind: 'mobile', role: 'student' },
+  // All 6 Parent routes
   { key: 'parent-home', label: 'Home', kind: 'mobile', role: 'parent' },
   { key: 'parent-progress', label: 'Progress', kind: 'mobile', role: 'parent' },
   { key: 'parent-attendance', label: 'Attendance', kind: 'mobile', role: 'parent' },
   { key: 'parent-fees', label: 'Fees', kind: 'mobile', role: 'parent' },
   { key: 'parent-review', label: 'Check-in / Review', kind: 'mobile', role: 'parent' },
-  { key: 'admin-dashboard', label: 'Dashboard', kind: 'desktop', role: 'admin' },
+  { key: 'parent-chat', label: 'Live Chat', kind: 'mobile', role: 'parent' },
+  // All 10 Admin layout categories (covering all 29 Admin routes)
+  { key: 'admin-dashboard', label: 'Today', kind: 'desktop', role: 'admin' },
+  { key: 'admin-live', label: 'Live Monitor', kind: 'desktop', role: 'admin' },
+  { key: 'admin-students', label: 'Students & Batches', kind: 'desktop', role: 'admin' },
+  { key: 'admin-exams', label: 'Exams & Generator', kind: 'desktop', role: 'admin' },
+  { key: 'admin-qb', label: 'QB & Syllabus', kind: 'desktop', role: 'admin' },
+  { key: 'admin-attendance', label: 'Attendance', kind: 'desktop', role: 'admin' },
+  { key: 'admin-fees', label: 'Fees Manager', kind: 'desktop', role: 'admin' },
+  { key: 'admin-reports', label: 'Reports & LQ', kind: 'desktop', role: 'admin' },
+  { key: 'admin-chat', label: 'Chat & Notices', kind: 'desktop', role: 'admin' },
+  { key: 'admin-settings', label: 'Settings & Audit', kind: 'desktop', role: 'admin' },
 ];
 
 function Ring({
@@ -486,10 +521,10 @@ export default function AdminUiPreviewPage() {
       >
         <div style={{ display: 'inline-flex', gap: '4px', padding: '4px', borderRadius: '999px', background: 'var(--surface)', border: '1px solid var(--border)' }}>
           {([
-            ['student', 'Student Flow (6)'],
-            ['parent', 'Parent Flow (5)'],
-            ['admin', 'Admin (1)'],
-            ['all', 'All (12)'],
+            ['student', 'Student (11)'],
+            ['parent', 'Parent (6)'],
+            ['admin', 'Admin (10)'],
+            ['all', 'All (27)'],
           ] as [RoleFilter, string][]).map(([r, lbl]) => {
             const active = roleFilter === r;
             return (
@@ -1474,6 +1509,33 @@ export default function AdminUiPreviewPage() {
               </div>
             </main>
           </div>
+        )}
+
+        {(screen === 'student-attendance' ||
+          screen === 'student-notifications' ||
+          screen === 'student-chat' ||
+          screen === 'student-take-exam' ||
+          screen === 'student-take-subjective' ||
+          screen === 'parent-chat') && (
+          <ExtraMobileScreen
+            id={screen}
+            p={p}
+            phoneShellStyle={phoneShellStyle}
+            cardStyle={cardStyle}
+            bottomNav={renderBottomNav('home', screen === 'parent-chat')}
+          />
+        )}
+
+        {(screen === 'admin-live' ||
+          screen === 'admin-students' ||
+          screen === 'admin-exams' ||
+          screen === 'admin-qb' ||
+          screen === 'admin-attendance' ||
+          screen === 'admin-fees' ||
+          screen === 'admin-reports' ||
+          screen === 'admin-chat' ||
+          screen === 'admin-settings') && (
+          <ExtraAdminScreen id={screen} p={p} />
         )}
       </div>
 
