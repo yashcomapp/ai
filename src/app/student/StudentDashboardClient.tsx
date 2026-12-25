@@ -844,7 +844,7 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
             )}
 
         {/* ROW 2: Exams & Review Card (Full Width) */}
-        <div className="card card-academic" style={{ borderRadius: 'var(--radius)', overflow: 'hidden', marginBottom: '8px', boxShadow: 'var(--shadow-sm)' }}>
+        <div id="exams" className="card card-academic" style={{ borderRadius: 'var(--radius)', overflow: 'hidden', marginBottom: '8px', boxShadow: 'var(--shadow-sm)', scrollMarginTop: '72px' }}>
           <div className="exams-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <FileText size={18} color="var(--primary)" />

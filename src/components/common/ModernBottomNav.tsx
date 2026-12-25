@@ -7,7 +7,7 @@ import {
   Home,
   BookOpen,
   ClipboardCheck,
-  User,
+  FileText,
   Video,
   BarChart3,
   CreditCard,
@@ -25,8 +25,8 @@ const NAV_BY_ROLE: Record<'student' | 'parent', NavEntry[]> = {
   student: [
     { href: '/student', label: 'Home', Icon: Home },
     { href: '/student/learning', label: 'Learn', Icon: BookOpen, matchPrefix: '/student/learning' },
+    { href: '/student#exams', label: 'Exams', Icon: FileText },
     { href: '/student/results', label: 'Results', Icon: ClipboardCheck, matchPrefix: '/student/results' },
-    { href: '/student/settings', label: 'Profile', Icon: User, matchPrefix: '/student/settings' },
   ],
   parent: [
     { href: '/parent', label: 'Home', Icon: Home },
