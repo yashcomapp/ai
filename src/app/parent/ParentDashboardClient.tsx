@@ -312,27 +312,27 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
       background: 'var(--bg)',
       minHeight: '100vh'
     }}>
-      {/* Page Header Header Bar */}
+      {/* Single Unified Floating Header: [Logo] Child, Class ▾  ...  [Bell] [Logout] */}
       <ParentHeader 
         pendingReviewsCount={pendingReviews.length}
         onOpenNotifications={fetchNotificationHistory}
         onLogout={logout}
         count={unreadChatCount}
+        leftSlot={
+          <ParentChildBar
+            isLoading={isGlobalLoading}
+            userName={user?.name}
+            userDisplayName={user?.displayName}
+            greeting={getGreeting(mounted)}
+            childrenList={children}
+            selectedChildCode={selectedChildCode}
+            onSelectChild={setSelectedChildCode}
+          />
+        }
       />
 
       {/* Main Dashboard Container */}
-      <div className="dashboard-container" style={{ maxWidth: '1000px', width: '100%', margin: '0 auto', padding: '4px 8px 30px 8px' }}>
-
-        {/* ROW 1: Parent Greeting & Child Selector in ONE unified top glass bar */}
-        <ParentChildBar
-          isLoading={isGlobalLoading}
-          userName={user?.name}
-          userDisplayName={user?.displayName}
-          greeting={getGreeting(mounted)}
-          childrenList={children}
-          selectedChildCode={selectedChildCode}
-          onSelectChild={setSelectedChildCode}
-        />
+      <div className="dashboard-container" style={{ maxWidth: '1000px', width: '100%', margin: '0 auto', padding: '6px 12px 30px 12px' }}>
 
         {/* Clean 2-Line Headline (matches ui-preview rhythm) */}
         {(() => {

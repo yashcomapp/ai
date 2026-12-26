@@ -29,7 +29,7 @@ export const ParentChildBar = React.memo(function ParentChildBar({
         borderRadius: '999px',
         background: 'var(--surface)',
         border: '1px solid var(--border)',
-        marginBottom: '12px'
+        margin: 0
       }} />
     );
   }
@@ -49,7 +49,7 @@ export const ParentChildBar = React.memo(function ParentChildBar({
   const firstName = (active?.name || 'Student').split(' ')[0];
 
   return (
-    <div style={{ display: 'flex', alignItems: 'center', marginBottom: '10px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
       <div style={{
         position: 'relative',
         display: 'inline-flex',
