@@ -10,7 +10,7 @@ import { TabsSkeleton } from '@/components/common/Skeletons';
 import { useToggleSet } from '@/hooks/useToggleSet';
 import { formatDateOrFallback } from '@/lib/dateUtils';
 import { getProgressColor } from '@/types/scorecard.types';
-import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
+import { MASTERY_THRESHOLDS, PRACTICE_QUOTA_SSOT } from '@/lib/dashboardMetrics';
 import { getCanonicalSubjectName } from '@/lib/questionTypes';
 import { LearningTopicItem, LearningPathData } from '@/types/learning.types';
 import {
@@ -564,9 +564,9 @@ export default function ParentLearningClient() {
                                     masteryBarColor = 'var(--danger)';
                                   }
 
-                                  const reqConf = Number((topic as any).requiredConfidence || 12);
-                                  const setsReq = Number((topic as any).setsRequired || 2);
-                                  const qPerSet = Number((topic as any).questionsPerSet || 6);
+                                  const reqConf = Number((topic as any).requiredConfidence || PRACTICE_QUOTA_SSOT.REQUIRED_CONFIDENCE);
+                                  const setsReq = Number((topic as any).setsRequired || PRACTICE_QUOTA_SSOT.SETS_REQUIRED);
+                                  const qPerSet = Number((topic as any).questionsPerSet || PRACTICE_QUOTA_SSOT.QUESTIONS_PER_SET);
                                   let expIcon = '⚪';
                                   let expColor = 'var(--text-muted)';
                                   let expText = '';

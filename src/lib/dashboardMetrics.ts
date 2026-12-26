@@ -257,11 +257,43 @@ export function extractConductedTopicCodes(input: ExtractConductedTopicCodesInpu
 }
 
 /**
- * Single Source of Truth (SSOT) Topic Confidence Requirement:
- * Standard universal threshold: 12 questions (2 full practice sets of 6 Qs)
+ * Single Source of Truth (SSOT) Universal Practice Quota (Rule T):
+ * Standard 2 practice sets x 6 questions = 12 questions target.
+ * ALL backend gates, mastery caps, syllabus builders, and UI views MUST read from here.
  */
-export function getRequiredConfidence(topicClassification?: string, targetQuestions?: number): number {
-  return 12;
+export const PRACTICE_QUOTA_SSOT = {
+  SETS_REQUIRED: 2,
+  QUESTIONS_PER_SET: 6,
+  REQUIRED_CONFIDENCE: 12,
+} as const;
+
+export function getTopicPracticeQuota(sData?: {
+  setsRequired?: number;
+  questionsPerSet?: number;
+  requiredConfidence?: number;
+} | null): {
+  setsRequired: number;
+  questionsPerSet: number;
+  requiredConfidence: number;
+} {
+  const setsRequired = Number(sData?.setsRequired) > 0
+    ? Number(sData!.setsRequired)
+    : PRACTICE_QUOTA_SSOT.SETS_REQUIRED;
+  const questionsPerSet = Number(sData?.questionsPerSet) > 0
+    ? Number(sData!.questionsPerSet)
+    : PRACTICE_QUOTA_SSOT.QUESTIONS_PER_SET;
+  const requiredConfidence = Number(sData?.requiredConfidence) > 0
+    ? Number(sData!.requiredConfidence)
+    : setsRequired * questionsPerSet;
+  return { setsRequired, questionsPerSet, requiredConfidence };
+}
+
+/**
+ * Single Source of Truth (SSOT) Topic Confidence Requirement:
+ * Delegates directly to PRACTICE_QUOTA_SSOT.REQUIRED_CONFIDENCE (12 Qs).
+ */
+export function getRequiredConfidence(_topicClassification?: string, _targetQuestions?: number): number {
+  return PRACTICE_QUOTA_SSOT.REQUIRED_CONFIDENCE;
 }
 
 export interface ClassifyAssignedTopicsInput {
@@ -428,9 +460,7 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
 
     const targetQuestions = Number(sData?.targetQuestions || sData?.totalQuestions || sData?.questionCount || 65);
     const topicClassification = 'standard';
-    const setsReq = Number(sData?.setsRequired || mData?.setsRequired || 2);
-    const qPerSet = Number(sData?.questionsPerSet || mData?.questionsPerSet || 6);
-    const reqConf = Number(sData?.requiredConfidence || mData?.requiredConfidence || setsReq * qPerSet); // Universal SSOT: 2 sets x 6 Qs = 12 Qs
+    const { setsRequired: setsReq, questionsPerSet: qPerSet, requiredConfidence: reqConf } = getTopicPracticeQuota(sData);
 
     const parsed = parseTopicCode(tCode);
     const subCode = sData?.subjectCode || mData?.subjectCode || parsed?.subjectCode || (tCode.includes('-') ? tCode.split('-')[2] : '') || '';

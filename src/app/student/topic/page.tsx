@@ -23,6 +23,7 @@ import { PracticeQuestionCard } from '@/components/student/practice/PracticeQues
 import { PracticeFeedbackModal } from '@/components/student/practice/PracticeFeedbackModal';
 import { PracticeCompletionView } from '@/components/student/practice/PracticeCompletionView';
 import { QuestionItem } from '@/types/question.types';
+import { PRACTICE_QUOTA_SSOT } from '@/lib/dashboardMetrics';
 
 interface PracticeData {
   topicCode: string;
@@ -265,7 +266,7 @@ function TopicPracticeContent() {
       const pData = await startSession({
         topicCode,
         category,
-        size: 6,
+        size: PRACTICE_QUOTA_SSOT.QUESTIONS_PER_SET,
         idToken,
         numericalFocus: isNumericalFocus
       });

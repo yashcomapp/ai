@@ -14,7 +14,7 @@ import { chunkArray } from '@/lib/firestoreUtils';
 import { getCachedBatches } from '@/lib/firebase/cache';
 import { ChunkedBatch } from '@/lib/firebase/batch';
 import { getConductedTopicCodesForBatches, resolveMasteryUnitCodes } from '@/lib/conductedTopicsServerUtils';
-import { calculateUnifiedMetrics } from '@/lib/dashboardMetrics';
+import { calculateUnifiedMetrics, getTopicPracticeQuota } from '@/lib/dashboardMetrics';
 import { getBulkMasterySummaries } from '@/lib/studentMasterySummary';
 import { getCachedSyllabusTopicsMap, fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 
@@ -520,7 +520,7 @@ export class ReportService {
         const cooldownUntil = mData.cooldownUntil?.toDate
           ? mData.cooldownUntil.toDate()
           : (mData.cooldownUntil ? new Date(mData.cooldownUntil) : null);
-        const maxPractices = Number(item.sData?.setsRequired || mData.setsRequired || 2);
+        const { setsRequired: maxPractices } = getTopicPracticeQuota(item.sData);
         const pCount = Number(mData.practiceSessionsCount || mData.practiceCount || item.practiceCount || 0);
         const masteryVal = Number(item.mastery ?? mData.mastery ?? mData.masteryScore ?? 0);
 

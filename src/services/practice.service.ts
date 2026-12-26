@@ -15,7 +15,7 @@ import { calculateSrsSchedule } from '@/lib/srsRotation';
 import { getRequiredConfidence, refreshStudentCorePartial } from '@/lib/studentDb';
 import { incrementStudentSummaryPractice } from '@/lib/studentSummary';
 import { patchMasterySummaryTopics } from '@/lib/studentMasterySummary';
-import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
+import { MASTERY_THRESHOLDS, getTopicPracticeQuota } from '@/lib/dashboardMetrics';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { assertCanonicalStudentCode, assertCanonicalTopicCode } from '@/lib/canonicalValidation';
 
@@ -735,16 +735,19 @@ export class PracticeService {
         { skipPracticeAcceleration: true }
       );
 
-      // Ensure classification and required confidence are populated
+      // Ensure classification and target questions are populated
       if (!updatedData.topicClassification) {
         updatedData.topicClassification = (recordToUpdate as any).topicClassification || fallbackClassification;
       }
       if (!updatedData.targetQuestions) {
         updatedData.targetQuestions = (recordToUpdate as any).targetQuestions || fallbackTargetQuestions;
       }
-      if (!updatedData.requiredConfidence) {
-        updatedData.requiredConfidence = (recordToUpdate as any).requiredConfidence || fallbackRequiredConfidence;
-      }
+
+      const { setsRequired: canonicalSetsReq, questionsPerSet: canonicalQPerSet, requiredConfidence: canonicalReqConf } = getTopicPracticeQuota(sData);
+      // Always synchronize quota metadata from canonical syllabus SSOT (never persist stale legacy values)
+      (updatedData as any).setsRequired = canonicalSetsReq;
+      (updatedData as any).questionsPerSet = canonicalQPerSet;
+      updatedData.requiredConfidence = canonicalReqConf;
 
       const sessionAccuracy = evaluations.length > 0 ? (correctCount / evaluations.length) * 100 : 0;
 
@@ -757,7 +760,7 @@ export class PracticeService {
 
       // Regular Topic Mastery System: Once a topic is mastered (>= 90% mastery AND confidence >= reqConf), it stays Mastered!
       const existingConf = existing ? (existing.confidence || (existing as any).verifiedAttempts || 0) : 0;
-      const targetReqConf = updatedData.requiredConfidence || fallbackRequiredConfidence;
+      const targetReqConf = canonicalReqConf;
       const isMasteredTopic = Boolean(existing && existing.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && existingConf >= targetReqConf);
       if (isMasteredTopic) {
         updatedData.mastery = Math.max(updatedData.mastery, MASTERY_THRESHOLDS.MASTERED_MIN);
@@ -776,12 +779,8 @@ export class PracticeService {
         let acceleratedMastery = updatedData.mastery;
         const isSprintSession = evaluations.length === 3;
 
-        const setsReq = Number(sData?.setsRequired || 2);
-        const qPerSet = Number(sData?.questionsPerSet || 6);
-        const reqConf = Number(sData?.requiredConfidence || setsReq * qPerSet);
-        (updatedData as any).setsRequired = setsReq;
-        (updatedData as any).questionsPerSet = qPerSet;
-        (updatedData as any).requiredConfidence = reqConf;
+        const setsReq = canonicalSetsReq;
+        const reqConf = canonicalReqConf;
 
         if (isSprintSession) {
           // Bonus Precision Sprint: require 3/3 (100%) and !isRushedSession to clinch Mastered
@@ -809,9 +808,8 @@ export class PracticeService {
         updatedData.mastery = Math.min(100, Math.max(existingMastery, acceleratedMastery));
       }
 
-      const gateSetsReq = Number(sData?.setsRequired || 2);
-      const gateQPerSet = Number(sData?.questionsPerSet || 6);
-      const gateReqConf = Number(sData?.requiredConfidence || gateSetsReq * gateQPerSet);
+      const gateSetsReq = canonicalSetsReq;
+      const gateReqConf = canonicalReqConf;
 
       // No Set-1 Mastery Certification: Cap early sets at 85 until practice quota/confidence is met
       if (!isMasteredTopic && practiceNumber < gateSetsReq && (updatedData.practiceQuestionsAttempted || 0) < gateReqConf) {

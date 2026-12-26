@@ -6,6 +6,7 @@ import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
 import { QuestionRepository } from '@/repositories/question.repository';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { getOrBackfillMasterySummarySnapshot } from '@/lib/studentMasterySummary';
+import { getTopicPracticeQuota } from '@/lib/dashboardMetrics';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,9 +56,7 @@ export async function GET(req: NextRequest) {
       const sMeta = topicMetaMap.get(tc) || null;
       const masteryVal = Number(mData.mastery ?? mData.masteryScore ?? 0);
       const confidence = Number(mData.confidence || 0);
-      const maxPractices = Number(sMeta?.setsRequired || mData.setsRequired || 2);
-      const qPerSet = Number(sMeta?.questionsPerSet || mData.questionsPerSet || 6);
-      const reqConf = Number(sMeta?.requiredConfidence || mData.requiredConfidence || maxPractices * qPerSet);
+      const { setsRequired: maxPractices, questionsPerSet: qPerSet, requiredConfidence: reqConf } = getTopicPracticeQuota(sMeta);
       const pCount = Number(mData.practiceSessionsCount || mData.practiceCount || 0);
 
       // Skip certified-mastered topics (SSOT parity with report.service.ts)

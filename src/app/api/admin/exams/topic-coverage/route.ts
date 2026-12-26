@@ -3,7 +3,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { verifyRole } from '@/lib/auth';
 import { isTopicPurelyQualitative } from '@/lib/curriculumGuard';
 import { deriveTopicCodeFromQuestionCode, normalizeTopicCode } from '@/lib/questionTypes';
-import { classifyAssignedTopics } from '@/lib/dashboardMetrics';
+import { classifyAssignedTopics, getTopicPracticeQuota } from '@/lib/dashboardMetrics';
 import { getFromCache, setInCache, getCachedBatches } from '@/lib/firebase/cache';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { getCachedSyllabusTopicsMap } from '@/lib/syllabusServerUtils';
@@ -414,7 +414,7 @@ export async function GET(req: NextRequest) {
 
         let mastery = 0;
         let confidence = 0;
-        let reqConf = sMeta?.requiredConfidence || 18;
+        let reqConf = getTopicPracticeQuota(sMeta).requiredConfidence;
         let status: 'mastered' | 'practicing' | 'needsAttention' | 'unattempted' = 'unattempted';
 
         if (item) {

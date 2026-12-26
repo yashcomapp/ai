@@ -4,12 +4,13 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "node scripts/check-firestore-queries.js && node scripts/check-question-ingestion.js && node scripts/check-option-ssot.js && next build",
+    "build": "node scripts/check-firestore-queries.js && node scripts/check-question-ingestion.js && node scripts/check-option-ssot.js && node scripts/check-practice-quota-ssot.js && next build",
     "start": "next start",
     "lint": "next lint",
     "check:queries": "node scripts/check-firestore-queries.js",
     "check:questions": "node scripts/check-question-ingestion.js",
-    "check:option-ssot": "node scripts/check-option-ssot.js"
+    "check:option-ssot": "node scripts/check-option-ssot.js",
+    "check:practice-quota": "node scripts/check-practice-quota-ssot.js"
   },
   "dependencies": {
     "dompurify": "^3.4.17",

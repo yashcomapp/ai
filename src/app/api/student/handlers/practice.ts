@@ -10,7 +10,7 @@ import { shuffleArray, isObjectiveType, isSingleChoiceType, isMultipleChoiceType
 import { evaluateQuestionConsistency } from '@/app/api/admin/questions/handlers/auditConsistency';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { getRequiredConfidence } from '@/lib/studentDb';
-import { MASTERY_THRESHOLDS, isTopicSprintEligible } from '@/lib/dashboardMetrics';
+import { MASTERY_THRESHOLDS, isTopicSprintEligible, getTopicPracticeQuota } from '@/lib/dashboardMetrics';
 import { filterDistinctCandidates, areQuestionsTooSimilar } from '@/lib/questionSimilarity';
 import { getSrsMicroSetSize, selectSrsQuestions } from '@/lib/srsRotation';
 import { fetchTopicIndexByCodes } from '@/lib/syllabusServerUtils';
@@ -134,10 +134,8 @@ export async function GET(req: NextRequest) {
     const mDataForMeta = masterySnap.exists ? masterySnap.data() : undefined;
     let topicClassification = mDataForMeta?.topicClassification || sMeta?.topicClassification;
     let targetQuestions = mDataForMeta?.targetQuestions || sMeta?.targetQuestions;
-    // Universal 2x6 SSOT: always prefer canonical syllabus metadata; fallback to 2/6/12 (never stale studentTopicMastery setsRequired=3)
-    const setsReq = Number(sMeta?.setsRequired || 2);
-    const qPerSet = Number(sMeta?.questionsPerSet || 6);
-    const reqConf = Number(sMeta?.requiredConfidence || setsReq * qPerSet);
+    // Universal 2x6 SSOT via getTopicPracticeQuota(sMeta) — never reads stale per-student studentTopicMastery quota fields
+    const { setsRequired: setsReq, questionsPerSet: qPerSet, requiredConfidence: reqConf } = getTopicPracticeQuota(sMeta);
 
     const now = new Date();
     const todayIST = getDateKeyIST(now);

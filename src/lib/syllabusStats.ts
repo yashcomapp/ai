@@ -3,6 +3,7 @@ import { getCachedSyllabus, invalidateCache } from '@/lib/firebase/cache';
 import { getCanonicalBoardCode, getCanonicalClass, getCanonicalSubjectCode } from '@/lib/syllabusUtils';
 import { validateQuestion, isSubjectiveType } from '@/lib/questionTypes';
 import { validateQuestionCurriculum } from '@/lib/curriculumGuard';
+import { getTopicPracticeQuota } from '@/lib/dashboardMetrics';
 
 export const SYLLABUS_STATS_COLLECTION = 'syllabusStats';
 export const SYLLABUS_STATS_VERSION = 1;
@@ -32,18 +33,15 @@ export function getMasteryUnitQuota(groupedSubtopicCount: number = 1): {
 }
 
 /**
- * Canonical Universal Practice Quota for every Mastery Unit (Rule T SSOT):
- *   2 sets x 6 questions = 12 Qs target (Set 1 baseline + Set 2 adaptive).
- * Always returns 2 x 6 = 12 so backend gates, mastery caps, and UI stay 100% synchronized.
+ * Canonical Universal Practice Quota for every Mastery Unit (Rule T SSOT).
+ * Delegates directly to getTopicPracticeQuota() in dashboardMetrics.ts.
  */
 export function getMasteryUnitPracticeConfig(_groupedSubtopicCount: number = 1): {
   setsRequired: number;
   questionsPerSet: number;
   requiredConfidence: number;
 } {
-  const setsRequired = 2;
-  const questionsPerSet = 6;
-  return { setsRequired, questionsPerSet, requiredConfidence: setsRequired * questionsPerSet };
+  return getTopicPracticeQuota();
 }
 
 export interface MasteryUnitDescriptor {

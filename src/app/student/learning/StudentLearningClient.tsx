@@ -15,7 +15,7 @@ import dynamic from 'next/dynamic';
 
 import { formatDateOrFallback } from '@/lib/dateUtils';
 import { getCanonicalSubjectName } from '@/lib/questionTypes';
-import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
+import { MASTERY_THRESHOLDS, PRACTICE_QUOTA_SSOT } from '@/lib/dashboardMetrics';
 import { LearningTopicItem, StudentLearningTopicItem, LearningPathData } from '@/types/learning.types';
 import {
   LearningStatusBar,
@@ -903,8 +903,8 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                       const isAbsent = !!topic.isAbsentExam;
                                       const state = topic.state;
                                       const practiceCount = topic.practiceCount || 0;
-                                      const maxPractices = 2; // Unified SSOT: exactly 2 practice sets assigned
-                                      const reqMasteryQs = 12; // 2 sets * 6 questions = 12 Qs to Master
+                                      const maxPractices = Number((topic as any).setsRequired || PRACTICE_QUOTA_SSOT.SETS_REQUIRED);
+                                      const reqMasteryQs = Number((topic as any).requiredConfidence || PRACTICE_QUOTA_SSOT.REQUIRED_CONFIDENCE);
                                       const isSprintEligible = Boolean((topic as any).isSprintEligible);
                                       const isMeritGrace = Boolean((topic as any).isExamMeritGrace);
                                       const isLimitReached = !isSprintEligible && practiceCount >= maxPractices;
