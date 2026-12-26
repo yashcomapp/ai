@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useEffect, Suspense } from 'react';
+import React, { useEffect, useState, Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { fetchWithToken, createTokenFetcher } from '@/lib/swrFetcher';
+import { createTokenFetcher } from '@/lib/swrFetcher';
 import { useRouter, useSearchParams } from 'next/navigation';
 import useSWR from 'swr';
-
 import dynamic from 'next/dynamic';
-const ScorecardModal = dynamic(() => import('@/components/ScorecardModal'), { ssr: false });
+import { Check, AlertCircle, MessageSquare } from 'lucide-react';
 import { useScorecard } from '@/hooks/useScorecard';
 import { getStudentMode } from '@/types/user.types';
+import { PageHeaderBar } from '@/components/common/PageShell';
+
+const ScorecardModal = dynamic(() => import('@/components/ScorecardModal'), { ssr: false });
 
 interface ExamRecord {
   examId: string;
@@ -43,14 +45,13 @@ function ExamRegisterContent() {
   const searchParams = useSearchParams();
   const studentCodeParam = searchParams.get('studentCode');
   const { scorecard, loading: scorecardLoading, loadScorecard, setScorecard } = useScorecard();
+  const [filter, setFilter] = useState<'all' | 'present' | 'absent'>('all');
 
   const fetcher = createTokenFetcher(firebaseUser);
-
-  // If student role is logged in, default to their own student code if param not provided
   const targetCode = studentCodeParam || (user?.role === 'student' ? user?.studentCode : '');
 
   const { data, error, isLoading, mutate } = useSWR<RegisterData>(
-    user && targetCode ? `/api/student/exam-register?studentCode=${targetCode}` : null,
+    user && targetCode ? `/api/student/exam-register?studentCode=${encodeURIComponent(targetCode)}` : null,
     fetcher,
     { revalidateOnFocus: false, dedupingInterval: 60000 }
   );
@@ -65,13 +66,13 @@ function ExamRegisterContent() {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
+          'Authorization': `Bearer ${token}`,
         },
         body: JSON.stringify({
           studentCode: targetCode,
           examId: record.examId,
-          reason: newReason.trim()
-        })
+          reason: newReason.trim(),
+        }),
       });
       if (res.ok) {
         mutate();
@@ -86,7 +87,7 @@ function ExamRegisterContent() {
 
   useEffect(() => {
     if (!authLoading && !user) {
-      router.push('/register'); // Redirect to login/register if not authenticated
+      router.push('/register');
     }
   }, [user, authLoading, router]);
 
@@ -100,8 +101,8 @@ function ExamRegisterContent() {
 
   if (user?.role === 'student' && getStudentMode(user) === 'limited') {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', padding: '24px', textAlign: 'center' }}>
-        <h3 style={{ fontSize: '1.2rem', fontWeight: 800, color: 'var(--text)', marginBottom: '8px' }}>Access Denied / प्रवेश प्रतिबंधित</h3>
+      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '60vh', padding: '24px', textAlign: 'center', background: 'var(--bg)' }}>
+        <h3 style={{ fontSize: '1.2rem', fontWeight: 600, color: 'var(--text-white)', marginBottom: '8px' }}>Access Restricted</h3>
         <p style={{ color: 'var(--text-muted)', fontSize: '13px' }}>
           Exam register is restricted for Limited Mode student accounts.
         </p>
@@ -109,286 +110,272 @@ function ExamRegisterContent() {
     );
   }
 
-  // Helper to color-code score percentages
-  const getPercentageStyle = (record: ExamRecord) => {
-    if (record.status === 'absent') {
-      return {
-        color: 'var(--danger)',
-        background: 'var(--danger-bg)',
-        padding: '3px 8px',
-        borderRadius: '12px',
-        fontWeight: 700,
-        fontSize: '11px',
-        border: '1px solid rgba(239, 68, 68, 0.2)'
-      };
-    }
-    
-    const pct = record.percentage;
-    if (pct >= 75) {
-      return {
-        color: 'var(--success)',
-        background: 'var(--success-bg)',
-        padding: '3px 8px',
-        borderRadius: '12px',
-        fontWeight: 700,
-        fontSize: '11px',
-        border: '1px solid rgba(52, 211, 153, 0.25)'
-      };
-    } else if (pct >= 50) {
-      return {
-        color: 'var(--warning)',
-        background: 'var(--warning-bg)',
-        padding: '3px 8px',
-        borderRadius: '12px',
-        fontWeight: 700,
-        fontSize: '11px',
-        border: '1px solid rgba(251, 191, 36, 0.25)'
-      };
-    } else {
-      return {
-        color: 'var(--danger)',
-        background: 'var(--danger-bg)',
-        padding: '3px 8px',
-        borderRadius: '12px',
-        fontWeight: 700,
-        fontSize: '11px',
-        border: '1px solid rgba(248, 113, 113, 0.25)'
-      };
-    }
-  };
+  const backHref = user.role === 'parent' ? '/parent/review' : user.role === 'admin' ? '/admin' : '/student/exams';
+  const roleForHeader = user.role === 'parent' ? 'parent' : user.role === 'admin' ? 'admin' : 'student';
 
-  // Sort exams descending by date (latest first)
   const sortedExams = [...(data?.exams || [])].sort((a, b) => {
     const dateA = a.date ? new Date(a.date).getTime() : 0;
     const dateB = b.date ? new Date(b.date).getTime() : 0;
     return dateB - dateA;
   });
 
+  const filteredExams = sortedExams.filter((r) => (filter === 'all' ? true : r.status === filter));
+
   return (
     <div style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      
-      <style dangerouslySetInnerHTML={{ __html: ".summary-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; } .summary-card { padding: 8px 10px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border-light); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; } .exam-name-cell { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } @media (max-width: 768px) { .summary-grid { grid-template-columns: repeat(2, 1fr) !important; } .exam-name-cell { max-width: 140px !important; } }" }} />
+      <PageHeaderBar role={roleForHeader} backHref={backHref} maxWidth="960px" />
 
-      {/* Main Roster Body */}
-      <div className="dashboard-container" style={{ maxWidth: '900px', width: '100%', margin: '0 auto', padding: '10px 8px', flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-        
-        {/* Navigation & Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
-          <button
-            onClick={() => {
-              if (user?.role === 'parent') {
-                router.push('/parent');
-              } else if (user?.role === 'admin') {
-                router.push('/admin');
-              } else {
-                router.push('/student');
-              }
-            }}
-            className="btn btn-secondary"
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '6px',
-              padding: '5px 10px',
-              borderRadius: 'var(--radius)',
-              fontSize: '12px',
+      <main style={{ maxWidth: '960px', width: '100%', margin: '0 auto', padding: '8px 12px 40px', flex: 1, display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        {/* Title Banner */}
+        <div className="yc-page-banner yc-page-banner--navy">
+          <h1>Exam Register</h1>
+          {data?.batchName && (
+            <span style={{
+              fontSize: '11.5px',
               fontWeight: 600,
-              cursor: 'pointer',
-              background: 'var(--surface)',
-              border: '1px solid var(--border-light)',
-              color: 'var(--text)'
-            }}
-          >
-            <span>←</span> Back to Dashboard
-          </button>
-
-          {data && (
-            <div style={{ textAlign: 'right' }}>
-              <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)' }}>
-                Exam Attendance & Performance Register
-              </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px' }}>
-                {data.studentName} • {data.batchName || 'Registered Student'}
-              </div>
-            </div>
+              padding: '5px 12px',
+              borderRadius: '999px',
+              background: 'rgba(17, 19, 24, 0.55)',
+              border: '1px solid rgba(255, 255, 255, 0.10)',
+              color: '#d2dce8',
+              whiteSpace: 'nowrap',
+            }}>
+              {data.batchName}
+            </span>
           )}
         </div>
 
-        {/* Loading and Error Handling States */}
         {isLoading && (
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '40px 0', color: 'var(--text-muted)' }}>
-            <span>Retrieving exam registers...</span>
+          <div style={{ padding: '40px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+            Retrieving exam register...
           </div>
         )}
 
         {error && (
-          <div className="alert-box alert-box-danger" style={{ display: 'block', padding: '10px 12px', borderRadius: 'var(--radius)' }}>
-            ⚠️ Error loading exam register records. Please try again or verify permissions.
+          <div className="alert-box alert-box-danger" style={{ borderRadius: '18px' }}>
+            Error loading exam register records. Please try again.
           </div>
         )}
 
-        {/* Register Details and Table */}
         {!isLoading && !error && data && (
           <>
-            {/* Exams Table */}
-            <div className="card glass" style={{ background: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-light)', overflow: 'hidden' }}>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12.5px', textAlign: 'left' }}>
-                  <thead>
-                    <tr style={{ background: 'var(--bg-soft)', borderBottom: '1px solid var(--border-light)', color: 'var(--text-muted)', fontSize: '11px' }}>
-                      <th style={{ padding: '6px 10px' }}>Date</th>
-                      <th style={{ padding: '6px 10px' }}>Exam Name</th>
-                      <th style={{ padding: '6px 10px', textAlign: 'center' }}>Percentage</th>
-                      <th style={{ padding: '6px 10px', textAlign: 'left' }}>Absence Reason</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {sortedExams.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} style={{ padding: '20px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                          No completed or missed exams recorded for this batch.
-                        </td>
-                      </tr>
-                    ) : (
-                      sortedExams.map((record) => {
-                        const isAbsent = record.status === 'absent';
-                        const displayName = record.name && record.name !== '—'
-                          ? record.name
-                          : (record.chapterName && record.topicName
-                              ? `${record.chapterName} — ${record.topicName}`
-                              : record.chapterName || 'Exam');
+            {/* 2×2 Matte Obsidian Bento Summary Grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+              <div style={{ background: 'var(--yc-sage-bg)', border: '1px solid rgba(95, 160, 123, 0.18)', borderRadius: '22px', padding: '14px 16px' }}>
+                <div style={{ fontSize: '28px', fontWeight: 600, color: '#cddbd2', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+                  {data.summary.present}
+                </div>
+                <div style={{ fontSize: '12px', color: '#8fa698', marginTop: '3px', fontWeight: 500 }}>Present</div>
+              </div>
 
-                        return (
-                          <tr 
-                            key={record.examId} 
-                            style={{ 
-                              borderBottom: '1px solid var(--border-light)',
-                              background: isAbsent ? 'rgba(239, 68, 68, 0.02)' : 'transparent'
-                            }}
-                          >
-                            <td style={{ padding: '6px 10px', color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-                              {record.date || '—'}
-                            </td>
-                            <td style={{ padding: '6px 10px', fontWeight: 600, color: 'var(--text)' }}>
-                              <div 
-                                className="exam-name-cell" 
-                                title={isAbsent ? `${displayName} (Absent - No Scorecard)` : displayName}
-                                onClick={() => {
-                                  if (isAbsent) {
-                                    alert(`⚠️ No Scorecard: The student was absent for "${displayName}". You can practice this topic in the Focus / Practice tab.`);
-                                    return;
-                                  }
-                                  if (record.examId) {
-                                    loadScorecard(record.examId, targetCode);
-                                  }
-                                }}
-                                style={{
-                                  cursor: !isAbsent && record.examId ? 'pointer' : 'default',
-                                  color: !isAbsent && record.examId ? 'var(--accent)' : 'var(--text)',
-                                  textDecoration: !isAbsent && record.examId ? 'underline' : 'none'
-                                }}
-                              >
-                                {displayName}
-                              </div>
-                            </td>
-                            <td style={{ padding: '6px 10px', textAlign: 'center' }}>
-                              <span style={getPercentageStyle(record)}>
-                                {isAbsent ? 'Absent' : `${record.percentage}%`}
-                              </span>
-                            </td>
-                            <td style={{ padding: '6px 10px', textAlign: 'left' }}>
-                              {isAbsent ? (
-                                <span 
-                                  onClick={() => handleUpdateAbsenceReason(record)}
-                                  title="Click to declare or update reason for absence"
-                                  style={{
-                                    fontSize: '11px', 
-                                    color: record.absenceReason ? 'var(--text)' : 'var(--danger)', 
-                                    fontWeight: 600, 
-                                    background: 'var(--bg-soft)', 
-                                    padding: '2px 8px', 
-                                    borderRadius: '6px', 
-                                    border: `1px solid ${record.absenceReason ? 'var(--border-light)' : 'rgba(239, 68, 68, 0.3)'}`,
-                                    cursor: 'pointer',
-                                    display: 'inline-flex',
-                                    alignItems: 'center',
-                                    gap: '4px'
-                                  }}
-                                >
-                                  {record.absenceReason ? (
-                                    <><span>💬</span> {record.absenceReason}</>
-                                  ) : (
-                                    <><span>⚠️</span> Absent (Add reason)</>
-                                  )}
-                                </span>
-                              ) : (
-                                <span style={{ color: 'var(--text-muted)', fontSize: '11px' }}>—</span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
+              <div style={{ background: data.summary.absent > 0 ? 'var(--yc-terra-bg)' : 'var(--surface)', border: `1px solid ${data.summary.absent > 0 ? 'rgba(196, 126, 110, 0.22)' : 'var(--border)'}`, borderRadius: '22px', padding: '14px 16px' }}>
+                <div style={{ fontSize: '28px', fontWeight: 600, color: data.summary.absent > 0 ? '#dfd0cb' : 'var(--text-white)', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+                  {data.summary.absent}
+                </div>
+                <div style={{ fontSize: '12px', color: data.summary.absent > 0 ? '#a8918a' : 'var(--text-muted)', marginTop: '3px', fontWeight: 500 }}>Absent</div>
+              </div>
+
+              <div style={{ background: 'var(--yc-hero-bg)', border: '1px solid rgba(125, 165, 196, 0.18)', borderRadius: '22px', padding: '14px 16px' }}>
+                <div style={{ fontSize: '28px', fontWeight: 600, color: '#d2dce8', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+                  {data.summary.total}
+                </div>
+                <div style={{ fontSize: '12px', color: '#9bb0c9', marginTop: '3px', fontWeight: 500 }}>Total Exams</div>
+              </div>
+
+              <div style={{ background: 'var(--yc-plum-bg)', border: '1px solid rgba(154, 134, 186, 0.18)', borderRadius: '22px', padding: '14px 16px' }}>
+                <div style={{ fontSize: '28px', fontWeight: 600, color: '#d2cde0', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+                  {data.summary.present > 0 ? `${data.summary.averagePercentage}%` : '—'}
+                </div>
+                <div style={{ fontSize: '12px', color: '#9f96b3', marginTop: '3px', fontWeight: 500 }}>Average</div>
               </div>
             </div>
 
-            {/* Summary Cards Footer */}
-            <div className="summary-grid">
-              
-              {/* Card 1: Total Exams */}
-              <div className="card glass summary-card">
-                <div style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.5px' }}>Total Exams</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--text)', margin: '1px 0' }}>{data.summary.total}</div>
-                <div style={{ fontSize: '10px', color: 'var(--text-muted)' }}>Conducted to date</div>
-              </div>
+            {/* Filter Pill Bar */}
+            <div style={{
+              display: 'flex',
+              gap: '6px',
+              padding: '4px',
+              borderRadius: '999px',
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+            }}>
+              {([
+                ['all', 'All', data.summary.total],
+                ['present', 'Present', data.summary.present],
+                ['absent', 'Absent', data.summary.absent],
+              ] as const).map(([key, label, count]) => {
+                const on = filter === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setFilter(key)}
+                    style={{
+                      flex: 1,
+                      padding: '8px 10px',
+                      borderRadius: '999px',
+                      border: on ? '1px solid rgba(255,255,255,0.09)' : '1px solid transparent',
+                      background: on ? 'var(--yc-nav-active-bg)' : 'transparent',
+                      color: on ? 'var(--text-white)' : 'var(--text-muted)',
+                      fontSize: '12.5px',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: '5px',
+                    }}
+                  >
+                    <span>{label}</span>
+                    <span style={{
+                      fontSize: '11px',
+                      padding: '1px 6px',
+                      borderRadius: '999px',
+                      background: on ? 'rgba(255,255,255,0.12)' : 'var(--surface-2)',
+                      color: 'inherit',
+                    }}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
 
-              {/* Card 2: Attended */}
-              <div className="card glass summary-card">
-                <div style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.5px' }}>Present</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--success)', margin: '1px 0' }}>{data.summary.present}</div>
-                <div style={{ fontSize: '10px', color: 'var(--success)', fontWeight: 600 }}>Attempted Exams</div>
-              </div>
+            {/* Clean Mobile-First Exam List */}
+            <div className="card" style={{ padding: '6px 14px', borderRadius: '24px' }}>
+              {filteredExams.length === 0 ? (
+                <div style={{ padding: '28px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+                  No exams in this filter.
+                </div>
+              ) : (
+                filteredExams.map((record, idx) => {
+                  const isAbsent = record.status === 'absent';
+                  const displayName = record.name && record.name !== '—'
+                    ? record.name
+                    : (record.chapterName && record.topicName
+                        ? `${record.chapterName} — ${record.topicName}`
+                        : record.chapterName || 'Exam');
+                  const scoreColor = isAbsent
+                    ? '#c47e6e'
+                    : record.percentage >= 75
+                      ? '#5fa07b'
+                      : record.percentage >= 50
+                        ? '#c29b57'
+                        : '#c47e6e';
 
-              {/* Card 3: Absent */}
-              <div className="card glass summary-card">
-                <div style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.5px' }}>Absent</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: data.summary.absent > 0 ? 'var(--danger)' : 'var(--text-muted)', margin: '1px 0' }}>{data.summary.absent}</div>
-                <div style={{ fontSize: '10px', color: data.summary.absent > 0 ? 'var(--danger)' : 'var(--text-muted)', fontWeight: 600 }}>Missed Sessions</div>
-              </div>
+                  return (
+                    <div
+                      key={record.examId}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '12px',
+                        padding: '13px 2px',
+                        borderBottom: idx < filteredExams.length - 1 ? '1px solid var(--border-light)' : 'none',
+                      }}
+                    >
+                      <span style={{
+                        width: '36px',
+                        height: '36px',
+                        borderRadius: '50%',
+                        flexShrink: 0,
+                        display: 'grid',
+                        placeItems: 'center',
+                        background: isAbsent ? 'var(--yc-terra-bg)' : 'var(--yc-sage-bg)',
+                        color: isAbsent ? '#c47e6e' : '#5fa07b',
+                      }}>
+                        {isAbsent ? <AlertCircle size={16} /> : <Check size={16} />}
+                      </span>
 
-              {/* Card 4: Average Grade */}
-              <div className="card glass summary-card">
-                <div style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 700, letterSpacing: '0.5px' }}>Average Grade</div>
-                <div style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--accent)', margin: '1px 0' }}>{data.summary.present > 0 ? `${data.summary.averagePercentage}%` : '—'}</div>
-                <div style={{ fontSize: '10px', color: 'var(--accent)', fontWeight: 600 }}>Performance Parity</div>
-              </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          onClick={() => {
+                            if (isAbsent) {
+                              alert(`No Scorecard: The student was absent for "${displayName}".`);
+                              return;
+                            }
+                            if (record.examId) {
+                              loadScorecard(record.examId, targetCode);
+                            }
+                          }}
+                          style={{
+                            fontSize: '14px',
+                            fontWeight: 600,
+                            color: isAbsent ? 'var(--text-white)' : '#96b8d2',
+                            cursor: !isAbsent && record.examId ? 'pointer' : 'default',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                          title={displayName}
+                        >
+                          {displayName}
+                        </div>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '3px' }}>
+                          <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                            {record.date || '—'}
+                          </span>
+                          {isAbsent && (
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateAbsenceReason(record)}
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: '4px',
+                                fontSize: '11px',
+                                fontWeight: 600,
+                                padding: '2px 8px',
+                                borderRadius: '999px',
+                                background: 'var(--surface-2)',
+                                border: `1px solid ${record.absenceReason ? 'var(--border)' : 'rgba(196,126,110,0.32)'}`,
+                                color: record.absenceReason ? 'var(--text-2)' : '#c47e6e',
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <MessageSquare size={10} />
+                              {record.absenceReason || 'Add reason'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
 
+                      <span style={{
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        padding: '5px 11px',
+                        borderRadius: '999px',
+                        background: 'var(--surface-2)',
+                        color: scoreColor,
+                        border: '1px solid var(--border-light)',
+                        whiteSpace: 'nowrap',
+                        flexShrink: 0,
+                      }}>
+                        {isAbsent ? 'Absent' : `${record.percentage}%`}
+                      </span>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </>
         )}
 
-      {/* Result Scorecard Details Modal */}
-      {scorecard && (
-        <ScorecardModal 
-          scorecard={scorecard} 
-          loading={scorecardLoading}
-          onClose={() => setScorecard(null)} 
-        />
-      )}
-      </div>
+        {scorecard && (
+          <ScorecardModal
+            scorecard={scorecard}
+            loading={scorecardLoading}
+            onClose={() => setScorecard(null)}
+          />
+        )}
+      </main>
     </div>
   );
 }
 
 export default function ExamRegisterPage() {
   return (
-    <Suspense fallback={
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: 'var(--bg)', color: 'var(--text-muted)' }}>
-        <span>Loading exam register...</span>
-      </div>
-    }>
+    <Suspense fallback={<div style={{ padding: '40px 12px', textAlign: 'center', color: 'var(--text-muted)', background: 'var(--bg)', minHeight: '100vh' }}>Loading exam register...</div>}>
       <ExamRegisterContent />
     </Suspense>
   );
