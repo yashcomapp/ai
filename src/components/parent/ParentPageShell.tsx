@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { PageShell, PageShellProps } from '@/components/common/PageShell';
 
 export interface ParentPageShellProps extends Omit<PageShellProps, 'role'> {
+  titleBeside?: React.ReactNode;
   bannerRight?: React.ReactNode;
 }
 
@@ -15,7 +16,7 @@ const BANNER_META: Record<string, { title: string; tone: 'navy' | 'plum' | 'sage
   '/parent/review': { title: 'Review', tone: 'plum' },
 };
 
-export function ParentPageShell({ children, bannerRight, ...rest }: ParentPageShellProps) {
+export function ParentPageShell({ children, titleBeside, bannerRight, ...rest }: ParentPageShellProps) {
   const pathname = usePathname() || '';
   const banner = BANNER_META[pathname];
 
@@ -23,7 +24,10 @@ export function ParentPageShell({ children, bannerRight, ...rest }: ParentPageSh
     <PageShell role="parent" {...rest}>
       {banner && (
         <div className={`yc-page-banner yc-page-banner--${banner.tone}`}>
-          <h1>{banner.title}</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', minWidth: 0 }}>
+            <h1>{banner.title}</h1>
+            {titleBeside}
+          </div>
           {bannerRight && <div style={{ flexShrink: 0 }}>{bannerRight}</div>}
         </div>
       )}

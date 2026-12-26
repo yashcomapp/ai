@@ -21,6 +21,7 @@ import {
   LearningStatusBar,
   LearningTabControls,
   LearningPracticeFilterBar,
+  SQBadgeRing,
   computePracticeBreakdown,
   getPracticeSubFilterBucket,
 } from '@/components/learning';
@@ -397,64 +398,34 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
 
       <div className="dashboard-container" style={{ maxWidth: '1000px', margin: '0 auto', padding: '10px 10px 30px' }}>
         <div className="yc-page-banner yc-page-banner--plum">
-          <h1>Learn</h1>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
-            {sqTotal !== null && (
-              <div style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '3px 10px 3px 4px',
-                borderRadius: '999px',
-                background: 'rgba(17, 19, 24, 0.55)',
-                border: '1px solid rgba(255, 255, 255, 0.10)',
-              }}>
-                <svg width="40" height="40" viewBox="0 0 40 40" style={{ flexShrink: 0 }}>
-                  <circle cx="20" cy="20" r="17" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="3.5" />
-                  <circle
-                    cx="20"
-                    cy="20"
-                    r="17"
-                    fill="none"
-                    stroke={sqBadgeColor}
-                    strokeWidth="3.5"
-                    strokeDasharray={sqRingC}
-                    strokeDashoffset={sqRingOffset}
-                    strokeLinecap="round"
-                    transform="rotate(-90 20 20)"
-                  />
-                  <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill="#d6dde8" fontSize="12" fontWeight="600">
-                    {sqTotal}
-                  </text>
-                </svg>
-                <span style={{ fontSize: '11px', fontWeight: 600, color: '#d6dde8' }}>SQ</span>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                if (searchOpen && searchTerm) {
-                  setSearchTerm('');
-                }
-                setSearchOpen((v) => !v);
-              }}
-              aria-label={searchOpen ? 'Close search' : 'Search topics'}
-              style={{
-                width: '38px',
-                height: '38px',
-                borderRadius: '50%',
-                background: 'rgba(17, 19, 24, 0.55)',
-                border: '1px solid rgba(255, 255, 255, 0.12)',
-                color: '#d6dde8',
-                display: 'grid',
-                placeItems: 'center',
-                cursor: 'pointer',
-                flexShrink: 0,
-              }}
-            >
-              {searchOpen ? <X size={17} /> : <Search size={17} />}
-            </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap', minWidth: 0 }}>
+            <h1>Learn</h1>
+            <SQBadgeRing score={sqTotal} />
           </div>
+          <button
+            type="button"
+            onClick={() => {
+              if (searchOpen && searchTerm) {
+                setSearchTerm('');
+              }
+              setSearchOpen((v) => !v);
+            }}
+            aria-label={searchOpen ? 'Close search' : 'Search topics'}
+            style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: '50%',
+              background: 'rgba(17, 19, 24, 0.55)',
+              border: '1px solid rgba(255, 255, 255, 0.12)',
+              color: '#d6dde8',
+              display: 'grid',
+              placeItems: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            {searchOpen ? <X size={17} /> : <Search size={17} />}
+          </button>
         </div>
         {loading ? (
           <>

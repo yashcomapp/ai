@@ -17,6 +17,7 @@ import {
   LearningStatusBar,
   LearningTabControls,
   LearningPracticeFilterBar,
+  SQBadgeRing,
   computePracticeBreakdown,
   getPracticeSubFilterBucket,
 } from '@/components/learning';
@@ -216,42 +217,7 @@ export default function ParentLearningClient() {
     <ParentPageShell
       maxWidth="960px"
       backHref="/parent"
-      bannerRight={
-        sqTotal !== null ? (
-          <div style={{
-            display: 'inline-flex',
-            alignItems: 'center',
-            gap: '8px',
-            padding: '5px 12px 5px 6px',
-            borderRadius: '999px',
-            background: 'rgba(17, 19, 24, 0.55)',
-            border: '1px solid rgba(255, 255, 255, 0.10)',
-          }}>
-            <svg width="46" height="46" viewBox="0 0 46 46" style={{ flexShrink: 0 }}>
-              <circle cx="23" cy="23" r="19" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4" />
-              <circle
-                cx="23"
-                cy="23"
-                r="19"
-                fill="none"
-                stroke={sqBadgeColor}
-                strokeWidth="4"
-                strokeDasharray={sqRingCircumference}
-                strokeDashoffset={sqRingOffset}
-                strokeLinecap="round"
-                transform="rotate(-90 23 23)"
-              />
-              <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill="#d6dde8" fontSize="13" fontWeight="600">
-                {sqTotal}
-              </text>
-            </svg>
-            <div style={{ lineHeight: 1.15 }}>
-              <div style={{ fontSize: '11px', fontWeight: 600, color: '#d6dde8' }}>SQ</div>
-              <div style={{ fontSize: '10px', color: '#9bb0c9' }}>/ 100</div>
-            </div>
-          </div>
-        ) : undefined
-      }
+      titleBeside={<SQBadgeRing score={sqTotal} />}
     >
       <div style={{ maxWidth: '960px', margin: '0 auto', padding: '4px 2px 32px' }}>
         

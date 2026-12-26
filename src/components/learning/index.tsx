@@ -271,3 +271,151 @@ export const LearningPracticeFilterBar: React.FC<LearningPracticeFilterBarProps>
 });
 
 LearningPracticeFilterBar.displayName = 'LearningPracticeFilterBar';
+
+// ==============================================================================
+// 4. Shared SQ Ring Badge (SSOT — sits right beside Learn / Progress title)
+// ==============================================================================
+export const SQBadgeRing: React.FC<{ score: number | null }> = React.memo(({ score }) => {
+  if (score === null || score === undefined || isNaN(score)) return null;
+  const val = Math.max(0, Math.min(100, Math.round(score)));
+  const color = val >= 75 ? '#5fa07b' : val >= 50 ? '#c29b57' : '#c47e6e';
+  const r = 14;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - val / 100);
+
+  return (
+    <span
+      title="Student Quotient (40% System + 60% Teacher)"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: '5px',
+        padding: '2px 9px 2px 3px',
+        borderRadius: '999px',
+        background: 'rgba(17, 19, 24, 0.55)',
+        border: '1px solid rgba(255, 255, 255, 0.12)',
+        verticalAlign: 'middle',
+        flexShrink: 0,
+      }}
+    >
+      <svg width="34" height="34" viewBox="0 0 34 34" style={{ flexShrink: 0 }}>
+        <circle cx="17" cy="17" r={r} fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="3.5" />
+        <circle
+          cx="17"
+          cy="17"
+          r={r}
+          fill="none"
+          stroke={color}
+          strokeWidth="3.5"
+          strokeDasharray={c}
+          strokeDashoffset={offset}
+          strokeLinecap="round"
+          transform="rotate(-90 17 17)"
+        />
+        <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill="#d6dde8" fontSize="11" fontWeight="600">
+          {val}
+        </text>
+      </svg>
+      <span style={{ fontSize: '11px', fontWeight: 600, color: '#d6dde8', letterSpacing: '0.2px' }}>SQ</span>
+    </span>
+  );
+});
+
+SQBadgeRing.displayName = 'SQBadgeRing';
+
+// ==============================================================================
+// 5. Shared Subject Bento Progress Ring Card (SSOT — Student & Parent Learn)
+// ==============================================================================
+const SUBJECT_BENTO_PALETTES = [
+  { bg: 'var(--yc-sage-bg)', fg: '#5fa07b', tr: '#2b3d34', bd: 'rgba(95,160,123,0.18)', tx: '#cddbd2', sub: '#8fa698' },
+  { bg: 'var(--yc-plum-bg)', fg: '#9a86ba', tr: '#342f44', bd: 'rgba(154,134,186,0.18)', tx: '#d2cde0', sub: '#9f96b3' },
+  { bg: 'var(--yc-terra-bg)', fg: '#c47e6e', tr: '#40302b', bd: 'rgba(196,126,110,0.18)', tx: '#dfd0cb', sub: '#a8918a' },
+  { bg: 'var(--yc-hero-bg)', fg: '#7da5c4', tr: '#283d59', bd: 'rgba(125,165,196,0.18)', tx: '#d2dce8', sub: '#9bb0c9' },
+] as const;
+
+export interface SubjectBentoCardProps {
+  name: string;
+  mastery: number;
+  chaptersCount: number;
+  topicsCount: number;
+  index: number;
+  expanded: boolean;
+  onToggle: () => void;
+  children?: React.ReactNode;
+}
+
+export const SubjectBentoCard: React.FC<SubjectBentoCardProps> = React.memo(({
+  name,
+  mastery,
+  chaptersCount,
+  topicsCount,
+  index,
+  expanded,
+  onToggle,
+  children,
+}) => {
+  const palette = SUBJECT_BENTO_PALETTES[index % SUBJECT_BENTO_PALETTES.length];
+  const r = 27;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - Math.max(0, Math.min(100, mastery)) / 100);
+
+  return (
+    <div
+      style={{
+        gridColumn: expanded ? '1 / -1' : undefined,
+        border: `1px solid ${palette.bd}`,
+        borderRadius: '24px',
+        background: expanded ? 'var(--surface)' : palette.bg,
+        overflow: 'hidden',
+      }}
+    >
+      <div
+        onClick={onToggle}
+        style={{
+          padding: expanded ? '14px 16px' : '18px 16px',
+          minHeight: expanded ? undefined : '160px',
+          display: 'flex',
+          flexDirection: expanded ? 'row' : 'column',
+          justifyContent: 'space-between',
+          alignItems: expanded ? 'center' : 'flex-start',
+          gap: '12px',
+          cursor: 'pointer',
+          borderBottom: expanded ? '1px solid var(--border-light)' : 'none',
+        }}
+      >
+        <svg width="66" height="66" viewBox="0 0 66 66" style={{ flexShrink: 0 }}>
+          <circle cx="33" cy="33" r={r} fill="none" stroke={palette.tr} strokeWidth="7" />
+          <circle
+            cx="33"
+            cy="33"
+            r={r}
+            fill="none"
+            stroke={palette.fg}
+            strokeWidth="7"
+            strokeDasharray={c}
+            strokeDashoffset={offset}
+            strokeLinecap="round"
+            transform="rotate(-90 33 33)"
+          />
+          <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill={palette.tx} fontSize="14.5" fontWeight="600">
+            {Math.round(mastery)}%
+          </text>
+        </svg>
+        <div style={{ minWidth: 0, flex: expanded ? 1 : undefined }}>
+          <div style={{ fontWeight: 600, fontSize: '15px', color: expanded ? 'var(--text-white)' : palette.tx, lineHeight: 1.25 }}>
+            {name}
+          </div>
+          <div style={{ fontSize: '12px', color: expanded ? 'var(--text-muted)' : palette.sub, marginTop: '3px' }}>
+            {chaptersCount} ch · {topicsCount} topics
+          </div>
+        </div>
+        {expanded && (
+          <span style={{ fontSize: '12px', color: 'var(--text-muted)', flexShrink: 0 }}>Close ▴</span>
+        )}
+      </div>
+      {expanded && children}
+    </div>
+  );
+});
+
+SubjectBentoCard.displayName = 'SubjectBentoCard';
