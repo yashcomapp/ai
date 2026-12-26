@@ -154,9 +154,6 @@ export default function StudentLayout({ children }: { children: React.ReactNode 
           .hide-mobile {
             display: none !important;
           }
-          .page-header-logo-text {
-            display: none !important;
-          }
         }
       `}</style>
 
