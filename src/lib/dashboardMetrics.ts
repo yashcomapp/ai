@@ -118,6 +118,7 @@ export const STUDENT_TOPIC_MASTERY_SSOT_FIELDS = [
   'questionsCorrect', 'questionsWrong', 'practiceQuestionsAttempted',
   'examQuestionsAttempted', 'practiceSessionsCount', 'practiceCount',
   'dailyPracticeSessionsCount', 'lastScore', 'requiredConfidence',
+  'setsRequired', 'questionsPerSet',
   'subjectCode', 'subjectName', 'chapterName', 'topicName', 'topicClassification',
   'lastPracticedAt', 'lastPracticeDate', 'updatedAt',
   'srsIntervalDays', 'srsNextReviewAt', 'srsEaseFactor', 'srsRepetitionCount',
@@ -285,6 +286,8 @@ export interface ClassifiedTopicItem {
   mastery: number;
   confidence: number;
   requiredConfidence: number;
+  setsRequired?: number;
+  questionsPerSet?: number;
   topicClassification: string;
   targetQuestions: number;
   state: 'mastered' | 'practicing' | 'needsAttention';
@@ -427,7 +430,7 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
     const topicClassification = 'standard';
     const setsReq = Number(sData?.setsRequired || mData?.setsRequired || 2);
     const qPerSet = Number(sData?.questionsPerSet || mData?.questionsPerSet || 6);
-    const reqConf = Number(sData?.requiredConfidence || mData?.requiredConfidence || setsReq * qPerSet); // Dynamic SSOT: 2/2/3/3 sets x 6/7/8/9 = 12/14/24/27 Qs
+    const reqConf = Number(sData?.requiredConfidence || mData?.requiredConfidence || setsReq * qPerSet); // Universal SSOT: 2 sets x 6 Qs = 12 Qs
 
     const parsed = parseTopicCode(tCode);
     const subCode = sData?.subjectCode || mData?.subjectCode || parsed?.subjectCode || (tCode.includes('-') ? tCode.split('-')[2] : '') || '';
@@ -575,6 +578,8 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
       mastery,
       confidence,
       requiredConfidence: reqConf,
+      setsRequired: setsReq,
+      questionsPerSet: qPerSet,
       topicClassification,
       targetQuestions,
       state,

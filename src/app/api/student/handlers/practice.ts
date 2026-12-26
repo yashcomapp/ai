@@ -134,9 +134,10 @@ export async function GET(req: NextRequest) {
     const mDataForMeta = masterySnap.exists ? masterySnap.data() : undefined;
     let topicClassification = mDataForMeta?.topicClassification || sMeta?.topicClassification;
     let targetQuestions = mDataForMeta?.targetQuestions || sMeta?.targetQuestions;
-    const setsReq = Number(sMeta?.setsRequired || mDataForMeta?.setsRequired || 2);
-    const qPerSet = Number(sMeta?.questionsPerSet || mDataForMeta?.questionsPerSet || 6);
-    const reqConf = Number(sMeta?.requiredConfidence || mDataForMeta?.requiredConfidence || setsReq * qPerSet);
+    // Universal 2x6 SSOT: always prefer canonical syllabus metadata; fallback to 2/6/12 (never stale studentTopicMastery setsRequired=3)
+    const setsReq = Number(sMeta?.setsRequired || 2);
+    const qPerSet = Number(sMeta?.questionsPerSet || 6);
+    const reqConf = Number(sMeta?.requiredConfidence || setsReq * qPerSet);
 
     const now = new Date();
     const todayIST = getDateKeyIST(now);
@@ -264,7 +265,7 @@ export async function GET(req: NextRequest) {
         locked: true,
         requireTextbookStudy: true,
         lockType: 'quota_reached',
-        message: 'You have completed both practice sets (2/2) for this topic. Self-directed practice is complete.'
+        message: `You have completed all practice sets (${completedPractices}/${setsReq}) for this topic. Self-directed practice is complete.`
       }, { status: 200 });
     }
 

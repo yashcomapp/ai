@@ -776,9 +776,9 @@ export class PracticeService {
         let acceleratedMastery = updatedData.mastery;
         const isSprintSession = evaluations.length === 3;
 
-        const setsReq = Number(sData?.setsRequired || (updatedData as any).setsRequired || 2);
-        const qPerSet = Number(sData?.questionsPerSet || (updatedData as any).questionsPerSet || 6);
-        const reqConf = Number(sData?.requiredConfidence || (updatedData as any).requiredConfidence || setsReq * qPerSet);
+        const setsReq = Number(sData?.setsRequired || 2);
+        const qPerSet = Number(sData?.questionsPerSet || 6);
+        const reqConf = Number(sData?.requiredConfidence || setsReq * qPerSet);
         (updatedData as any).setsRequired = setsReq;
         (updatedData as any).questionsPerSet = qPerSet;
         (updatedData as any).requiredConfidence = reqConf;
@@ -809,9 +809,9 @@ export class PracticeService {
         updatedData.mastery = Math.min(100, Math.max(existingMastery, acceleratedMastery));
       }
 
-      const gateSetsReq = Number(sData?.setsRequired || (updatedData as any).setsRequired || 2);
-      const gateQPerSet = Number(sData?.questionsPerSet || (updatedData as any).questionsPerSet || 6);
-      const gateReqConf = Number(sData?.requiredConfidence || (updatedData as any).requiredConfidence || gateSetsReq * gateQPerSet);
+      const gateSetsReq = Number(sData?.setsRequired || 2);
+      const gateQPerSet = Number(sData?.questionsPerSet || 6);
+      const gateReqConf = Number(sData?.requiredConfidence || gateSetsReq * gateQPerSet);
 
       // No Set-1 Mastery Certification: Cap early sets at 85 until practice quota/confidence is met
       if (!isMasteredTopic && practiceNumber < gateSetsReq && (updatedData.practiceQuestionsAttempted || 0) < gateReqConf) {

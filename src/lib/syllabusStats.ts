@@ -32,21 +32,17 @@ export function getMasteryUnitQuota(groupedSubtopicCount: number = 1): {
 }
 
 /**
- * Canonical dynamic practice allocation for a Mastery Unit based on how many
- * grouped subtopics (n) roll up into it (capped at n = 4):
- *   n = 1 (or Standalone): 2 sets x 6 = 12 Qs
- *   n = 2:                 2 sets x 7 = 14 Qs
- *   n = 3:                 3 sets x 8 = 24 Qs
- *   n >= 4:                3 sets x 9 = 27 Qs
+ * Canonical Universal Practice Quota for every Mastery Unit (Rule T SSOT):
+ *   2 sets x 6 questions = 12 Qs target (Set 1 baseline + Set 2 adaptive).
+ * Always returns 2 x 6 = 12 so backend gates, mastery caps, and UI stay 100% synchronized.
  */
-export function getMasteryUnitPracticeConfig(groupedSubtopicCount: number = 1): {
+export function getMasteryUnitPracticeConfig(_groupedSubtopicCount: number = 1): {
   setsRequired: number;
   questionsPerSet: number;
   requiredConfidence: number;
 } {
-  const n = Math.min(4, Math.max(1, Math.floor(groupedSubtopicCount || 1)));
-  const setsRequired = n <= 2 ? 2 : 3;
-  const questionsPerSet = 5 + n;
+  const setsRequired = 2;
+  const questionsPerSet = 6;
   return { setsRequired, questionsPerSet, requiredConfidence: setsRequired * questionsPerSet };
 }
 
