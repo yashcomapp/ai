@@ -84,7 +84,7 @@ export default function ParentLearningClient() {
     { revalidateOnFocus: false, dedupingInterval: 60000 }
   );
 
-  const [activeTab, setActiveTab] = useState<'all' | 'needsAttention' | 'continuePractice' | 'mastered'>('needsAttention');
+  const [activeTab, setActiveTab] = useState<'all' | 'needsAttention' | 'continuePractice' | 'mastered'>('all');
   const [practiceSubFilter, setPracticeSubFilter] = useState<'all' | 'zero' | 'in_progress' | 'locked'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -280,25 +280,6 @@ export default function ParentLearningClient() {
           </div>
         )}
 
-        {/* Search Input */}
-        <div style={{ marginBottom: '10px' }}>
-          <input
-            type="text"
-            placeholder="Search subject, chapter or topic..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            style={{
-              width: '100%',
-              padding: '7px 12px',
-              borderRadius: 'var(--radius-sm)',
-              border: '1px solid var(--border)',
-              background: 'var(--surface)',
-              color: 'var(--text)',
-              fontSize: '13px'
-            }}
-          />
-        </div>
-
         {/* Loading State */}
         {isLoading && (
           <div style={{ padding: '40px 0', textAlign: 'center', color: 'var(--text-muted)' }}>
@@ -329,77 +310,58 @@ export default function ParentLearningClient() {
               totalConducted={totalConductedCount}
             />
 
-            {/* Tab Controls: Uniform 2-Line Symmetric Layout */}
-            <LearningTabControls
-              activeTab={activeTab}
-              onSelectTab={(tab) => {
-                setActiveTab(tab);
-                setPracticeSubFilter('all');
-              }}
-              counts={{
-                all: totalConductedCount,
-                needsAttention: data.needsAttention?.length || 0,
-                continuePractice: data.continuePractice?.length || 0,
-                mastered: data.mastered?.length || 0
-              }}
-            />
-
-            {/* Practice Sub-filters in ONE Line with Horizontal Touch Scroll */}
-            {activeTab !== 'mastered' && (
-              <LearningPracticeFilterBar
-                activeFilter={practiceSubFilter}
-                onSelectFilter={setPracticeSubFilter}
-                breakdown={
-                  activeTab === 'all'
-                    ? allBreakdown
-                    : activeTab === 'needsAttention'
-                    ? focusBreakdown
-                    : practiceBreakdown
-                }
-              />
-            )}
-
-            {/* Unpracticed in Focus Cross-Navigation Banner */}
-            {activeTab === 'continuePractice' && focusBreakdown.zero > 0 && (data?.continuePractice?.length || 0) > 0 && (
+            {/* Calm Parent Insights Summary (Top 3 Areas Needing Attention — zero practice clutter) */}
+            {data.needsAttention && data.needsAttention.length > 0 && (
               <div style={{
-                marginBottom: '10px',
-                padding: '8px 12px',
-                borderRadius: '8px',
-                background: 'rgba(239, 68, 68, 0.08)',
-                border: '1px solid rgba(239, 68, 68, 0.25)',
+                background: 'var(--yc-terra-bg)',
+                border: '1px solid rgba(196, 126, 110, 0.20)',
+                borderRadius: '22px',
+                padding: '15px 16px',
+                marginBottom: '12px',
                 display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: '8px',
-                fontSize: '11.5px'
+                flexDirection: 'column',
+                gap: '10px',
               }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', color: 'var(--text)' }}>
-                  <span>⚠️</span>
-                  <span>
-                    <strong>${focusBreakdown.zero} unpracticed topic${focusBreakdown.zero > 1 ? 's' : ''}</strong> are currently in Focus.
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: '13px', fontWeight: 600, color: '#e2bdb4' }}>
+                    Top areas needing focus
+                  </span>
+                  <span style={{ fontSize: '11.5px', color: '#a8918a' }}>
+                    {data.needsAttention.length} topic{data.needsAttention.length === 1 ? '' : 's'}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setActiveTab('needsAttention');
-                    setPracticeSubFilter('zero');
-                  }}
-                  className="btn btn-sm"
-                  style={{
-                    padding: '3px 10px',
-                    fontSize: '11px',
-                    fontWeight: 700,
-                    background: '#e07070',
-                    color: '#fff',
-                    borderRadius: '16px',
-                    border: 'none',
-                    cursor: 'pointer',
-                    whiteSpace: 'nowrap'
-                  }}
-                >
-                  View in Focus (${focusBreakdown.zero}) →
-                </button>
+                {data.needsAttention.slice(0, 3).map((t, i) => (
+                  <div
+                    key={t.topicCode || i}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '10px',
+                      paddingTop: i > 0 ? '8px' : 0,
+                      borderTop: i > 0 ? '1px solid rgba(255,255,255,0.06)' : 'none',
+                    }}
+                  >
+                    <div style={{ minWidth: 0, flex: 1 }}>
+                      <div style={{
+                        fontSize: '13.5px',
+                        fontWeight: 600,
+                        color: '#dfd0cb',
+                        whiteSpace: 'nowrap',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                      }}>
+                        {t.topicName || t.topicCode}
+                      </div>
+                      <div style={{ fontSize: '11.5px', color: '#a8918a', marginTop: '1px' }}>
+                        {t.subjectName || t.chapterName || 'Needs attention'}
+                      </div>
+                    </div>
+                    <span style={{ fontSize: '13px', fontWeight: 600, color: '#c47e6e', flexShrink: 0 }}>
+                      {Math.round(t.mastery || 0)}%
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
 
