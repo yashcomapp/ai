@@ -8,6 +8,7 @@ import {
   getParentCheckInWindowState,
   computeRollingTeacherSQ,
   computeStudentQuotient4060,
+  computeWeightedExamAttendance,
   computeParentQuotient,
   buildHinglishCoachingPrompt,
   DailyClassNoteItem,
@@ -223,8 +224,8 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
   );
 
   let examAbsentAlert: { examId: string; title: string; studentName: string } | null = null;
-  let sqConductedExamsCount = 0;
-  let sqAttemptedExamsCount = 0;
+  const monthlyExamMap = new Map<string, { conducted: number; attempted: number }>();
+  const currentMonthKey = todayKey.slice(0, 7); // 'YYYY-MM' in IST
   const currentISTHour = parseInt(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }), 10);
 
   for (const d of examsTodaySnap.docs) {
@@ -242,10 +243,13 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
     const endMs = endDate ? endDate.getTime() : (startMs > 0 ? startMs + (2 * 60 * 60 * 1000) : 0);
     const attempted = attemptedExamIds.has(d.id);
 
-    // 10% SQ Exam Attendance pillar: only count exams effective >= 2026-12-26 IST once conducted
-    if (startMs >= sqExamEffectiveStartIST.getTime() && endMs > 0 && nowMs >= endMs) {
-      sqConductedExamsCount++;
-      if (attempted) sqAttemptedExamsCount++;
+    // 10% SQ Exam Attendance pillar: strict monthly buckets effective >= 2026-12-01 IST once conducted
+    if (startDate && startMs >= sqExamEffectiveStartIST.getTime() && endMs > 0 && nowMs >= endMs) {
+      const mKey = getDateKeyIST(startDate).slice(0, 7);
+      const entry = monthlyExamMap.get(mKey) || { conducted: 0, attempted: 0 };
+      entry.conducted++;
+      if (attempted) entry.attempted++;
+      monthlyExamMap.set(mKey, entry);
     }
 
     // Today's Absent Alert banner (strictly for today's exams)
@@ -259,6 +263,11 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
       }
     }
   }
+
+  const weightedExamAtt = computeWeightedExamAttendance(
+    Array.from(monthlyExamMap.entries()).map(([monthKey, v]) => ({ monthKey, conducted: v.conducted, attempted: v.attempted })),
+    currentMonthKey
+  );
 
   const checkInByDate = new Map<string, any>();
   let teacherFollowupPositive = 0;
@@ -348,9 +357,8 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
 
   const systemSQ100 = Number(sqResult?.overallQuotient ?? 0);
   const teacherSQInfo = computeRollingTeacherSQ(allNotes30d);
-  const missedSinceEffective = Math.max(0, sqConductedExamsCount - sqAttemptedExamsCount);
-  const sqExamDetail = sqConductedExamsCount > 0
-    ? `Exams: ${sqAttemptedExamsCount}/${sqConductedExamsCount} attended${missedSinceEffective > 0 ? ` (${missedSinceEffective} missed)` : ''}`
+  const sqExamDetail = weightedExamAtt.totalConducted > 0
+    ? `Exams: ${weightedExamAtt.weightedPct}% weighted (${weightedExamAtt.totalAttempted}/${weightedExamAtt.totalConducted}${weightedExamAtt.totalMissed > 0 ? `, ${weightedExamAtt.totalMissed} missed` : ''})`
     : undefined;
   const sqBaseDetail = manualSQ70 !== null
     ? (overrideData?.teacherSQNote ? String(overrideData.teacherSQNote) : 'Teacher manual rating')
@@ -358,8 +366,9 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
   const sq = computeStudentQuotient4060({
     systemScore100: systemSQ100,
     teacherScore70: manualSQ70 !== null ? manualSQ70 : teacherSQInfo.teacher70,
-    conductedExamsCount: sqConductedExamsCount,
-    attemptedExamsCount: sqAttemptedExamsCount,
+    conductedExamsCount: weightedExamAtt.totalConducted,
+    attemptedExamsCount: weightedExamAtt.totalAttempted,
+    weightedAttendanceRatio: weightedExamAtt.weightedRatio,
     detailLine: [sqExamDetail, sqBaseDetail].filter(Boolean).join(' · ') || undefined,
   });
 

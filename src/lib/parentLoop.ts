@@ -10,7 +10,7 @@
 import { getISTTimeComponents } from '@/lib/dateUtils';
 
 export const PARENT_LOOP_LAUNCH_DATE_IST = '2026-12-23';
-export const SQ_EXAM_ATTENDANCE_EFFECTIVE_DATE_IST = '2026-12-26';
+export const SQ_EXAM_ATTENDANCE_EFFECTIVE_DATE_IST = '2026-12-01';
 export const SQ_SYSTEM_MAX = 40;
 export const SQ_EXAM_ATTENDANCE_MAX = 10;
 export const SQ_TEACHER_MAX = 60;
@@ -337,8 +337,56 @@ export function computeDualQuotient(
   };
 }
 
+export interface MonthlyExamAttendanceBucket {
+  monthKey: string; // 'YYYY-MM' in IST
+  conducted: number;
+  attempted: number;
+}
+
 /**
- * Combines 40% System (30% core academic/practice + 10% exam attendance since 2026-12-26 IST)
+ * Computes recency-weighted exam attendance across months since 2026-12-01 IST.
+ * Weights: current month = 1.0, 1 month ago = 0.6, 2 months ago = 0.3, older = 0.15.
+ * Strict policy: missed exams receive zero automatic excuses.
+ */
+export function computeWeightedExamAttendance(
+  buckets: MonthlyExamAttendanceBucket[],
+  currentMonthKey: string
+): { weightedPct: number; weightedRatio: number; totalConducted: number; totalAttempted: number; totalMissed: number } {
+  const valid = buckets.filter((b) => b.conducted > 0);
+  if (valid.length === 0) {
+    return { weightedPct: 100, weightedRatio: 1, totalConducted: 0, totalAttempted: 0, totalMissed: 0 };
+  }
+
+  const [curY, curM] = currentMonthKey.split('-').map(Number);
+  let weightedSum = 0;
+  let weightTotal = 0;
+  let totalConducted = 0;
+  let totalAttempted = 0;
+
+  for (const b of valid) {
+    const [bY, bM] = b.monthKey.split('-').map(Number);
+    const monthsAgo = Math.max(0, (curY - bY) * 12 + (curM - bM));
+    const weight = monthsAgo === 0 ? 1.0 : monthsAgo === 1 ? 0.6 : monthsAgo === 2 ? 0.3 : 0.15;
+    const ratio = clamp(b.attempted / b.conducted, 0, 1);
+
+    weightedSum += ratio * weight;
+    weightTotal += weight;
+    totalConducted += b.conducted;
+    totalAttempted += clamp(b.attempted, 0, b.conducted);
+  }
+
+  const weightedRatio = weightTotal > 0 ? clamp(weightedSum / weightTotal, 0, 1) : 1;
+  return {
+    weightedPct: Math.round(weightedRatio * 100),
+    weightedRatio,
+    totalConducted,
+    totalAttempted,
+    totalMissed: Math.max(0, totalConducted - totalAttempted),
+  };
+}
+
+/**
+ * Combines 40% System (30% core academic/practice + 10% weighted exam attendance since 2026-12-01 IST)
  * and 60% Teacher personal observation into the 40/60 Student Quotient (0-100).
  * Existing teacher 0-70 notes/overrides are proportionally scaled to 0-60 so no data is lost.
  */
@@ -347,6 +395,7 @@ export function computeStudentQuotient4060(params: {
   teacherScore70: number | null;
   conductedExamsCount: number;
   attemptedExamsCount: number;
+  weightedAttendanceRatio?: number;
   detailLine?: string;
 }): DualQuotientResult {
   const safeSys100 = clamp(Math.round(Number(params.systemScore100 || 0)), 0, 100);
@@ -354,9 +403,18 @@ export function computeStudentQuotient4060(params: {
   const attempted = clamp(Math.round(params.attemptedExamsCount || 0), 0, conducted);
   const missed = Math.max(0, conducted - attempted);
 
-  // If no exams have been conducted yet since the effective date, do not penalize (100% / 10 pts)
-  const examAttendancePct = conducted > 0 ? Math.round((attempted / conducted) * 100) : 100;
-  const examAttendance10 = conducted > 0 ? clamp(Math.round((attempted / conducted) * SQ_EXAM_ATTENDANCE_MAX), 0, SQ_EXAM_ATTENDANCE_MAX) : SQ_EXAM_ATTENDANCE_MAX;
+  // Use recency-weighted monthly ratio when provided; otherwise direct ratio (100% if 0 conducted)
+  const effectiveRatio = conducted > 0
+    ? clamp(
+        typeof params.weightedAttendanceRatio === 'number'
+          ? params.weightedAttendanceRatio
+          : attempted / conducted,
+        0,
+        1
+      )
+    : 1;
+  const examAttendancePct = Math.round(effectiveRatio * 100);
+  const examAttendance10 = clamp(Math.round(effectiveRatio * SQ_EXAM_ATTENDANCE_MAX), 0, SQ_EXAM_ATTENDANCE_MAX);
   const baseSystem30 = clamp(Math.round(safeSys100 * 0.30), 0, 30);
   const system40 = clamp(baseSystem30 + examAttendance10, 0, SQ_SYSTEM_MAX);
 
