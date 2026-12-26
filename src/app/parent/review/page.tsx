@@ -738,81 +738,114 @@ export default function ParentReviewPanel() {
         }
         .review-tabs {
           display: flex;
-          margin-bottom: 16px;
-          align-items: stretch;
+          margin-bottom: 12px;
+          gap: 6px;
+          padding: 4px;
+          align-items: center;
           box-sizing: border-box;
           background: var(--surface);
-          border-radius: var(--radius-md);
-          border: 1px solid var(--border-light);
-          overflow: hidden;
+          border-radius: 999px;
+          border: 1px solid var(--border);
+          overflow-x: auto;
         }
         .review-tabs .tab-btn {
           flex: 1;
-          padding: 10px 12px;
-          font-size: 13px;
+          min-width: 68px;
+          padding: 9px 8px;
+          font-size: 12.5px;
           font-weight: 600;
           text-align: center;
           white-space: nowrap;
-          display: flex;
+          display: inline-flex;
           align-items: center;
           justify-content: center;
-          gap: 6px;
-          border-bottom: 2px solid transparent;
-          border-right: 1px solid var(--border-light);
-          border-top: none;
-          border-left: none;
+          gap: 5px;
+          border: 1px solid transparent;
+          border-radius: 999px;
           color: var(--text-muted);
-          background: none;
+          background: transparent;
           cursor: pointer;
           font-family: inherit;
-          transition: all 0.2s ease;
+          transition: background-color 0.15s ease, color 0.15s ease;
           box-sizing: border-box;
         }
-        .review-tabs .tab-btn:last-child {
-          border-right: none;
-        }
         .review-tabs .tab-btn.active {
-          color: var(--accent);
-          background: var(--bg-soft);
-          border-bottom-color: var(--accent);
-          font-weight: 700;
+          color: var(--text-white);
+          background: var(--yc-nav-active-bg);
+          border-color: rgba(255, 255, 255, 0.09);
+          font-weight: 600;
         }
-        @media (max-width: 640px) {
+        .review-tabs .tab-count {
+          font-size: 11px;
+          padding: 1px 6px;
+          border-radius: 999px;
+          background: rgba(255, 255, 255, 0.08);
+          color: inherit;
+        }
+        @media (max-width: 480px) {
           .review-tabs .tab-btn {
-            font-size: 11.5px;
-            padding: 8px 4px;
+            font-size: 12px;
+            padding: 8px 6px;
           }
         }
       `}} />
 
-      <div className="dashboard-container" style={{ width: '100%', padding: '8px 0' }}>
-        {/* Inherited Child Name Header */}
-        {!loading && children.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '14px' }}>
-            <strong style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text)' }}>
-              {children.find(c => c.code === selectedChild)?.name || 'Student'}
-            </strong>
-          </div>
-        )}
+      <div className="dashboard-container" style={{ width: '100%', padding: '2px 0 24px' }}>
+        {/* Compact Matte Obsidian Review Summary Row */}
+        {!loading && !reviewsLoading && (() => {
+          const allItems = [...objectiveReviews, ...subjectiveReviews, ...entranceReviews];
+          const pendingTotal = allItems.filter(r => isReviewPending(r)).length;
+          const approvedTotal = allItems.filter(r => isReviewApproved(r)).length;
+          return (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+              <div style={{
+                background: pendingTotal > 0 ? 'var(--yc-terra-bg)' : 'var(--yc-sage-bg)',
+                border: `1px solid ${pendingTotal > 0 ? 'rgba(196, 126, 110, 0.22)' : 'rgba(95, 160, 123, 0.20)'}`,
+                borderRadius: '22px',
+                padding: '14px 16px',
+              }}>
+                <div style={{ fontSize: '26px', fontWeight: 600, color: pendingTotal > 0 ? '#dfd0cb' : '#cddbd2', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+                  {pendingTotal}
+                </div>
+                <div style={{ fontSize: '12px', color: pendingTotal > 0 ? '#a8918a' : '#8fa698', marginTop: '3px', fontWeight: 500 }}>
+                  {pendingTotal > 0 ? 'Pending sign-off' : 'All caught up'}
+                </div>
+              </div>
+              <div style={{
+                background: 'var(--yc-hero-bg)',
+                border: '1px solid rgba(125, 165, 196, 0.18)',
+                borderRadius: '22px',
+                padding: '14px 16px',
+              }}>
+                <div style={{ fontSize: '26px', fontWeight: 600, color: '#d2dce8', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+                  {approvedTotal}
+                </div>
+                <div style={{ fontSize: '12px', color: '#9bb0c9', marginTop: '3px', fontWeight: 500 }}>
+                  Reviewed · {children.find(c => c.code === selectedChild)?.name?.split(' ')[0] || 'Student'}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {loading || reviewsLoading ? (
           <TabsSkeleton />
         ) : (
           <div className="review-tabs">
             <button className={`tab-btn ${activeTab === 'objective' ? 'active' : ''}`} onClick={() => setActiveTab('objective')}>
-              Obj / वस्तुनिष्ठ <span className="tab-count">{objectiveReviews.filter(r => isReviewPending(r)).length}</span>
+              Obj <span className="tab-count">{objectiveReviews.filter(r => isReviewPending(r)).length}</span>
             </button>
             {!isAutonomousChild && (
               <button className={`tab-btn ${activeTab === 'subjective' ? 'active' : ''}`} onClick={() => setActiveTab('subjective')}>
-                Subj / विषयनिष्ठ <span className="tab-count">{subjectiveReviews.filter(r => isReviewPending(r)).length}</span>
+                Subj <span className="tab-count">{subjectiveReviews.filter(r => isReviewPending(r)).length}</span>
               </button>
             )}
             <button className={`tab-btn ${activeTab === 'mock' ? 'active' : ''}`} onClick={() => setActiveTab('mock')}>
-              Mock / मॉक टेस्ट <span className="tab-count">{entranceReviews.filter(r => isReviewPending(r)).length}</span>
+              Mock <span className="tab-count">{entranceReviews.filter(r => isReviewPending(r)).length}</span>
             </button>
             {!isAutonomousChild && (
               <button className={`tab-btn ${activeTab === 'practice' ? 'active' : ''}`} onClick={() => setActiveTab('practice')}>
-                Prac / दैनिक अभ्यास
+                Practice
               </button>
             )}
           </div>
