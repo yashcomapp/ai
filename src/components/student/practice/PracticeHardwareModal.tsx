@@ -13,6 +13,8 @@ interface PracticeHardwareModalProps {
     topicClassification?: string;
     targetQuestions?: number;
     requiredConfidence?: number;
+    setsRequired?: number;
+    questionsPerSet?: number;
     maxSessionsAllowed?: number;
     currentSetNumber?: number;
     dailySessions?: number;
@@ -86,7 +88,7 @@ export function PracticeHardwareModal({
                   color: 'var(--accent)',
                   border: '1px solid rgba(59, 130, 246, 0.3)'
                 }}>
-                  🎯 2 Sets to Master
+                  🎯 {topicData.setsRequired || topicData.maxSessionsAllowed || 2} Sets to Master
                 </span>
               </div>
 
@@ -94,13 +96,13 @@ export function PracticeHardwareModal({
               <div style={{ marginBottom: '8px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '3px' }}>
                   <span>Confidence Progress (Score ≥ 90% Needed)</span>
-                  <strong>{topicData.totalAttemptedCount || 0} / 12 Qs Practiced</strong>
+                  <strong>{topicData.totalAttemptedCount || 0} / {topicData.requiredConfidence || ((topicData.setsRequired || topicData.maxSessionsAllowed || 2) * (topicData.questionsPerSet || topicData.totalQuestions || 6))} Qs Practiced</strong>
                 </div>
                 <div style={{ height: '6px', background: 'var(--border-light)', borderRadius: '3px', overflow: 'hidden' }}>
                   <div style={{
                     height: '100%',
                     background: 'var(--accent)',
-                    width: `${Math.min(100, Math.round(((topicData.totalAttemptedCount || 0) / 12) * 100))}%`,
+                    width: `${Math.min(100, Math.round(((topicData.totalAttemptedCount || 0) / Math.max(1, topicData.requiredConfidence || ((topicData.setsRequired || topicData.maxSessionsAllowed || 2) * (topicData.questionsPerSet || topicData.totalQuestions || 6)))) * 100))}%`,
                     transition: 'width 0.3s ease'
                   }}></div>
                 </div>

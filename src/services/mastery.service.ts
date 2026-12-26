@@ -248,15 +248,17 @@ export class MasteryService {
     const qualityPointsEarned = data.weightedPointsEarned || 0;
     const qualityConfidenceUnits = Math.round(qualityPointsEarned / 3);
     
-    // Automatic Quota Fulfillment: Completing full practice quota (>= 2 sets) with high mastery (>= 90%)
-    // guarantees certified confidence (at least 12 units).
+    // Automatic Quota Fulfillment: Completing full canonical topic quota with high mastery (>= 90%)
+    // guarantees certified confidence (at least requiredConfidence units).
+    const quotaSetsReq = Number(data.setsRequired) > 0 ? Number(data.setsRequired) : 2;
+    const quotaReqConf = Number(data.requiredConfidence) > 0 ? Number(data.requiredConfidence) : quotaSetsReq * 6;
     const isQuotaMastered = Boolean(
-      ((data.dailyPracticeSessionsCount || 0) >= 2 || (data.practiceCount || 0) >= 2 || (data.practiceQuestionsAttempted || 0) >= 12) &&
+      ((data.dailyPracticeSessionsCount || 0) >= quotaSetsReq || (data.practiceCount || 0) >= quotaSetsReq || (data.practiceQuestionsAttempted || 0) >= quotaReqConf) &&
       data.mastery >= 90
     );
 
     data.confidence = isQuotaMastered 
-      ? Math.max(12, qualityConfidenceUnits, data.questionsAttempted)
+      ? Math.max(quotaReqConf, qualityConfidenceUnits, data.questionsAttempted)
       : Math.min(100, Math.max(qualityConfidenceUnits, data.questionsAttempted));
 
     // Update question seen history (excluding disputed questions)

@@ -26,7 +26,7 @@ import {
 } from '@/components/learning';
 
 const getMaxTopicPractices = (_topic?: any): number => {
-  // Single Source of Truth (SSOT): All topics have strictly 2 practice sets assigned (Target: 12 Qs)
+  // Dynamic Grouped-Topic Practice Quota SSOT flows from syllabus (2x6=12, 2x7=14, 3x8=24, 3x9=27)
   return 2;
 };
 

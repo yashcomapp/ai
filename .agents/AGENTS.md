@@ -42,7 +42,7 @@
 
 ### F. Topic Mastery & Diagnostic Breakdown (`src/lib/studentDb.ts`)
 - **Rule**: Topic mastery categorization and explanation logic must remain completely synchronized across Student, Parent, and Admin views:
-  - 🟢 **Mastered**: Mastery $\ge 90\%$ AND Confidence $\ge 12$ questions (Standard 2 practice sets of 6 questions; computed via `getRequiredConfidence`).
+  - 🟢 **Mastered**: Mastery $\ge 90\%$ AND Confidence $\ge \text{requiredConfidence}$ (dynamic grouped-topic allocation from `getMasteryUnitPracticeConfig` / `getTopicPracticeQuota`: `n=1: 2×6=12`, `n=2: 2×7=14`, `n=3: 3×8=24`, `n≥4: 3×9=27`).
   - 🟡 **In Progress / Practicing**: Mastery between $50\%$ and $89\%$ (or $\ge 90\%$ with confidence $< \text{requiredConfidence}$).
   - 🔴 **Needs Attention**: Mastery $< 50\%$ or missed scheduled exam unattempted.
   - Status dot badges (`🟢`, `🟡`, `🔴`) clicked by an admin MUST open a breakdown modal showing the exact same diagnostic guidance and explanation string displayed on the student's dashboard.
@@ -120,7 +120,7 @@
     - Mastery $60–84\%$: 20% Easy, 50% Medium, 30% Hard
     - Mastery $\ge 85\%$: 10% Easy, 40% Medium, 50% Hard
     - High-flyer rule: Mastery $\ge 80\%$ with $< 15$ attempts triggers 100% Hard mode.
-  - **Mastery Criteria**: Requires verified attempts $\ge 12$ questions (Standard 2 practice sets of 6 questions) and $\ge 90\%$ accuracy for Green Mastered status.
+  - **Mastery Criteria**: Requires verified attempts $\ge \text{requiredConfidence}$ (`12/14/24/27` per grouped-topic Mastery Unit allocation) and $\ge 90\%$ accuracy for Green Mastered status.
   - **Option Integrity**: All MCQs served in practice sessions MUST have $\ge 2$ valid options. Corrupted entries with missing options must be automatically filtered out.
 
 ### O. Scorecard & Review Modal Question Hydration (`src/components/ScorecardModal.tsx` & `/api/student/results`)
@@ -173,12 +173,13 @@
     - **Grouped / Parent Topic (tested unit)**: Aggregate child subtopics naturally to yield a varied exam + practice pool with **zero padding**.
   - **Single Competitive Quality Standard**: Every question must be of competitive examination standard (rigorous conceptual depth, analytical reasoning, 4 plausible length-balanced options, no correct-only parenthetical hints, and clear 2–3 line solutions—never terse one-liners—without boilerplate headings).
   - **No Loop-Based / Programmatic Template Questions**: Loop-generated or parameter-swapped clones (e.g. `for`-loop number permutations, boilerplate stem cloning, or `(Variant N)` duplicates) are strictly forbidden; every question must test a genuinely distinct concept, application, or problem scenario.
-  - **Universal Practice Quota & Vault Architecture**:
-    - Standard **2 Practice Sets** ($2 \times 6 = 12$ questions target, max 2 sets to achieve mastery).
-    - **Set 1 (Universal Baseline)**: 6 standard diagnostic questions common across all students to assess concept grounding.
-    - **Set 2 (Adaptive Tier)**: 6 questions dynamically optimized as per student's exam performance & Set 1 accuracy (branching into remedial reinforcement, medium application, or hard analytical modes).
-    - **Practice Vault Sufficiency**: $6 \text{ common baseline} + 12\text{--}14 \text{ adaptive branch pool} = \mathbf{18 \text{ to } 20 \text{ questions}}$ across the **tested topic** is pedagogically optimal and sufficient.
-- **UI Copy Standard**: Always render `${practiceCount}/2 practices`.
+  - **Grouped-Topic Dynamic Practice Quota & Vault Architecture (`getMasteryUnitPracticeConfig` -> `getTopicPracticeQuota`)**:
+    - `n = 1` (or Standalone): **`2` sets × `6` Qs = `12` Qs**
+    - `n = 2` grouped subtopics: **`2` sets × `7` Qs = `14` Qs**
+    - `n = 3` grouped subtopics: **`3` sets × `8` Qs = `24` Qs**
+    - `n ≥ 4` grouped subtopics: **`3` sets × `9` Qs = `27` Qs**
+    - **Set 1 (Universal Baseline)** + **Adaptive Follow-up Set(s)** dynamically sized by the server (`qPerSet`). Client MUST NEVER pass hardcoded `size=6` or hardcode `2 sets` / `12 Qs` labels.
+- **UI Copy Standard**: Always render `${practiceCount}/${maxPractices} practices` and `${attempts}/${requiredConfidence} Qs` dynamically from syllabus metadata.
 
 
 

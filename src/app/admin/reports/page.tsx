@@ -185,7 +185,7 @@ export default function AdminReportsHubPage() {
               </span>
             </div>
             <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', margin: '2px 0 0 0' }}>
-              Identifies concepts where students completed their 2 practice sets but failed to master the topic. Use this to guide 10-minute classroom whiteboard reviews.
+              Identifies concepts where students completed their assigned practice sets but failed to master the topic. Use this to guide 10-minute classroom whiteboard reviews.
             </p>
           </div>
 

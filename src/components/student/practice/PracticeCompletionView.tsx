@@ -33,6 +33,9 @@ interface PracticeCompletionViewProps {
     masteryAtStart: number;
     idealTimeSeconds: number;
     currentSetNumber?: number;
+    setsRequired?: number;
+    questionsPerSet?: number;
+    maxSessionsAllowed?: number;
     questions: any[];
   };
   totalSeconds: number;
@@ -119,14 +122,14 @@ export function PracticeCompletionView({
         <p style={{ margin: '8px 0', fontSize: '14px' }}>
           Mastery: {topicData.masteryAtStart}% → {finalResult.mastery}% ({masteryChange >= 0 ? `+${masteryChange}` : masteryChange}%)
         </p>
-        {!finalResult.isRushedDisqualified && practiceNum === 1 && finalResult.mastery < 90 && (
+        {!finalResult.isRushedDisqualified && practiceNum < (topicData.setsRequired || topicData.maxSessionsAllowed || 2) && finalResult.mastery < 90 && (
           <p style={{ margin: '4px 0 8px 0', fontSize: '12px', color: 'var(--warning)', fontWeight: 600 }}>
-            📈 Set 1 calibrated at {finalResult.mastery}%. Complete Set 2 (6 Qs) with higher-order (Hard / Apply–Create) depth to reach Mastered (90%+).
+            📈 Set {practiceNum} calibrated at {finalResult.mastery}%. Complete Set {practiceNum + 1} ({topicData.questionsPerSet || finalResult.totalQuestions} Qs) with higher-order (Hard / Apply–Create) depth to reach Mastered (90%+).
           </p>
         )}
-        {!finalResult.isRushedDisqualified && practiceNum >= 2 && finalResult.mastery >= 80 && finalResult.mastery < 90 && (
+        {!finalResult.isRushedDisqualified && practiceNum >= (topicData.setsRequired || topicData.maxSessionsAllowed || 2) && finalResult.mastery >= 80 && finalResult.mastery < 90 && (
           <p style={{ margin: '4px 0 8px 0', fontSize: '12px', color: 'var(--warning)', fontWeight: 600 }}>
-            🎯 Practicing ({finalResult.mastery}%). Crossing 90% Mastered requires higher-order (Hard / Apply–Create) mastery across 2 sets or a 3/3 Precision Sprint.
+            🎯 Practicing ({finalResult.mastery}%). Crossing 90% Mastered requires higher-order (Hard / Apply–Create) mastery across {topicData.setsRequired || topicData.maxSessionsAllowed || 2} sets or a 3/3 Precision Sprint.
           </p>
         )}
         <p style={{ margin: '4px 0', fontSize: '13px', color: 'var(--text-muted)' }}>

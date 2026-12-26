@@ -331,7 +331,7 @@ export function PracticeLockPrompt({
       ? 'Deliberation Cooldown Active / विश्राम अवधि ⏳' 
       : lockType === 'daily' 
         ? 'Daily Limit Reached / दैनिक अभ्यास मर्यादा 🔒' 
-        : 'Practice Limit Completed (2/2 Sets Done) 🎓';
+        : 'Practice Limit Completed 🎓';
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '80vh', padding: '20px' }}>
@@ -353,7 +353,7 @@ export function PracticeLockPrompt({
             {heading}
           </h3>
           <p style={{ fontSize: '14px', color: 'var(--text-muted)', lineHeight: '1.6', marginBottom: '24px' }}>
-            {textbookStudyMessage || "You have completed both practice sets (2/2) for this topic. Self-directed practice is complete."}
+            {textbookStudyMessage || "You have completed all practice sets for this topic. Self-directed practice is complete."}
           </p>
           
           

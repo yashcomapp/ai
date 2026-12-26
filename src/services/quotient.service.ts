@@ -22,7 +22,7 @@ import {
   extractConductedTopicCodes,
   isExamConductedOrPast,
   MASTERY_THRESHOLDS,
-  PRACTICE_QUOTA_SSOT,
+  getTopicPracticeQuota,
   EXAM_ATTEMPT_SSOT_FIELDS,
   EVALUATION_SSOT_FIELDS,
   PRACTICE_REVIEW_SSOT_FIELDS,
@@ -323,7 +323,9 @@ export class PracticeQualityCalculator implements ParameterCalculator {
         const normCode = normalizeTopicCode(String(rec.topicCode).trim());
         masteryMap.set(normCode, rec.mastery || 0);
         confidenceMap.set(normCode, rec.confidence || 0);
-        const reqConf = PRACTICE_QUOTA_SSOT.REQUIRED_CONFIDENCE;
+        const reqConf = Number(rec.requiredConfidence) > 0
+          ? Number(rec.requiredConfidence)
+          : getTopicPracticeQuota(rec).requiredConfidence;
         requiredConfidenceMap.set(normCode, reqConf);
       }
     });

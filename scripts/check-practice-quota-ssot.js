@@ -29,6 +29,16 @@ const RULES = [
     name: 'client-size-override',
     regex: /isSprintWorkout\s*\?\s*3\s*:\s*\(\s*size\s*\|\|\s*qPerSet\s*\)/,
     message: 'Client size parameter must not override canonical qPerSet for grouped topics.'
+  },
+  {
+    name: 'hardcoded-divide-by-6',
+    regex: /Math\.ceil\(\s*practiceQuestionsAttempted\s*\/\s*6\s*\)/,
+    message: 'Hardcoded / 6 division is forbidden. Divide by Math.max(1, qPerSet).'
+  },
+  {
+    name: 'hardcoded-2-of-2-copy',
+    regex: /2\/2 Sets Done|both practice sets \(2\/2\)|\/ 12 Qs Practiced/,
+    message: 'Hardcoded 2/2 or /12 UI copy is forbidden. Use dynamic setsRequired and requiredConfidence.'
   }
 ];
 

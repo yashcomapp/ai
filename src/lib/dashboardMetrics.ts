@@ -504,7 +504,7 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
     if (!isTimeWindowed) {
       // All-time view fallback: incorporate cumulative studentTopicMastery counters if practiceReviews query missed older sessions
       practiceQuestionsAttempted = Math.max(practiceQuestionsAttempted, Number(mData?.practiceQuestionsAttempted || 0));
-      const fallbackFromQuestions = Math.ceil(practiceQuestionsAttempted / 6);
+      const fallbackFromQuestions = Math.ceil(practiceQuestionsAttempted / Math.max(1, qPerSet));
       const fallbackFromDaily = Number(mData?.dailyPracticeSessionsCount || 0);
       practiceCount = Math.max(practiceCount, fallbackFromQuestions, fallbackFromDaily);
     }

@@ -23,7 +23,6 @@ import { PracticeQuestionCard } from '@/components/student/practice/PracticeQues
 import { PracticeFeedbackModal } from '@/components/student/practice/PracticeFeedbackModal';
 import { PracticeCompletionView } from '@/components/student/practice/PracticeCompletionView';
 import { QuestionItem } from '@/types/question.types';
-import { PRACTICE_QUOTA_SSOT } from '@/lib/dashboardMetrics';
 
 interface PracticeData {
   topicCode: string;
