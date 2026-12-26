@@ -16,11 +16,12 @@ const { validateQuestionCurriculum } = require('../src/lib/curriculumGuard.ts');
 const { syncTopicCountsToSyllabus } = require('../src/lib/syllabusSync.ts');
 const { getQuestionSsotDefects } = require('../src/lib/syllabusStats.ts');
 const { evaluateQuestionPsychometrics, validateBatchOarBalance } = require('../src/lib/psychometricGuard.ts');
+const { validateHandCheckStamp, evaluatePreflightQuality } = require('../src/lib/questionGateCore.js');
 
 const PLACEHOLDER_REGEX = /\b(todo|tbd|placeholder|lorem ipsum|sample question|dummy question|test question|coming soon|insert text)\b/i;
 const BAD_TEMPLATE_REGEX = /(recall the established principles|scientifically accurate conclusion when|identify the scientifically verified fact concerning|which principle governs .+ regarding|accurately applied when|correct scientific outcome is|in maharashtra state board class \d+|in balbharti class \d+|\(Variant\s+\d+\))/i;
 
-async function commitQuestionsFoolproof(questions, { dryRun = false, sourceLabel = 'manual' } = {}) {
+async function commitQuestionsFoolproof(questions, { dryRun = false, sourceLabel = 'manual', requireHandCheck = false } = {}) {
   if (!Array.isArray(questions) || questions.length === 0) {
     throw new Error('Empty or invalid questions array.');
   }
@@ -88,6 +89,16 @@ async function commitQuestionsFoolproof(questions, { dryRun = false, sourceLabel
       if (!psych.passed) {
         errors.push(`#${i + 1} (${q.questionCode || q.topicCode}): Psychometric gate: ${psych.errors.join(' ')}`);
       }
+    }
+
+    const preflightErrors = evaluatePreflightQuality(normalizedQ);
+    if (preflightErrors.length > 0) {
+      errors.push(`#${i + 1} (${q.questionCode || q.topicCode}): ${preflightErrors.join(' ')}`);
+    }
+
+    const handCheckErrors = validateHandCheckStamp(normalizedQ, { requireStamp: requireHandCheck });
+    if (handCheckErrors.length > 0) {
+      errors.push(`#${i + 1} (${q.questionCode || q.topicCode}): ${handCheckErrors.join(' ')}`);
     }
 
     // Check SVG figure integrity if <svg is present

@@ -555,6 +555,7 @@ export async function POST(req: NextRequest) {
 
       // B. Normalize Board names in questions (MSBSHSE / MH -> Maharashtra Board)
       // @firestore-guard-allow: explicit admin board normalization
+      // @question-gate-allow: metadata-only board name normalization (no content mutation)
       const questionsBoardSnap1 = await adminDb.collection('questions').where('board', '==', 'MSBSHSE').get();
       questionsBoardSnap1.docs.forEach(doc => {
         batch.update(doc.ref, { board: 'Maharashtra Board', boardCode: 'MH' });
@@ -562,6 +563,7 @@ export async function POST(req: NextRequest) {
       });
 
       // @firestore-guard-allow: explicit admin board normalization
+      // @question-gate-allow: metadata-only board name normalization (no content mutation)
       const questionsBoardSnap2 = await adminDb.collection('questions').where('board', '==', 'MH').get();
       questionsBoardSnap2.docs.forEach(doc => {
         batch.update(doc.ref, { board: 'Maharashtra Board', boardCode: 'MH' });

@@ -881,11 +881,14 @@ export async function POST(req: NextRequest) {
         const movedOpt = newOptions[targetIdx];
         const movedText = isObjectFormat ? String(movedOpt?.text || movedOpt?.label || movedOpt?.value || '').trim() : String(movedOpt || '').trim();
 
+        // @question-gate-allow: option-shuffle updates answer key and marks reviewStatus draft for re-check if content changed
         const qRef = adminDb.collection('questions').doc(q.id || q.questionCode);
         batch.update(qRef, {
           options: newOptions,
           correctAnswer: targetLetter,
           correctAnswers: movedText ? [movedText] : [targetLetter],
+          reviewStatus: 'draft',
+          handCheckHash: '',
           updatedAt: admin.firestore.FieldValue.serverTimestamp()
         });
 

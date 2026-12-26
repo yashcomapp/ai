@@ -84,6 +84,7 @@ async function main() {
     console.log(`  hasFigure: true`);
     console.log(`  SVG upgraded with standard white canvas & border`);
 
+    // @question-gate-allow: SVG canvas/border styling upgrade only (no answer/stem change)
     const qRef = adminDb.collection('questions').doc(qid);
     batch.update(qRef, {
       text: newText,

@@ -212,6 +212,7 @@ export async function POST(request: Request) {
         const questionDocs = await fetchAllByDocIdRange('questions', { selectFields: ['id'] });
         const writeBatch = new ChunkedBatch(adminDb);
         questionDocs.forEach(d => {
+          // @question-gate-allow: metadata-only usage reset (no content mutation)
           writeBatch.update(adminDb.collection('questions').doc(d.id), {
             usedInClassroomTest: false,
             timesUsed: 0,

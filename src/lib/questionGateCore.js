@@ -7,7 +7,7 @@
 //
 // Zero external dependencies so every ingestion AND audit path runs the EXACT same rules.
 
-const GATE_VERSION = '2026-12-24.v1';
+const GATE_VERSION = '2026-12-26.v2';
 
 const DEFAULT_ASSERTION_REASON_OPTIONS = [
   'Both Assertion (A) and Reason (R) are true, and Reason (R) is the correct explanation of Assertion (A).',
@@ -1073,6 +1073,95 @@ function validateCoreBatchLoopTemplates(questions, maxPerTemplate = 2) {
   return errors;
 }
 
+/**
+ * Computes a deterministic SHA-256 hash over a question's student-facing content
+ * (text, options, correctAnswer/correctAnswers, solution).
+ * Any post-review edit invalidates the hash and forces re-checking.
+ */
+function computeHandCheckHash(q) {
+  const crypto = require('crypto');
+  const norm = (s) => String(s || '').replace(/\r\n/g, '\n').replace(/\s+/g, ' ').trim();
+  const opts = Array.isArray(q.options) ? q.options.map((o) => norm(getOptionText(o))) : [];
+  const ca = q.correctAnswer === null || q.correctAnswer === undefined
+    ? ''
+    : (Array.isArray(q.correctAnswer) ? q.correctAnswer.map(norm).join(',') : norm(q.correctAnswer));
+  const cas = Array.isArray(q.correctAnswers) ? q.correctAnswers.map(norm).sort().join(',') : '';
+  const payload = JSON.stringify({
+    text: norm(q.text || ''),
+    options: opts,
+    correctAnswer: ca,
+    correctAnswers: cas,
+    solution: norm(q.solution || q.explanation || ''),
+  });
+  return crypto.createHash('sha256').update(payload, 'utf8').digest('hex');
+}
+
+const AUTO_REVIEWER_RX = /^(?:auto|bot|script|ai|system|gemini|gpt|claude|llm|batch|migration)$/i;
+
+/**
+ * Validates the mandatory human hand-check stamp on a question.
+ * If requireStamp is false, only validates the hash when a stamp is already present.
+ */
+function validateHandCheckStamp(q, { requireStamp = true } = {}) {
+  const errors = [];
+  const status = String(q.reviewStatus || '').trim().toLowerCase();
+  const by = String(q.handCheckedBy || '').trim();
+  const at = String(q.handCheckedAt || '').trim();
+  const hash = String(q.handCheckHash || '').trim();
+  const hasAnyStamp = Boolean(status || by || at || hash);
+
+  if (!requireStamp && !hasAnyStamp) return errors;
+
+  if (requireStamp && status !== 'approved') {
+    errors.push(`Hand-check gate: reviewStatus must be "approved" (found "${q.reviewStatus || 'missing'}"). New/edited questions must stay "draft" until manually reviewed.`);
+  }
+  if ((requireStamp || by) && (!by || by.length < 2 || AUTO_REVIEWER_RX.test(by))) {
+    errors.push(`Hand-check gate: valid human handCheckedBy is required (found "${by || 'missing'}").`);
+  }
+  if ((requireStamp || at) && (!at || Number.isNaN(Date.parse(at)))) {
+    errors.push(`Hand-check gate: valid ISO handCheckedAt timestamp is required (found "${at || 'missing'}").`);
+  }
+  if (requireStamp || hash) {
+    const expected = computeHandCheckHash(q);
+    if (!hash) {
+      errors.push('Hand-check gate: missing handCheckHash (SHA-256 of text, options, answer, solution).');
+    } else if (hash !== expected) {
+      errors.push('Hand-check gate: handCheckHash mismatch — question content was modified after its last hand check. Re-review and re-stamp.');
+    }
+  }
+  return errors;
+}
+
+// Preflight rules distilled from the 56,199-question manual audit.
+const PREFLIGHT_BOILERPLATE_SOL_RX = /(?:According to the Class\s+\d+[^:]{0,60}curriculum:|\*\*Part\s+\d+:[^*]+\*\*|This demonstrates how Earth's interconnected systems maintain conditions favorable for life\.|Hence,\s*the first option is correct\.|Therefore,\s*the correct answer is\s+[^.]{1,80}\.\s*$)/i;
+const PREFLIGHT_POSITIONAL_SOL_RX = /\((?:Option\s+[A-D])\)\.?$|\b(?:first|second|third|fourth)\s+(?:option|statement)\b/i;
+const PREFLIGHT_DRAFT_ARTIFACT_RX = /\bChoice\s+\d+:\s*|\bWrong\s*:\s*|\(Standard\s+\d+\)\s*$|;\s*this choice\s*\.|\(\s*\)/i;
+const PREFLIGHT_KATEX_DEFECT_RX = /\\text\{[^}]*\\mu[^}]*\}|\\ce\{(?:kg|g|m|cm|mm|km|s|N|J|W|V|A|Hz|Pa)\b|\(\\\[[\s\S]*?\\\]\)/;
+
+/**
+ * Preflight quality check catching systemic defects before human review.
+ */
+function evaluatePreflightQuality(q) {
+  const errors = [];
+  const text = stripSvg(String(q.text || '')).trim();
+  const sol = stripSvg(String(q.solution || q.explanation || '')).trim();
+  const opts = Array.isArray(q.options) ? q.options.map((o) => stripSvg(getOptionText(o))) : [];
+
+  if (PREFLIGHT_BOILERPLATE_SOL_RX.test(sol)) {
+    errors.push('Preflight: boilerplate template prose detected in solution.');
+  }
+  if (PREFLIGHT_POSITIONAL_SOL_RX.test(sol)) {
+    errors.push('Preflight: fragile positional/option-letter reference detected in solution (breaks on option shuffle).');
+  }
+  if (PREFLIGHT_DRAFT_ARTIFACT_RX.test(text) || PREFLIGHT_DRAFT_ARTIFACT_RX.test(sol) || opts.some((o) => PREFLIGHT_DRAFT_ARTIFACT_RX.test(o))) {
+    errors.push('Preflight: author/draft artifact detected (e.g. "Choice N:", "Wrong:", "(Standard N)", empty "()", or "; this choice.").');
+  }
+  if (PREFLIGHT_KATEX_DEFECT_RX.test(text) || PREFLIGHT_KATEX_DEFECT_RX.test(sol) || opts.some((o) => PREFLIGHT_KATEX_DEFECT_RX.test(o))) {
+    errors.push('Preflight: KaTeX defect detected (\\mu inside \\text{}, \\ce{} on physical unit, or inline \\[...\\] in prose).');
+  }
+  return errors;
+}
+
 module.exports = {
   GATE_VERSION,
   DEFAULT_ASSERTION_REASON_OPTIONS,
@@ -1090,4 +1179,7 @@ module.exports = {
   validateCoreBatchOarBalance,
   validateCoreBatchOscBalance,
   validateCoreBatchLoopTemplates,
+  computeHandCheckHash,
+  validateHandCheckStamp,
+  evaluatePreflightQuality,
 };

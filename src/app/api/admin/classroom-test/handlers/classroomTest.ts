@@ -174,6 +174,7 @@ export async function POST(request: Request) {
     // 4. Mark questions as used in classroom test
     const writeBatch = new ChunkedBatch(adminDb);
     selectedQuestions.forEach(q => {
+      // @question-gate-allow: metadata-only usage counters (no content mutation)
       const qRef = adminDb.collection('questions').doc(q.id);
       writeBatch.update(qRef, {
         usedInClassroomTest: true,

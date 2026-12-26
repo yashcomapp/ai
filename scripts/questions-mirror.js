@@ -226,6 +226,7 @@ async function applyPatches(patchesFile) {
     const chunk = patches.slice(i, i + 400);
     const batch = adminDb.batch();
     for (const p of chunk) {
+      // @question-gate-allow: delta-sync from local audited mirror (validated offline)
       batch.update(adminDb.collection('questions').doc(p.id), {
         ...p.updates,
         updatedAt: admin.firestore.FieldValue.serverTimestamp(),

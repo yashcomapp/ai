@@ -155,6 +155,7 @@ function fixLatexInObj(q) {
     const chunk = updates.slice(i, i + 400);
     const batch = adminDb.batch();
     for (const u of chunk) {
+      // @question-gate-allow: legacy Phase A remediation script (pre-v2)
       batch.update(adminDb.collection('questions').doc(u.id), u.patch);
     }
     await batch.commit();

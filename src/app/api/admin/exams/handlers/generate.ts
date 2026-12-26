@@ -1253,6 +1253,7 @@ export async function POST(req: NextRequest) {
       const validCodes = (Array.isArray(questionCodes) ? questionCodes : []).filter(Boolean);
       
       if (validCodes.length > 0) {
+        // @question-gate-allow: metadata-only usedInClassroomTest flag (no content mutation)
         const directRefs = validCodes.map((code: string) => adminDb.collection('questions').doc(code));
         const directSnaps = directRefs.length > 0 ? await adminDb.getAll(...directRefs).catch(() => []) : [];
         const updatedDocIds = new Set<string>();
@@ -1272,6 +1273,7 @@ export async function POST(req: NextRequest) {
         await Promise.all(
           chunks.map(async chunk => {
             try {
+              // @question-gate-allow: metadata-only usedInClassroomTest flag (no content mutation)
               const matchedSnap = await adminDb.collection('questions')
                 .where('questionCode', 'in', chunk)
                 .get();

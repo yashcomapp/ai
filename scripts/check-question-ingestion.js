@@ -25,7 +25,7 @@ function verifyGateCore() {
     process.exit(1);
   }
   const gate = require(gatePath);
-  if (!gate.GATE_VERSION || typeof gate.evaluateCorePsychometrics !== 'function' || typeof gate.validateCoreAnswerKeyIntegrity !== 'function') {
+  if (!gate.GATE_VERSION || typeof gate.evaluateCorePsychometrics !== 'function' || typeof gate.validateCoreAnswerKeyIntegrity !== 'function' || typeof gate.validateHandCheckStamp !== 'function' || typeof gate.evaluatePreflightQuality !== 'function') {
     console.error('❌ [QUESTION GUARD] src/lib/questionGateCore.js is missing required canonical gate exports!');
     process.exit(1);
   }
@@ -57,10 +57,10 @@ function main() {
 
       const snippet = lines.slice(i, Math.min(lines.length, i + 8)).join(' ');
       const isCreateOrSet =
-        /collection\(['"`]questions['"`]\)\.(add|set)\(/.test(snippet) ||
-        /collection\(['"`]questions['"`]\)\.doc\([^)]*\)\.(set|add)\(/.test(snippet) ||
-        /\b(batch|writeBatch|tx)\.(set|add)\([^)]*collection\(['"`]questions['"`]\)/.test(snippet) ||
-        /\b(batch|writeBatch|tx|docRef|qRef|targetRef|ref)\.(set|add)\(/.test(snippet);
+        /collection\(['"`]questions['"`]\)\.(add|set|update)\(/.test(snippet) ||
+        /collection\(['"`]questions['"`]\)\.doc\([^)]*\)\.(set|add|update)\(/.test(snippet) ||
+        /\b(batch|writeBatch|tx)\.(set|add|update)\([^)]*collection\(['"`]questions['"`]\)/.test(snippet) ||
+        /\b(batch|writeBatch|tx|docRef|qRef|targetRef|ref)\.(set|add|update)\(/.test(snippet);
       if (!isCreateOrSet) continue;
 
       const allowWindow = [line, lines[i - 1] || '', lines[i - 2] || ''].join(' ');
@@ -81,7 +81,7 @@ function main() {
     for (const v of violations) {
       console.error(`  • ${v.file}:${v.line} -> ${v.preview}`);
     }
-    console.error('\nAll question writes (.set/.add) MUST route through src/lib/questionGateCore.js or src/lib/psychometricGuard.ts.\n');
+    console.error('\nAll question writes (.set/.add/.update) MUST route through src/lib/questionGateCore.js or src/lib/psychometricGuard.ts.\n');
     process.exit(1);
   }
 

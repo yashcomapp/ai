@@ -642,6 +642,7 @@ export async function POST(req: NextRequest) {
     if (examData.mode === 'home' && Array.isArray(attemptData.questionIds)) {
       await Promise.all(
         attemptData.questionIds.map((qid: string) =>
+          // @question-gate-allow: metadata-only usedInHome flag (no content mutation)
           adminDb.collection('questions').doc(qid).update({
             usedInHome: true,
             updatedAt: new Date()
