@@ -582,14 +582,16 @@ h1, h2, h3, .brand, .stat-value {
 .yc-page-banner {
   position: relative;
   overflow: hidden;
-  border-radius: 26px;
-  padding: 18px 20px;
-  min-height: 92px;
-  margin-bottom: 12px;
+  border-radius: 22px;
+  padding: 14px 18px;
+  min-height: 0;
+  margin-bottom: 10px;
   border: 1px solid var(--border);
   background: var(--surface);
   display: flex;
-  align-items: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .yc-page-banner--navy {
@@ -671,9 +673,8 @@ h1, h2, h3, .brand, .stat-value {
 
 @media (max-width: 480px) {
   .yc-page-banner {
-    padding: 16px 18px;
-    min-height: 82px;
-    border-radius: 22px;
+    padding: 12px 16px;
+    border-radius: 18px;
   }
 }
 
