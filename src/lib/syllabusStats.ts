@@ -3,7 +3,6 @@ import { getCachedSyllabus, invalidateCache } from '@/lib/firebase/cache';
 import { getCanonicalBoardCode, getCanonicalClass, getCanonicalSubjectCode } from '@/lib/syllabusUtils';
 import { validateQuestion, isSubjectiveType } from '@/lib/questionTypes';
 import { validateQuestionCurriculum } from '@/lib/curriculumGuard';
-import { getTopicPracticeQuota } from '@/lib/dashboardMetrics';
 
 export const SYLLABUS_STATS_COLLECTION = 'syllabusStats';
 export const SYLLABUS_STATS_VERSION = 1;
@@ -33,15 +32,22 @@ export function getMasteryUnitQuota(groupedSubtopicCount: number = 1): {
 }
 
 /**
- * Canonical Universal Practice Quota for every Mastery Unit (Rule T SSOT).
- * Delegates directly to getTopicPracticeQuota() in dashboardMetrics.ts.
+ * Canonical dynamic practice allocation for a Mastery Unit based on how many
+ * grouped subtopics (n) roll up into it (capped at n = 4):
+ *   n = 1 (or Standalone): 2 sets x 6 = 12 Qs
+ *   n = 2:                 2 sets x 7 = 14 Qs
+ *   n = 3:                 3 sets x 8 = 24 Qs
+ *   n >= 4:                3 sets x 9 = 27 Qs
  */
-export function getMasteryUnitPracticeConfig(_groupedSubtopicCount: number = 1): {
+export function getMasteryUnitPracticeConfig(groupedSubtopicCount: number = 1): {
   setsRequired: number;
   questionsPerSet: number;
   requiredConfidence: number;
 } {
-  return getTopicPracticeQuota();
+  const n = Math.min(4, Math.max(1, Math.floor(groupedSubtopicCount || 1)));
+  const setsRequired = n <= 2 ? 2 : 3;
+  const questionsPerSet = 5 + n;
+  return { setsRequired, questionsPerSet, requiredConfidence: setsRequired * questionsPerSet };
 }
 
 export interface MasteryUnitDescriptor {

@@ -904,6 +904,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                       const state = topic.state;
                                       const practiceCount = topic.practiceCount || 0;
                                       const maxPractices = Number((topic as any).setsRequired || PRACTICE_QUOTA_SSOT.SETS_REQUIRED);
+                                      const qPerSet = Number((topic as any).questionsPerSet || PRACTICE_QUOTA_SSOT.QUESTIONS_PER_SET);
                                       const reqMasteryQs = Number((topic as any).requiredConfidence || PRACTICE_QUOTA_SSOT.REQUIRED_CONFIDENCE);
                                       const isSprintEligible = Boolean((topic as any).isSprintEligible);
                                       const isMeritGrace = Boolean((topic as any).isExamMeritGrace);
@@ -951,7 +952,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                           expIcon = '⚪';
                                           expColor = 'var(--text-muted)';
                                           expText = mastery > 0
-                                            ? `Exam Baseline (${mastery}%). Start Practice Set 1 (6 Qs) to assess concept understanding.`
+                                            ? `Exam Baseline (${mastery}%). Start Practice Set 1 (${qPerSet} Qs) to assess concept understanding.`
                                             : `Never practiced yet (0/${maxPractices} sets). Start 1st practice to assess concept baseline.`;
                                         } else {
                                           expIcon = '🚨';
@@ -966,16 +967,16 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                         } else if (practiceCount === 0 && mastery >= 90) {
                                           expIcon = '📝';
                                           expColor = 'var(--accent)';
-                                          expText = `Exam Baseline: ${mastery}% • Complete 2 Practice Sets to certify Topic Mastery.`;
+                                          expText = `Exam Baseline: ${mastery}% • Complete ${maxPractices} Practice Sets to certify Topic Mastery.`;
                                         } else if (mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && attempts < reqMasteryQs) {
                                           const needed = Math.max(1, reqMasteryQs - attempts);
                                           expIcon = '📖';
                                           expColor = 'var(--accent)';
-                                          expText = `High accuracy (${mastery}%), but needs ${needed} more verified question(s) across 2 sets for Certified Mastered.`;
+                                          expText = `High accuracy (${mastery}%), but needs ${needed} more verified question(s) across ${maxPractices} sets for Certified Mastered.`;
                                         } else if (practiceCount === 1) {
                                           expIcon = '📈';
                                           expColor = 'var(--warning)';
-                                          expText = `Set 1 complete (${mastery}% calibrated). Complete Set 2 (6 Qs) with higher-order (Hard / Apply–Create) depth to reach Mastered (90%+).`;
+                                          expText = `Set 1 complete (${mastery}% calibrated). Complete Set 2 (${qPerSet} Qs) with higher-order (Hard / Apply–Create) depth to reach Mastered (90%+).`;
                                         } else if (isLimitReached) {
                                           expIcon = '🔒';
                                           expColor = 'var(--text-muted)';
@@ -985,7 +986,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                         } else {
                                           expIcon = '📈';
                                           expColor = 'var(--warning)';
-                                          expText = `${practiceCount}/${maxPractices} practices done (${mastery}% accuracy). Complete Practice Set ${practiceCount + 1} (6 Qs) to aim for 90%+ Mastered.`;
+                                          expText = `${practiceCount}/${maxPractices} practices done (${mastery}% accuracy). Complete Practice Set ${practiceCount + 1} (${qPerSet} Qs) to aim for 90%+ Mastered.`;
                                         }
                                       } else if (state === 'mastered') {
                                         if (isMeritGrace) {

@@ -266,7 +266,6 @@ function TopicPracticeContent() {
       const pData = await startSession({
         topicCode,
         category,
-        size: PRACTICE_QUOTA_SSOT.QUESTIONS_PER_SET,
         idToken,
         numericalFocus: isNumericalFocus
       });

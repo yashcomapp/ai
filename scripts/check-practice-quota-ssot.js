@@ -1,25 +1,15 @@
 #!/usr/bin/env node
 /**
  * PRACTICE QUOTA SSOT GUARD
- * Enforces that practice quota values (setsRequired=2, questionsPerSet=6, requiredConfidence=12)
- * always come from PRACTICE_QUOTA_SSOT / getTopicPracticeQuota() in src/lib/dashboardMetrics.ts.
- * Blocks dynamic scaling formulas, stale per-student mData fallbacks, and hardcoded || 18 leaks.
+ * Protects grouped-topic dynamic practice allocations (2x6=12, 2x7=14, 3x8=24, 3x9=27)
+ * flowing strictly from syllabus (getMasteryUnitPracticeConfig -> getCachedSyllabusTopicsMap -> getTopicPracticeQuota).
+ * Blocks stale per-student mData fallbacks, hardcoded || 18 leaks, hardcoded maxPractices=2, and client-side size overrides.
  */
 const fs = require('fs');
 const path = require('path');
 
 const SRC_DIR = path.join(process.cwd(), 'src');
 const RULES = [
-  {
-    name: 'dynamic-sets-scaling',
-    regex: /setsRequired\s*=\s*n\s*<=\s*2\s*\?\s*2\s*:\s*3/,
-    message: 'Dynamic setsRequired scaling (2/3) is forbidden. Use getTopicPracticeQuota() (universal 2x6=12 SSOT).'
-  },
-  {
-    name: 'dynamic-qperset-scaling',
-    regex: /questionsPerSet\s*=\s*5\s*\+\s*n/,
-    message: 'Dynamic questionsPerSet scaling (5+n) is forbidden. Use getTopicPracticeQuota() (universal 2x6=12 SSOT).'
-  },
   {
     name: 'stale-mdata-sets-required',
     regex: /\b(?:mData|mDataForMeta|existing|recordToUpdate)\??\.(?:setsRequired|questionsPerSet)\b/,
@@ -28,12 +18,17 @@ const RULES = [
   {
     name: 'hardcoded-reqconf-18',
     regex: /requiredConfidence\s*\|\|\s*18\b/,
-    message: 'Hardcoded requiredConfidence fallback || 18 is forbidden. Use getTopicPracticeQuota(sMeta).requiredConfidence (12).'
+    message: 'Hardcoded requiredConfidence fallback || 18 is forbidden. Use getTopicPracticeQuota(sMeta).requiredConfidence.'
   },
   {
     name: 'hardcoded-max-practices-client',
     regex: /const\s+maxPractices\s*=\s*2\s*;/,
-    message: 'Hardcoded maxPractices = 2 is forbidden. Read from PRACTICE_QUOTA_SSOT.SETS_REQUIRED.'
+    message: 'Hardcoded maxPractices = 2 is forbidden. Read topic.setsRequired with PRACTICE_QUOTA_SSOT.SETS_REQUIRED fallback.'
+  },
+  {
+    name: 'client-size-override',
+    regex: /isSprintWorkout\s*\?\s*3\s*:\s*\(\s*size\s*\|\|\s*qPerSet\s*\)/,
+    message: 'Client size parameter must not override canonical qPerSet for grouped topics.'
   }
 ];
 
@@ -69,4 +64,4 @@ if (violations.length > 0) {
   process.exit(1);
 }
 
-console.log('✅ [PRACTICE QUOTA SSOT GUARD] All practice quotas route through PRACTICE_QUOTA_SSOT / getTopicPracticeQuota().');
+console.log('✅ [PRACTICE QUOTA SSOT GUARD] Grouped-topic dynamic practice quotas flow cleanly from syllabus SSOT.');

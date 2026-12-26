@@ -12,7 +12,7 @@ export function usePractice() {
   const startSession = async (params: {
     topicCode: string;
     category: string;
-    size: number;
+    size?: number;
     idToken: string;
     numericalFocus?: boolean;
   }) => {
@@ -21,8 +21,9 @@ export function usePractice() {
     setLoading(true);
     setError(null);
     try {
+      const sizeQuery = params.size ? `&size=${params.size}` : '';
       const numQuery = params.numericalFocus ? '&numericalFocus=true' : '';
-      const res = await fetch(`/api/student/practice?topicCode=${params.topicCode}&category=${params.category}&size=${params.size}${numQuery}`, {
+      const res = await fetch(`/api/student/practice?topicCode=${params.topicCode}&category=${params.category}${sizeQuery}${numQuery}`, {
         headers: { 'Authorization': `Bearer ${params.idToken}` }
       });
       if (!res.ok) {

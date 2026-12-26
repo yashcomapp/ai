@@ -401,9 +401,10 @@ export async function GET(req: NextRequest) {
     }
 
     const isSprintWorkout = isSprintUnlocked && completedPractices === setsReq;
-    const finalSize = isRevisionMode 
-      ? (size || getSrsMicroSetSize(topicClassification)) 
-      : (isSprintWorkout ? 3 : (size || qPerSet));
+    // Grouped-topic SSOT: always deal canonical qPerSet (6/7/8/9) from syllabus; never let client override standard set size
+    const finalSize = isRevisionMode
+      ? (size || getSrsMicroSetSize(topicClassification))
+      : (isSprintWorkout ? 3 : qPerSet);
 
     // 1.2 Fetch all questions for this topic (STRICTLY Canonical Objective Types: OSC, OMC, OAR, OTF, ONE, OFB)
     const rawTopicQuestions = await getQuestionsByTopic(topicCode);
