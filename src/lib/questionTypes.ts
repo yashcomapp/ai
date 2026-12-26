@@ -2086,17 +2086,53 @@ export function canonicalizeQuestionAnswers(q: any): { correctAnswer: any; corre
   };
 }
 
-export function isOptionSelectedByUser(userAns: any, optKey: string, optIndex: number, optText?: string, allOptions?: any[]): boolean {
-  const rawStr = typeof userAns === 'string' ? userAns.trim() : '';
-  if (rawStr && allOptions && Array.isArray(allOptions) && allOptions.length > 0) {
-    const cleanRaw = cleanStringForMatch(rawStr);
-    const exactIdx = allOptions.findIndex(o => {
-      const ot = getRawOptionText(o);
-      return ot && (ot.trim().toLowerCase() === rawStr.toLowerCase() || (cleanRaw && cleanStringForMatch(ot) === cleanRaw));
-    });
-    if (exactIdx !== -1) return exactIdx === optIndex;
+/**
+ * Single Source of Truth (SSOT) answer tokenizer.
+ * Never splits single-choice answers or full-text strings that match an option verbatim.
+ */
+function extractAnswerTokens(ansInput: any, allOptions?: any[], isMulti?: boolean): string[] {
+  if (ansInput === undefined || ansInput === null) return [];
+  if (Array.isArray(ansInput)) return ansInput.map(x => String(x).trim()).filter(Boolean);
+  const str = String(ansInput).trim();
+  if (!str || str === '[]' || str === '{}') return [];
+  if (str.startsWith('[') && str.endsWith(']')) {
+    try {
+      const parsed = JSON.parse(str);
+      if (Array.isArray(parsed)) return parsed.map(x => String(x).trim()).filter(Boolean);
+    } catch {}
   }
-  const list = parseAnswerList(userAns);
+  // Explicitly single-choice: never split on commas.
+  if (isMulti === false) return [str];
+  // If the entire string matches an option verbatim (or normalized), never split on commas.
+  if (Array.isArray(allOptions) && allOptions.length > 0) {
+    const strLower = str.toLowerCase();
+    const cleanStr = cleanStringForMatch(stripOptionLabel(str));
+    const matchesWhole = allOptions.some((o: any) => {
+      const optText = getRawOptionText(o);
+      const optKey = getRawOptionKey(o);
+      if (optText && optText.trim().toLowerCase() === strLower) return true;
+      if (optKey && optKey.trim().toLowerCase() === strLower) return true;
+      if (cleanStr && optText && cleanStringForMatch(stripOptionLabel(optText)) === cleanStr) return true;
+      return false;
+    });
+    if (matchesWhole) return [str];
+  }
+  return parseAnswerList(str);
+}
+
+/**
+ * Single Source of Truth (SSOT) matcher: checks whether a single/multi answer input
+ * selects/matches the option at `optIndex`.
+ */
+function doesAnswerMatchOption(
+  ansInput: any,
+  optKey: string,
+  optIndex: number,
+  optText?: string,
+  allOptions?: any[],
+  isMulti?: boolean
+): boolean {
+  const list = extractAnswerTokens(ansInput, allOptions, isMulti);
   if (list.length === 0) return false;
   const charCode = String.fromCharCode(65 + optIndex);
   const cleanKey = cleanStringForMatch(optKey);
@@ -2108,20 +2144,19 @@ export function isOptionSelectedByUser(userAns: any, optKey: string, optIndex: n
     if (!itemStr) return false;
     const itemUpper = itemStr.toUpperCase();
 
-    // 1. If item is an explicit single letter or letter prefix (e.g. "A", "B", "Option A", "(C)", "option_a"):
-    // It strictly matches by option position (charCode), NEVER against another option's literal text!
-    // Prevents STEM variable collisions (e.g. option text "D" for diameter colliding with option letter (D)).
+    // 1. Explicit single letter or letter prefix (e.g. "A", "Option A", "(C)", "option_a"):
+    // Strictly matches by option position, NEVER against another option's literal text.
     const letterPrefixMatch = itemStr.match(/^(?:option[\s_]+)?\(?([A-Za-z])\)?[:.\-\s]?$/i);
     if (letterPrefixMatch) {
       return letterPrefixMatch[1].toUpperCase() === charCode;
     }
 
-    // 2. Assertion & Reason classification match
+    // 2. Assertion & Reason classification match (full-text prose)
     if (/both\s+(?:assertion|a)\b/i.test(itemStr) || /\b(?:assertion|a)\s+is\s+(?:true|false)\b/i.test(itemStr)) {
       if (classifyAssertionReasonAnswer(itemStr) === charCode) return true;
     }
 
-    // 3. Match against option text or key for full-text/phrase answers
+    // 3. Direct / normalized match against option text or key
     if (itemStr === optKey || (optText && itemStr === optText)) return true;
     if (optKey && String(optKey).toLowerCase() === itemStr.toLowerCase()) return true;
     if (optText && String(optText).toLowerCase() === itemStr.toLowerCase()) return true;
@@ -2129,10 +2164,13 @@ export function isOptionSelectedByUser(userAns: any, optKey: string, optIndex: n
     if (cleanKey && cleanItem === cleanKey) return true;
     if (cleanText && cleanItem === cleanText) return true;
 
+    // 4. Options-aware normalization fallback
     if (allOptions && Array.isArray(allOptions) && allOptions.length > 0) {
       const normLetter = normalizeOptionAnswer(item, allOptions);
       if (normLetter && normLetter === charCode) return true;
     }
+
+    // 5. Numeric index fallback (0-based or 1-based)
     const idxStr = String(optIndex);
     const oneBasedIdxStr = String(optIndex + 1);
     if (itemStr === idxStr || itemStr === oneBasedIdxStr) return true;
@@ -2142,68 +2180,18 @@ export function isOptionSelectedByUser(userAns: any, optKey: string, optIndex: n
   });
 }
 
-export function isOptionCorrect(correctAns: any, optKey: string, optIndex: number, optText?: string, allOptions?: any[]): boolean {
-  // If the option itself is explicitly marked as correct in allOptions metadata
+export function isOptionSelectedByUser(userAns: any, optKey: string, optIndex: number, optText?: string, allOptions?: any[], isMulti?: boolean): boolean {
+  return doesAnswerMatchOption(userAns, optKey, optIndex, optText, allOptions, isMulti);
+}
+
+export function isOptionCorrect(correctAns: any, optKey: string, optIndex: number, optText?: string, allOptions?: any[], isMulti?: boolean): boolean {
   if (allOptions && Array.isArray(allOptions) && allOptions[optIndex]) {
     const targetOpt = allOptions[optIndex];
     if (targetOpt && typeof targetOpt === 'object' && (targetOpt.isCorrect === true || targetOpt.correct === true)) {
       return true;
     }
   }
-
-  const rawStr = typeof correctAns === 'string' ? correctAns.trim() : '';
-  if (rawStr && allOptions && Array.isArray(allOptions) && allOptions.length > 0) {
-    const cleanRaw = cleanStringForMatch(rawStr);
-    const exactIdx = allOptions.findIndex(o => {
-      const ot = getRawOptionText(o);
-      return ot && (ot.trim().toLowerCase() === rawStr.toLowerCase() || (cleanRaw && cleanStringForMatch(ot) === cleanRaw));
-    });
-    if (exactIdx !== -1) return exactIdx === optIndex;
-  }
-
-  const list = parseAnswerList(correctAns);
-  if (list.length === 0) return false;
-  const charCode = String.fromCharCode(65 + optIndex);
-  const cleanKey = cleanStringForMatch(optKey);
-  const cleanText = cleanStringForMatch(optText);
-
-  return list.some(item => {
-    if (item === undefined || item === null) return false;
-    const itemStr = String(item).trim();
-    if (!itemStr) return false;
-    const itemUpper = itemStr.toUpperCase();
-
-    // 1. If item is an explicit single letter or letter prefix (e.g. "A", "B", "Option A", "(C)", "option_a"):
-    // It strictly matches by option position (charCode), NEVER against another option's literal text!
-    const letterPrefixMatch = itemStr.match(/^(?:option[\s_]+)?\(?([A-Za-z])\)?[:.\-\s]?$/i);
-    if (letterPrefixMatch) {
-      return letterPrefixMatch[1].toUpperCase() === charCode;
-    }
-
-    // 2. Assertion & Reason classification match
-    if (/both\s+(?:assertion|a)\b/i.test(itemStr) || /\b(?:assertion|a)\s+is\s+(?:true|false)\b/i.test(itemStr)) {
-      if (classifyAssertionReasonAnswer(itemStr) === charCode) return true;
-    }
-
-    // 3. Match against option text or key for full-text/phrase answers
-    if (itemStr === optKey || (optText && itemStr === optText)) return true;
-    if (optKey && String(optKey).toLowerCase() === itemStr.toLowerCase()) return true;
-    if (optText && String(optText).toLowerCase() === itemStr.toLowerCase()) return true;
-    const cleanItem = cleanStringForMatch(itemStr);
-    if (cleanKey && cleanItem === cleanKey) return true;
-    if (cleanText && cleanItem === cleanText) return true;
-
-    if (allOptions && Array.isArray(allOptions) && allOptions.length > 0) {
-      const normLetter = normalizeOptionAnswer(item, allOptions);
-      if (normLetter && normLetter === charCode) return true;
-    }
-    const idxStr = String(optIndex);
-    const oneBasedIdxStr = String(optIndex + 1);
-    if (itemStr === idxStr || itemStr === oneBasedIdxStr) return true;
-    if (itemUpper.length === 1 && itemUpper.charCodeAt(0) - 65 === optIndex) return true;
-
-    return false;
-  });
+  return doesAnswerMatchOption(correctAns, optKey, optIndex, optText, allOptions, isMulti);
 }
 
 export function getReasonForQuestion(targetQ: any, scorecard: any): string | null {
@@ -2236,8 +2224,8 @@ export function getRawOptionText(opt: any): string {
  * Resolves the clean display text for an answer input given an options array.
  * Prioritizes direct text/code matching before considering letter indices or fallbacks.
  */
-export function resolveOptionDisplayText(options: any[], answerInput: any): string {
-  const list = parseAnswerList(answerInput);
+export function resolveOptionDisplayText(options: any[], answerInput: any, isMulti?: boolean): string {
+  const list = extractAnswerTokens(answerInput, options, isMulti);
   if (list.length === 0) return '(blank)';
   if (!Array.isArray(options) || options.length === 0) return list.join(', ');
 

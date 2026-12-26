@@ -938,7 +938,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
           const letter = String.fromCharCode(65 + oi);
           const optKey = getRawOptionKey(opt);
           const optText = getRawOptionText(opt);
-          const isSelected = isOptionSelectedByUser(qUserAnswer, optKey, oi, optText, resolvedOptions!);
+          const isSelected = isOptionSelectedByUser(qUserAnswer, optKey, oi, optText, resolvedOptions!, isMulti);
 
           return (
             <div
@@ -1051,13 +1051,13 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
           const optKey = getRawOptionKey(opt);
           const optText = getRawOptionText(opt);
 
-          const isSelected = isOptionSelectedByUser(qUserAnswer, optKey, oi, optText, resolvedOptions!);
+          const isSelected = isOptionSelectedByUser(qUserAnswer, optKey, oi, optText, resolvedOptions!, isMulti);
           const correctAns = isMulti
             ? ((Array.isArray(qCorrectAnswers) && qCorrectAnswers.length > 0) ? qCorrectAnswers : qCorrectAnswer)
             : ((qCorrectAnswer !== undefined && qCorrectAnswer !== null && qCorrectAnswer !== '')
                 ? qCorrectAnswer
                 : ((Array.isArray(qCorrectAnswers) && qCorrectAnswers.length > 0) ? qCorrectAnswers : qCorrectAnswer));
-          let isThisCorrect = isOptionCorrect(correctAns, optKey, oi, optText, resolvedOptions!);
+          let isThisCorrect = isOptionCorrect(correctAns, optKey, oi, optText, resolvedOptions!, isMulti);
 
           // Authoritative Failsafe:
           // If the question was already evaluated as correct by the practice engine,
@@ -1139,8 +1139,8 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
           const optText = getRawOptionText(opt);
 
           const correctAns = (Array.isArray(qCorrectAnswers) && qCorrectAnswers.length > 0) ? qCorrectAnswers : qCorrectAnswer;
-          let isCorrectOpt = isOptionCorrect(correctAns, optKey, oi, optText, resolvedOptions!);
-          const isUserOpt = isOptionSelectedByUser(qUserAnswer, optKey, oi, optText, resolvedOptions!);
+          let isCorrectOpt = isOptionCorrect(correctAns, optKey, oi, optText, resolvedOptions!, isMulti);
+          const isUserOpt = isOptionSelectedByUser(qUserAnswer, optKey, oi, optText, resolvedOptions!, isMulti);
 
           // Failsafe
           if (isSubmitted && effectiveIsCorrect && isUserOpt) {
@@ -1222,7 +1222,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
             const optText = getRawOptionText(opt);
             const vote = (optionVotes && (optionVotes[optKey] || optionVotes[optText] || optionVotes[String(oi)] || optionVotes[letter])) || { count: 0, students: [] };
             const correctAnsRef = (qCorrectAnswers && qCorrectAnswers.length > 0) ? qCorrectAnswers : qCorrectAnswer;
-            const isCorrectOpt = isOptionCorrect(correctAnsRef, optKey, oi, optText, resolvedOptions);
+            const isCorrectOpt = isOptionCorrect(correctAnsRef, optKey, oi, optText, resolvedOptions, isMultipleChoiceType(qType));
 
             return (
               <div
@@ -1285,7 +1285,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
                     const letter = String.fromCharCode(65 + oi);
                     const optKey = getRawOptionKey(opt);
                     const optText = getRawOptionText(opt);
-                    if (isOptionCorrect(correctList, optKey, oi, optText, resolvedOptions)) {
+                    if (isOptionCorrect(correctList, optKey, oi, optText, resolvedOptions, isMultipleChoiceType(qType))) {
                       return `(${letter}) ${stripOptionLabel(optText)}`;
                     }
                     return null;
@@ -1322,7 +1322,7 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
           const optKey = getRawOptionKey(opt);
           const optText = getRawOptionText(opt);
           const correctAnsRef = (qCorrectAnswers && qCorrectAnswers.length > 0) ? qCorrectAnswers : qCorrectAnswer;
-          const isCorrectOpt = isOptionCorrect(correctAnsRef, optKey, oi, optText, resolvedOptions);
+          const isCorrectOpt = isOptionCorrect(correctAnsRef, optKey, oi, optText, resolvedOptions, isMultipleChoiceType(qType));
 
           return (
             <div
