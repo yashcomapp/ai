@@ -334,17 +334,42 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
       {/* Main Dashboard Container */}
       <div className="dashboard-container" style={{ maxWidth: '1000px', width: '100%', margin: '0 auto', padding: '6px 12px 30px 12px' }}>
 
-        {/* Clean 2-Line Headline (matches ui-preview rhythm) */}
+        {/* Dynamic 2-Line Headline (strictly academic — zero fee mentions) */}
         {(() => {
           const activeChild = children.find(c => c.studentCode === selectedChildCode) || children[0];
           const childFirst = (activeChild?.name || 'Student').split(' ')[0];
-          const lqVal = Math.round(data?.snapshot?.lqScore ?? data?.snapshot?.overallMastery ?? 0);
+          const snap = data?.snapshot;
+          const today = data?.todayStats;
+          const diag = data?.topicDiagnostics;
+          const lqVal = Math.round(snap?.lqScore ?? snap?.overallMastery ?? 0);
+          const avgVal = Math.round(snap?.avgScore || 0);
+          const absentCount = snap?.absentExamsCount || 0;
+          const todaySessions = today?.todaySessionsCount || 0;
+          const todayAvg = Math.round(today?.todayAverageScore || 0);
+          const weakTopic = diag?.needsAttentionRemainingTopics?.[0];
+
+          const headlineMain =
+            todaySessions > 0 && todayAvg >= 70
+              ? `${childFirst} had a good day.`
+              : todaySessions > 0
+                ? `${childFirst} practiced today.`
+                : lqVal >= 80 && avgVal >= 75
+                  ? `${childFirst} is doing great.`
+                  : `${childFirst}'s daily snapshot.`;
+
           const headlineSub =
-            pendingReviews.length > 0
-              ? `${pendingReviews.length} review${pendingReviews.length === 1 ? '' : 's'} need attention.`
-              : lqVal >= 80
-                ? 'Mastery is strong & steady.'
-                : 'Keep daily practice going.';
+            absentCount > 0
+              ? `${absentCount} missed exam${absentCount === 1 ? '' : 's'} need review.`
+              : pendingReviews.length > 0
+                ? `${pendingReviews.length} review${pendingReviews.length === 1 ? '' : 's'} need attention.`
+                : weakTopic
+                  ? `${weakTopic} needs extra focus.`
+                  : lqVal >= 80
+                    ? 'Progress is strong & steady.'
+                    : todaySessions === 0
+                      ? 'No practice logged yet today.'
+                      : 'Keep daily practice going.';
+
           return (
             <h1 style={{
               margin: '2px 0 12px',
@@ -354,7 +379,7 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
               color: 'var(--text-white)',
               letterSpacing: '-0.025em',
             }}>
-              {childFirst}&apos;s daily snapshot.<br />
+              {headlineMain}<br />
               <span style={{ color: 'var(--text-2)' }}>{headlineSub}</span>
             </h1>
           );
