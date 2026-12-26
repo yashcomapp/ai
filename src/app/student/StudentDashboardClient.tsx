@@ -763,8 +763,8 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                         return (
                           <div
                             onClick={() => {
-                              const el = document.getElementById('exams');
-                              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              triggerNavStart();
+                              router.push('/student/exams');
                             }}
                             style={{
                               background: 'var(--surface)',
@@ -880,257 +880,57 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
               </div>
             )}
 
-        {/* ROW 2: Exams & Review Card (Full Width) */}
-        <div id="exams" className="card card-academic" style={{ borderRadius: 'var(--radius)', overflow: 'hidden', marginBottom: '8px', boxShadow: 'var(--shadow-sm)', scrollMarginTop: '72px' }}>
-          <div className="exams-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', borderBottom: '1px solid var(--border)' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <FileText size={18} color="var(--primary)" />
-              <h3 style={{ fontSize: '14px', fontWeight: 800, color: 'var(--text)', margin: 0 }}>Exams & Review</h3>
-            </div>
-            {!isLimited && (
-              <div className="review-badge" style={{ background: 'var(--primary)', color: 'white', padding: '2px 8px', borderRadius: '20px', fontSize: '11px', fontWeight: 800, cursor: 'pointer' }}>
-                Pending: {resultsSummary?.pendingReviewCount || 0}
-              </div>
-            )}
-          </div>
-
-          {/* Peer Review Container */}
-          {!isLimited && peerReviews.count > 0 && (
-            <div className="peer-review-link-container" style={{ display: 'block', padding: '6px 12px', borderBottom: '1px solid var(--border)', background: 'var(--success-bg)' }}>
-              <a className="peer-review-link" onClick={() => handleGoToPeerReview(peerReviews.firstExamId)} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: 'var(--success)', fontSize: '12px', fontWeight: 700, textDecoration: 'none', cursor: 'pointer' }}>
-                <RotateCcw size={14} color="var(--success)" />
-                <span>Peer Review Pending</span>
-                <span className="badge" style={{ background: 'var(--danger)', color: 'white', borderRadius: '50%', padding: '1px 5px', fontSize: '9.5px', marginLeft: '4px' }}>{peerReviews.count}</span>
-              </a>
-              <span className="peer-review-sub" style={{ fontSize: '11px', color: 'var(--text-muted)', marginLeft: '6px' }}>Review your classmate's paper</span>
-            </div>
-          )}
-
-          {/* Exam Tabs (Obj, Sub, Mock) */}
-          {!isLimited && (user as any)?.autonomous !== true ? (
-            <div className="exam-tabs" style={{ display: 'flex', borderBottom: '1px solid var(--border)', background: 'var(--surface-2)', padding: '6px 8px', gap: '6px' }}>
-              <div 
-                className={`exam-tab ${examTab === 'objective' ? 'active' : ''}`} 
-                onClick={() => setExamTab('objective')}
-                style={{ flex: 1, textAlign: 'center', padding: '6px 0', fontSize: '12px', fontWeight: 800, cursor: 'pointer', borderRadius: '6px', background: examTab === 'objective' ? 'var(--surface)' : 'transparent', color: examTab === 'objective' ? 'var(--primary)' : 'var(--text-muted)', boxShadow: examTab === 'objective' ? 'var(--shadow-sm)' : 'none', border: examTab === 'objective' ? '2px solid var(--primary)' : '1px solid var(--border)', transition: 'all 0.18s ease' }}
+        {/* Compact Matte Obsidian Insights Row (replaces legacy tall Exams card; full exams live on /student/exams) */}
+        {(() => {
+          const totalPendingExams =
+            exams.pendingObjectiveExams.length +
+            exams.pendingSubjectiveExams.length +
+            (exams.pendingEntranceExams?.length || 0);
+          const totalScheduledExams =
+            exams.scheduledObjectiveExams.length +
+            exams.scheduledSubjectiveExams.length +
+            (exams.scheduledEntranceExams?.length || 0);
+          const pendingRevCount = resultsSummary?.pendingReviewCount || 0;
+          return (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '10px' }}>
+              <div
+                onClick={() => { triggerNavStart(); router.push('/student/attendance'); }}
+                style={{
+                  background: 'var(--yc-sage-bg)',
+                  border: '1px solid rgba(95, 160, 123, 0.18)',
+                  borderRadius: '22px',
+                  padding: '15px 16px',
+                  cursor: 'pointer',
+                }}
               >
-                Obj <span className="tab-count" style={{ background: examTab === 'objective' ? 'var(--primary)' : 'var(--surface-3, var(--border))', color: 'var(--text-white)', borderRadius: '8px', padding: '1px 5px', fontSize: '10px', fontWeight: 800, marginLeft: '3px' }}>{exams.pendingObjectiveExams.length + exams.scheduledObjectiveExams.length}</span>
+                <div style={{ fontSize: '26px', fontWeight: 600, color: '#cddbd2', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+                  {attendanceRate}
+                </div>
+                <div style={{ fontSize: '12.5px', color: '#8fa698', marginTop: '4px', fontWeight: 500 }}>
+                  Attendance
+                </div>
               </div>
-              <div 
-                className={`exam-tab ${examTab === 'subjective' ? 'active' : ''}`} 
-                onClick={() => setExamTab('subjective')}
-                style={{ flex: 1, textAlign: 'center', padding: '6px 0', fontSize: '12px', fontWeight: 800, cursor: 'pointer', borderRadius: '6px', background: examTab === 'subjective' ? 'var(--surface)' : 'transparent', color: examTab === 'subjective' ? 'var(--secondary)' : 'var(--text-muted)', boxShadow: examTab === 'subjective' ? 'var(--shadow-sm)' : 'none', border: examTab === 'subjective' ? '2px solid var(--secondary)' : '1px solid var(--border)', transition: 'all 0.18s ease' }}
+
+              <div
+                onClick={() => { triggerNavStart(); router.push('/student/exams'); }}
+                style={{
+                  background: totalPendingExams > 0 ? 'var(--yc-hero-bg)' : 'var(--surface)',
+                  border: totalPendingExams > 0 ? '1px solid rgba(125, 165, 196, 0.22)' : '1px solid var(--border)',
+                  borderRadius: '22px',
+                  padding: '15px 16px',
+                  cursor: 'pointer',
+                }}
               >
-                Sub <span className="tab-count" style={{ background: examTab === 'subjective' ? 'var(--secondary)' : 'var(--surface-3)', color: 'var(--text-white)', borderRadius: '8px', padding: '1px 5px', fontSize: '10px', fontWeight: 800, marginLeft: '3px' }}>{exams.pendingSubjectiveExams.length + exams.scheduledSubjectiveExams.length}</span>
-              </div>
-              <div 
-                className={`exam-tab ${examTab === 'mock' ? 'active' : ''}`} 
-                onClick={() => setExamTab('mock')}
-                style={{ flex: 1, textAlign: 'center', padding: '6px 0', fontSize: '12px', fontWeight: 800, cursor: 'pointer', borderRadius: '6px', background: examTab === 'mock' ? 'var(--surface)' : 'transparent', color: examTab === 'mock' ? 'var(--warning)' : 'var(--text-muted)', boxShadow: examTab === 'mock' ? 'var(--shadow-sm)' : 'none', border: examTab === 'mock' ? '2px solid var(--warning)' : '1px solid var(--border)', transition: 'all 0.18s ease' }}
-              >
-                Mock <span className="tab-count" style={{ background: examTab === 'mock' ? 'var(--warning)' : 'var(--surface-3, var(--border))', color: 'var(--text-white)', borderRadius: '8px', padding: '1px 5px', fontSize: '10px', fontWeight: 800, marginLeft: '3px' }}>{(exams.pendingEntranceExams?.length || 0) + (exams.scheduledEntranceExams?.length || 0)}</span>
+                <div style={{ fontSize: '26px', fontWeight: 600, color: 'var(--text-white)', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
+                  {totalPendingExams > 0 ? `${totalPendingExams} Live` : totalScheduledExams}
+                </div>
+                <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '4px', fontWeight: 500 }}>
+                  {totalPendingExams > 0 ? 'Open Exams →' : `Upcoming${pendingRevCount > 0 ? ` · ${pendingRevCount} review` : ''}`}
+                </div>
               </div>
             </div>
-          ) : null}
-
-          {/* Objective Exams List */}
-          {examTab === 'objective' && (
-            <div className="pending-exams-flex-list" style={{ display: 'flex', flexDirection: 'column', padding: '8px 10px', maxHeight: '350px', overflowY: 'auto', gap: '6px' }}>
-              {exams.pendingObjectiveExams.length === 0 && exams.scheduledObjectiveExams.length === 0 ? (
-                <div className="no-exams" style={{ textAlign: 'center', color: 'var(--text-faint)', padding: '16px 0', fontSize: '12.5px' }}>No pending objective exams</div>
-              ) : (
-                <>
-                  {exams.pendingObjectiveExams.map((exam) => {
-                    const startMs = exam.startAt ? new Date(exam.startAt).getTime() : 0;
-                    const lateLimitMs = (startMs > 0 && exam.lateEntryRestriction === true) ? startMs + (5 * 60 * 1000) : 0;
-                    const isLateLocked = lateLimitMs > 0 && nowMs > lateLimitMs;
-                    const secondsLeftToJoin = lateLimitMs > 0 ? Math.max(0, Math.floor((lateLimitMs - nowMs) / 1000)) : 0;
-                    const minsLeft = Math.floor(secondsLeftToJoin / 60);
-                    const secsLeft = secondsLeftToJoin % 60;
-
-                    return (
-                      <div key={exam.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', background: 'var(--surface-2)', borderRadius: '8px', border: isLateLocked ? '1px solid var(--danger-border, rgba(239, 68, 68, 0.4))' : '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
-                        <div style={{ flex: 1, minWidth: 0, paddingRight: '8px' }}>
-                          <div className="pending-exam-name" style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={exam.name}>{exam.name}</div>
-                          <div className="pending-exam-details" style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px' }}>
-                            {exam.subject} • {exam.questionsCount} Qs • {exam.duration} mins • {exam.totalMarks} Marks
-                            {isLateLocked ? (
-                              <div style={{ marginTop: '2px', color: 'var(--danger)', fontWeight: 700, fontSize: '10.5px', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                                <AlertTriangle size={11} color="var(--danger)" />
-                                <span>⛔ Entry Closed (Late entry allowed only within 5 mins)</span>
-                              </div>
-                            ) : lateLimitMs > 0 ? (
-                              <div style={{ marginTop: '2px', color: 'var(--success)', fontWeight: 700, fontSize: '10.5px', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                                <Clock size={11} color="var(--success)" />
-                                <span>🟢 LIVE • Entry closes in: {minsLeft}m {String(secsLeft).padStart(2, '0')}s</span>
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
-                        {isLateLocked ? (
-                          <button className="btn btn-secondary btn-sm" style={{ padding: '4px 8px', fontSize: '10.5px', opacity: 0.6, cursor: 'not-allowed', background: 'var(--surface-3)', color: 'var(--danger)' }} disabled>
-                            Closed
-                          </button>
-                        ) : (
-                          <button className="btn btn-primary btn-sm" style={{ padding: '4px 10px', fontSize: '11px' }} onClick={() => handleStartExam(exam.id, false)}>
-                            Start
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                  {exams.scheduledObjectiveExams.map((exam) => {
-                    const startMs = exam.startAt ? new Date(exam.startAt).getTime() : 0;
-                    const secondsUntilStart = startMs > 0 ? Math.max(0, Math.floor((startMs - nowMs) / 1000)) : 0;
-                    const minsUntil = Math.floor(secondsUntilStart / 60);
-                    const secsUntil = secondsUntilStart % 60;
-
-                    return (
-                      <div key={exam.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', background: 'var(--surface-2)', borderRadius: '8px', border: '1px solid var(--border)', opacity: 0.85 }}>
-                        <div style={{ flex: 1, minWidth: 0, paddingRight: '8px' }}>
-                          <div className="pending-exam-name" style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={exam.name}>{exam.name}</div>
-                          <div className="pending-exam-details" style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px' }}>
-                            {exam.subject} • {exam.questionsCount} Qs • {exam.duration} mins • {exam.totalMarks} Marks
-                            <div style={{ marginTop: '2px', color: 'var(--warning)', fontWeight: 700, fontSize: '10.5px', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                              <Clock size={11} color="var(--warning)" />
-                              <span>
-                                Starts: {exam.startAt ? new Date(exam.startAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
-                                {secondsUntilStart > 0 && secondsUntilStart < 3600 ? ` (in ${minsUntil}m ${String(secsUntil).padStart(2, '0')}s)` : ''}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <button className="btn btn-secondary btn-sm" style={{ padding: '4px 8px', fontSize: '10.5px' }} disabled>
-                          Locked
-                        </button>
-                      </div>
-                    );
-                  })}
-                </>
-              )}
-            </div>
-          )}
-
-          {/* Subjective Exams List */}
-          {examTab === 'subjective' && (
-            <div className="pending-exams-flex-list" style={{ display: 'flex', flexDirection: 'column', padding: '8px 10px', maxHeight: '350px', overflowY: 'auto', gap: '6px' }}>
-              {exams.pendingSubjectiveExams.length === 0 && exams.scheduledSubjectiveExams.length === 0 ? (
-                <div className="no-exams" style={{ textAlign: 'center', color: 'var(--text-faint)', padding: '16px 0', fontSize: '12.5px' }}>No pending subjective exams</div>
-              ) : (
-                <>
-                  {exams.pendingSubjectiveExams.map((exam) => {
-                    const startMs = exam.startAt ? new Date(exam.startAt).getTime() : 0;
-                    const lateLimitMs = (startMs > 0 && exam.lateEntryRestriction === true) ? startMs + (5 * 60 * 1000) : 0;
-                    const isLateLocked = lateLimitMs > 0 && nowMs > lateLimitMs;
-                    const secondsLeftToJoin = lateLimitMs > 0 ? Math.max(0, Math.floor((lateLimitMs - nowMs) / 1000)) : 0;
-                    const minsLeft = Math.floor(secondsLeftToJoin / 60);
-                    const secsLeft = secondsLeftToJoin % 60;
-
-                    return (
-                      <div key={exam.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', background: 'var(--surface-2)', borderRadius: '8px', border: isLateLocked ? '1px solid var(--danger-border, rgba(239, 68, 68, 0.4))' : '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
-                        <div style={{ flex: 1, minWidth: 0, paddingRight: '8px' }}>
-                          <div className="pending-exam-name" style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={exam.name}>{exam.name}</div>
-                          <div className="pending-exam-details" style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px' }}>
-                            {exam.subject} • {exam.questionsCount} Qs • {exam.totalTime} mins • {exam.totalMarks} Marks • Mode: {exam.mode}
-                            {isLateLocked ? (
-                              <div style={{ marginTop: '2px', color: 'var(--danger)', fontWeight: 700, fontSize: '10.5px', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                                <AlertTriangle size={11} color="var(--danger)" />
-                                <span>⛔ Entry Closed (Late entry allowed only within 5 mins)</span>
-                              </div>
-                            ) : lateLimitMs > 0 ? (
-                              <div style={{ marginTop: '2px', color: 'var(--success)', fontWeight: 700, fontSize: '10.5px', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                                <Clock size={11} color="var(--success)" />
-                                <span>🟢 LIVE • Entry closes in: {minsLeft}m {String(secsLeft).padStart(2, '0')}s</span>
-                              </div>
-                            ) : null}
-                          </div>
-                        </div>
-                        {isLateLocked ? (
-                          <button className="btn btn-secondary btn-sm" style={{ padding: '4px 8px', fontSize: '10.5px', opacity: 0.6, cursor: 'not-allowed' }} disabled>
-                            Closed
-                          </button>
-                        ) : (
-                          <button className="btn btn-primary btn-sm" style={{ padding: '4px 10px', fontSize: '11px' }} onClick={() => handleStartExam(exam.id, true)}>
-                            Start
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-                  {exams.scheduledSubjectiveExams.map((exam) => {
-                    const startMs = exam.startAt ? new Date(exam.startAt).getTime() : 0;
-                    const secondsUntilStart = startMs > 0 ? Math.max(0, Math.floor((startMs - nowMs) / 1000)) : 0;
-                    const minsUntil = Math.floor(secondsUntilStart / 60);
-                    const secsUntil = secondsUntilStart % 60;
-
-                    return (
-                      <div key={exam.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', background: 'var(--surface-2)', borderRadius: '8px', border: '1px solid var(--border)', opacity: 0.85 }}>
-                        <div style={{ flex: 1, minWidth: 0, paddingRight: '8px' }}>
-                          <div className="pending-exam-name" style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={exam.name}>{exam.name}</div>
-                          <div className="pending-exam-details" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                            {exam.subject} • {exam.questionsCount} Qs • {exam.totalTime} mins • {exam.totalMarks} Marks • Mode: {exam.mode}
-                            <div style={{ marginTop: '2px', color: 'var(--warning)', fontWeight: 600, fontSize: '10.5px', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                              <Clock size={11} color="var(--warning)" />
-                              <span>
-                                Starts: {exam.startAt ? new Date(exam.startAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
-                                {secondsUntilStart > 0 && secondsUntilStart < 3600 ? ` (in ${minsUntil}m ${String(secsUntil).padStart(2, '0')}s)` : ''}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-                        <button className="start-exam-small subjective" disabled style={{ background: 'var(--text-faint)', color: 'var(--text-muted)', border: 'none', padding: '4px 10px', borderRadius: '20px', fontSize: '10.5px', fontWeight: 600, cursor: 'not-allowed', flexShrink: 0 }}>
-                          Locked
-                        </button>
-                      </div>
-                    );
-                  })}
-                </>
-              )}
-            </div>
-          )}
-
-          {/* Mock Exams List */}
-          {examTab === 'mock' && (
-            <div className="pending-exams-flex-list" style={{ display: 'flex', flexDirection: 'column', padding: '8px 10px', maxHeight: '350px', overflowY: 'auto', gap: '6px' }}>
-              {(exams.pendingEntranceExams?.length || 0) === 0 && (exams.scheduledEntranceExams?.length || 0) === 0 ? (
-                <div className="no-exams" style={{ textAlign: 'center', color: 'var(--text-faint)', padding: '16px 0', fontSize: '12.5px' }}>No pending mock exams</div>
-              ) : (
-                <>
-                  {(exams.pendingEntranceExams || []).map((exam) => (
-                    <div key={exam.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', background: 'var(--bg-soft)', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
-                      <div style={{ flex: 1, minWidth: 0, paddingRight: '8px' }}>
-                        <div className="pending-exam-name" style={{ fontSize: '13px', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={exam.name}>{exam.name}</div>
-                        <div className="pending-exam-details" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                          {exam.subject} • {exam.questionsCount} Qs • {exam.duration} mins • {exam.totalMarks} Marks
-                        </div>
-                      </div>
-                      <button className="start-exam-small" onClick={() => handleStartExam(exam.id, false)} style={{ background: 'var(--accent-grad)', color: 'white', border: 'none', padding: '4px 10px', borderRadius: '20px', fontSize: '10.5px', fontWeight: 600, cursor: 'pointer', flexShrink: 0 }}>
-                        Start
-                      </button>
-                    </div>
-                  ))}
-                  {(exams.scheduledEntranceExams || []).map((exam) => (
-                    <div key={exam.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 10px', background: 'var(--bg-soft)', borderRadius: '8px', border: '1px solid var(--border-light)', opacity: 0.8 }}>
-                      <div style={{ flex: 1, minWidth: 0, paddingRight: '8px' }}>
-                        <div className="pending-exam-name" style={{ fontSize: '13px', fontWeight: 'bold', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={exam.name}>{exam.name}</div>
-                        <div className="pending-exam-details" style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                          {exam.subject} • {exam.questionsCount} Qs • {exam.duration} mins • {exam.totalMarks} Marks
-                          <div style={{ marginTop: '2px', color: 'var(--warning)', fontWeight: 600, fontSize: '10.5px', display: 'flex', alignItems: 'center', gap: '3px' }}>
-                            <Clock size={11} color="var(--warning)" />
-                            <span>Starts: {exam.startAt ? new Date(exam.startAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}</span>
-                          </div>
-                        </div>
-                      </div>
-                      <button className="start-exam-small" disabled style={{ background: 'var(--text-faint)', color: 'var(--text-muted)', border: 'none', padding: '4px 10px', borderRadius: '20px', fontSize: '10.5px', fontWeight: 600, cursor: 'not-allowed', flexShrink: 0 }}>
-                        Locked
-                      </button>
-                    </div>
-                  ))}
-                </>
-              )}
-            </div>
-          )}
-        </div>
+          );
+        })()}
 
         {/* Today's Study & Practice (Removed in Limited Mode) */}
         {!isLimited && (
