@@ -6,7 +6,7 @@ import { verifyRole, isStudentLimited } from '@/lib/auth';
 import { QuestionRepository } from '@/repositories/question.repository';
 import { PracticeService } from '@/services/practice.service';
 import { EvaluationService } from '@/services/evaluation.service';
-import { shuffleArray, isObjectiveType, isSingleChoiceType, isMultipleChoiceType, isQuestionQuarantined, isQuestionInVault, validateQuestion, evaluateQuestionAnswer, parseAnswerList } from '@/lib/questionTypes';
+import { shuffleArray, isObjectiveType, isSingleChoiceType, isMultipleChoiceType, isQuestionQuarantined, isQuestionInVault, validateQuestion, evaluateQuestionAnswer, mapAnswerLettersToOptionTexts } from '@/lib/questionTypes';
 import { evaluateQuestionConsistency } from '@/app/api/admin/questions/handlers/auditConsistency';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { getRequiredConfidence } from '@/lib/studentDb';
@@ -891,30 +891,9 @@ async function evaluateSinglePracticeAnswer(body: any) {
   }
 
   if (!isCorrect && Array.isArray(optionsSnapshot) && optionsSnapshot.length > 0) {
-    if (isMultiple) {
-      try {
-        const letters = parseAnswerList(answer);
-        const mappedTexts = letters.map((l: string) => {
-          if (/^[A-Z]$/i.test(l)) {
-            const idx = l.toUpperCase().charCodeAt(0) - 65;
-            if (idx >= 0 && idx < optionsSnapshot.length) {
-              const opt = optionsSnapshot[idx];
-              return typeof opt === 'object' && opt ? (opt.text || opt.value || '') : String(opt);
-            }
-          }
-          return l;
-        });
-        isCorrect = evaluateQuestionAnswer(qType, mappedTexts, resolvedCorrectAnswer, qData.options);
-      } catch {}
-    } else if (typeof answer === 'string' && /^[A-Z]$/i.test(answer)) {
-      const idx = answer.toUpperCase().charCodeAt(0) - 65;
-      if (idx >= 0 && idx < optionsSnapshot.length) {
-        const opt = optionsSnapshot[idx];
-        const optText = typeof opt === 'object' && opt ? (opt.text || opt.value || '') : String(opt);
-        if (optText) {
-          isCorrect = evaluateQuestionAnswer(qType, optText, resolvedCorrectAnswer, qData.options);
-        }
-      }
+    const mappedTexts = mapAnswerLettersToOptionTexts(answer, optionsSnapshot, isMultiple);
+    if (mappedTexts.length > 0) {
+      isCorrect = evaluateQuestionAnswer(qType, isMultiple ? mappedTexts : mappedTexts[0], resolvedCorrectAnswer, qData.options);
     }
   }
 

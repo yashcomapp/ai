@@ -2090,7 +2090,7 @@ export function canonicalizeQuestionAnswers(q: any): { correctAnswer: any; corre
  * Single Source of Truth (SSOT) answer tokenizer.
  * Never splits single-choice answers or full-text strings that match an option verbatim.
  */
-function extractAnswerTokens(ansInput: any, allOptions?: any[], isMulti?: boolean): string[] {
+export function extractAnswerTokens(ansInput: any, allOptions?: any[], isMulti?: boolean): string[] {
   if (ansInput === undefined || ansInput === null) return [];
   if (Array.isArray(ansInput)) return ansInput.map(x => String(x).trim()).filter(Boolean);
   const str = String(ansInput).trim();
@@ -2218,6 +2218,26 @@ export function getRawOptionKey(opt: any): string {
 
 export function getRawOptionText(opt: any): string {
   return (opt && typeof opt === 'object') ? (opt.text || '') : String(opt);
+}
+
+/**
+ * Single Source of Truth (SSOT) helper: maps letter-based answers ("A", "A, C")
+ * onto option texts from a snapshot/options array without splitting single-choice
+ * full-text answers on commas.
+ */
+export function mapAnswerLettersToOptionTexts(answer: any, options: any[], isMulti?: boolean): string[] {
+  if (!Array.isArray(options) || options.length === 0) return [];
+  const tokens = extractAnswerTokens(answer, options, isMulti);
+  return tokens.map((tok: string) => {
+    if (/^[A-Z]$/i.test(tok)) {
+      const idx = tok.toUpperCase().charCodeAt(0) - 65;
+      if (idx >= 0 && idx < options.length) {
+        const opt = options[idx];
+        return typeof opt === 'object' && opt ? (opt.text || opt.value || opt.label || '') : String(opt);
+      }
+    }
+    return tok;
+  });
 }
 
 /**

@@ -8,6 +8,7 @@ import {
   deriveTopicCodeFromQuestionCode,
   getOptionText,
   isMultipleChoiceType,
+  mapAnswerLettersToOptionTexts,
   parseAnswerList,
   toCanonicalQuestionType,
 } from '@/lib/questionTypes';
@@ -439,30 +440,9 @@ export class QuestionResolutionService {
               nextIsCorrect = EvaluationService.evaluate(qType, selectedOptText, canonicalCorrect, questionDoc.options);
             }
             if (!nextIsCorrect && optsSnapshot.length > 0) {
-              if (isMultiple) {
-                try {
-                  const letters = parseAnswerList(rawAns);
-                  const mappedTexts = letters.map((l: string) => {
-                    if (/^[A-Z]$/i.test(l)) {
-                      const idx = l.toUpperCase().charCodeAt(0) - 65;
-                      if (idx >= 0 && idx < optsSnapshot.length) {
-                        const opt = optsSnapshot[idx];
-                        return typeof opt === 'object' && opt ? opt.text || opt.value || '' : String(opt);
-                      }
-                    }
-                    return l;
-                  });
-                  nextIsCorrect = EvaluationService.evaluate(qType, mappedTexts, canonicalCorrect, questionDoc.options);
-                } catch {}
-              } else if (typeof rawAns === 'string' && /^[A-Z]$/i.test(rawAns.trim())) {
-                const idx = rawAns.trim().toUpperCase().charCodeAt(0) - 65;
-                if (idx >= 0 && idx < optsSnapshot.length) {
-                  const opt = optsSnapshot[idx];
-                  const optText = typeof opt === 'object' && opt ? opt.text || opt.value || '' : String(opt);
-                  if (optText) {
-                    nextIsCorrect = EvaluationService.evaluate(qType, optText, canonicalCorrect, questionDoc.options);
-                  }
-                }
+              const mappedTexts = mapAnswerLettersToOptionTexts(rawAns, optsSnapshot, isMultiple);
+              if (mappedTexts.length > 0) {
+                nextIsCorrect = EvaluationService.evaluate(qType, isMultiple ? mappedTexts : mappedTexts[0], canonicalCorrect, questionDoc.options);
               }
             }
           }

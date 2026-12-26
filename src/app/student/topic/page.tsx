@@ -9,7 +9,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
   isMultipleChoiceType,
-  parseAnswerList
+  mapAnswerLettersToOptionTexts
 } from '@/lib/questionTypes';
 import { useMathRender } from '@/hooks/useMathRender';
 import { usePractice } from '@/hooks/usePractice';
@@ -336,33 +336,12 @@ function TopicPracticeContent() {
   };
 
   const resolveSelectedOptionText = (qItem: any, uAns: string): string => {
-    let selectedOptionText = uAns;
-    if (isMultipleChoiceType(qItem.type)) {
-      try {
-        const rawList = parseAnswerList(uAns);
-        const qOpts = qItem.options;
-        if (Array.isArray(rawList) && Array.isArray(qOpts) && qOpts.length > 0) {
-          const matchedTexts = rawList.map((letter: string) => {
-            if (typeof letter === 'string' && /^[A-Z]$/i.test(letter)) {
-              const oIdx = letter.toUpperCase().charCodeAt(0) - 65;
-              if (oIdx >= 0 && oIdx < qOpts.length) {
-                const opt = qOpts[oIdx];
-                return typeof opt === 'object' && opt ? (opt.text || opt.value || opt.label || '') : String(opt);
-              }
-            }
-            return String(letter);
-          });
-          selectedOptionText = JSON.stringify(matchedTexts);
-        }
-      } catch {}
-    } else if (Array.isArray(qItem.options) && qItem.options.length > 0 && typeof uAns === 'string' && /^[A-Z]$/i.test(uAns)) {
-      const oIdx = uAns.toUpperCase().charCodeAt(0) - 65;
-      if (oIdx >= 0 && oIdx < qItem.options.length) {
-        const opt = qItem.options[oIdx];
-        selectedOptionText = typeof opt === 'object' && opt ? (opt.text || opt.value || opt.label || '') : String(opt);
-      }
-    }
-    return selectedOptionText;
+    const qOpts = qItem.options;
+    if (!Array.isArray(qOpts) || qOpts.length === 0) return uAns;
+    const isMulti = isMultipleChoiceType(qItem.type);
+    const mapped = mapAnswerLettersToOptionTexts(uAns, qOpts, isMulti);
+    if (mapped.length === 0) return uAns;
+    return isMulti ? JSON.stringify(mapped) : mapped[0];
   };
 
   // Submit single question answer for server-verified immediate feedback

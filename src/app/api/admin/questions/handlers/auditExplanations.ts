@@ -4,6 +4,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { verifyRole } from '@/lib/auth';
 import { invalidateCache } from '@/lib/firebase/cache';
 import { fetchPageByDocId, fetchAllByDocIdRange, fetchCollectionWithPagination } from '@/lib/firebase/docIdPagination';
+import { DEFAULT_ASSERTION_REASON_OPTIONS } from '@/lib/questionTypes';
 
 
 const PRACTICE_OBJECTIVE_TYPES = [
@@ -53,10 +54,10 @@ function generateQuestionSolution(q: any): string {
     const reason = q.reason || '';
 
     let optionDesc = '';
-    if (cAns === 'A') optionDesc = 'Both Assertion (A) and Reason (R) are true, and Reason (R) is the correct explanation of Assertion (A).';
-    else if (cAns === 'B') optionDesc = 'Both Assertion (A) and Reason (R) are true, but Reason (R) is NOT the correct explanation of Assertion (A).';
-    else if (cAns === 'C') optionDesc = 'Assertion (A) is true, but Reason (R) is false.';
-    else if (cAns === 'D') optionDesc = 'Assertion (A) is false, but Reason (R) is true.';
+    if (cAns === 'A') optionDesc = DEFAULT_ASSERTION_REASON_OPTIONS[0];
+    else if (cAns === 'B') optionDesc = DEFAULT_ASSERTION_REASON_OPTIONS[1];
+    else if (cAns === 'C') optionDesc = DEFAULT_ASSERTION_REASON_OPTIONS[2];
+    else if (cAns === 'D') optionDesc = DEFAULT_ASSERTION_REASON_OPTIONS[3];
     else optionDesc = `Option (${cAns}) is correct.`;
 
     return `• Evaluation: ${optionDesc}

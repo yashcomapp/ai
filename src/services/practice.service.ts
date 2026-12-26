@@ -1,6 +1,6 @@
 import { adminDb } from '@/lib/firebase/admin';
 import * as admin from 'firebase-admin';
-import { evaluateQuestionAnswer, parseTopicCode, isMultipleChoiceType, parseAnswerList, toCanonicalQuestionType, shuffleArray } from '@/lib/questionTypes';
+import { evaluateQuestionAnswer, parseTopicCode, isMultipleChoiceType, parseAnswerList, mapAnswerLettersToOptionTexts, toCanonicalQuestionType, shuffleArray } from '@/lib/questionTypes';
 import { filterDistinctCandidates } from '@/lib/questionSimilarity';
 import { evaluateQuestionPsychometrics, hasCrossQuestionLeakage } from '@/lib/psychometricGuard';
 import { QuestionRepository } from '@/repositories/question.repository';
@@ -450,30 +450,9 @@ export class PracticeService {
 
         // Pass 3: Check optionsSnapshot if present
         if (!isCorrect && Array.isArray(ans.optionsSnapshot) && ans.optionsSnapshot.length > 0) {
-          if (isMultiple) {
-            try {
-              const letters = parseAnswerList(ans.answer);
-              const mappedTexts = letters.map((l: string) => {
-                if (/^[A-Z]$/i.test(l)) {
-                  const idx = l.toUpperCase().charCodeAt(0) - 65;
-                  if (idx >= 0 && idx < ans.optionsSnapshot.length) {
-                    const opt = ans.optionsSnapshot[idx];
-                    return typeof opt === 'object' && opt ? (opt.text || opt.value || '') : String(opt);
-                  }
-                }
-                return l;
-              });
-              isCorrect = evaluateQuestionAnswer(qData.type || 'OSC', mappedTexts, resolvedCorrectAnswer, qData.options);
-            } catch {}
-          } else if (typeof ans.answer === 'string' && /^[A-Z]$/i.test(ans.answer)) {
-            const idx = ans.answer.toUpperCase().charCodeAt(0) - 65;
-            if (idx >= 0 && idx < ans.optionsSnapshot.length) {
-              const opt = ans.optionsSnapshot[idx];
-              const optText = typeof opt === 'object' && opt ? (opt.text || opt.value || '') : String(opt);
-              if (optText) {
-                isCorrect = evaluateQuestionAnswer(qData.type || 'OSC', optText, resolvedCorrectAnswer, qData.options);
-              }
-            }
+          const mappedTexts = mapAnswerLettersToOptionTexts(ans.answer, ans.optionsSnapshot, isMultiple);
+          if (mappedTexts.length > 0) {
+            isCorrect = evaluateQuestionAnswer(qData.type || 'OSC', isMultiple ? mappedTexts : mappedTexts[0], resolvedCorrectAnswer, qData.options);
           }
         }
       }
@@ -492,7 +471,7 @@ export class PracticeService {
       const canonicalCorrectAnswers = isEvalMulti
         ? (Array.isArray(qData.correctAnswers) && qData.correctAnswers.length > 0
             ? qData.correctAnswers
-            : (resolvedAnswerForStorage ? String(resolvedAnswerForStorage).split(',').map((s: string) => s.trim()).filter(Boolean) : []))
+            : (resolvedAnswerForStorage ? parseAnswerList(resolvedAnswerForStorage) : []))
         : undefined;
 
       evaluations.push({

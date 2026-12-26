@@ -5,7 +5,7 @@ import React, { useEffect, useState, useMemo, Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useMathRender } from '@/hooks/useMathRender';
-import { preprocessMathText, formatRichText, parseAnswerList, isOptionSelectedByUser, isOptionCorrect, getQuestionCorrectAnswer, getRawOptionKey, getRawOptionText, isBlank, resolveOptionDisplayText, extractAssertionAndReason, isAssertionReasonType, isMultipleChoiceType, cleanStringForMatch, isOptionMatch, getOptionText } from '@/lib/questionTypes';
+import { preprocessMathText, formatRichText, parseAnswerList, extractAnswerTokens, isOptionSelectedByUser, isOptionCorrect, getQuestionCorrectAnswer, getRawOptionKey, getRawOptionText, isBlank, resolveOptionDisplayText, extractAssertionAndReason, isAssertionReasonType, isMultipleChoiceType, cleanStringForMatch, isOptionMatch, getOptionText } from '@/lib/questionTypes';
 import QuestionDisplay, { RichMathText } from '@/components/QuestionDisplay';
 import { playNotificationSound } from '@/lib/audioUtils';
 import { getDateKeyIST, formatDateDMY, formatTimeIST, calculateEndDatetime, toLocalISOString, getMorningTestTimes, getEveningTestTimes, formatDateTimeShort as formatDate } from '@/lib/dateUtils';
@@ -595,20 +595,7 @@ function ExamReportContent() {
         if (isActuallyAttempted && stat.options) {
           const isMultiQ = isMultipleChoiceType(stat.type);
           const rawAns = qd.rawAnswer !== undefined && qd.rawAnswer !== null && String(qd.rawAnswer).trim() !== '' ? qd.rawAnswer : null;
-          let selected: string[];
-          if (rawAns !== null) {
-            selected = isMultiQ ? parseAnswerList(rawAns) : [String(rawAns).trim()];
-          } else {
-            const fullAns = String(qd.userAnswer ?? '').trim();
-            const fullClean = cleanStringForMatch(fullAns);
-            const matchesWholeOption = Array.isArray(stat.options) && stat.options.some((opt: any) => {
-              const optCode = getRawOptionKey(opt);
-              const optText = getRawOptionText(opt);
-              return optCode === fullAns || optText === fullAns || String(opt) === fullAns ||
-                (fullClean && (cleanStringForMatch(optText) === fullClean || cleanStringForMatch(optCode) === fullClean));
-            });
-            selected = (!isMultiQ || matchesWholeOption) ? (fullAns ? [fullAns] : []) : parseAnswerList(qd.userAnswer);
-          }
+          const selected = extractAnswerTokens(rawAns !== null ? rawAns : qd.userAnswer, stat.options, isMultiQ);
           selected.forEach(ans => {
             const answerStr = String(ans).trim();
             if (!answerStr) return;
