@@ -329,8 +329,13 @@ export function formatRichText(text: any): string {
         styledSvg = styledSvg.replace(/<svg\b/i, '<svg style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; display: block; margin: 8px auto;" ');
       }
     }
-    const wrappedSvg = `<div class="zoomable-diagram-wrapper" style="position: relative; display: inline-block; max-width: 100%; cursor: zoom-in; margin: 8px 0; border-radius: 8px; vertical-align: middle;" title="Click or tap to zoom figure"><span class="zoom-diagram-badge" style="position: absolute; top: 6px; right: 6px; z-index: 2; background: rgba(15,23,42,0.8); color: #ffffff; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; pointer-events: none; display: inline-flex; align-items: center; gap: 4px; backdrop-filter: blur(4px); box-shadow: 0 1px 3px rgba(0,0,0,0.3); letter-spacing: 0.3px;">🔍 Zoom</span>${styledSvg}</div>`;
-    str = str.replace(`§§SVGTAG${idx}§§`, wrappedSvg);
+    if (!/display\s*:/i.test(styledSvg)) {
+      if (/style\s*=\s*["']/i.test(styledSvg)) {
+        styledSvg = styledSvg.replace(/style\s*=\s*(["'])/i, 'style=$1display: block; max-width: 100%; height: auto; ');
+      }
+    }
+    const wrappedSvg = `<div class="zoomable-diagram-wrapper" style="position: relative; display: block; width: fit-content; max-width: 100%; clear: both; cursor: zoom-in; margin: 12px 0; border-radius: 8px;" title="Click or tap to zoom figure"><span class="zoom-diagram-badge" style="position: absolute; top: 6px; right: 6px; z-index: 2; background: rgba(15,23,42,0.8); color: #ffffff; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; pointer-events: none; display: inline-flex; align-items: center; gap: 4px; backdrop-filter: blur(4px); box-shadow: 0 1px 3px rgba(0,0,0,0.3); letter-spacing: 0.3px;">🔍 Zoom</span>${styledSvg}</div>`;
+    str = str.replace(new RegExp(`(?:<br\\s*/?>\\s*)?§§SVGTAG${idx}§§(?:\\s*<br\\s*/?>)?`, 'gi'), wrappedSvg);
   });
 
   if (RICH_TEXT_CACHE.size >= MAX_MATH_CACHE_SIZE) {
