@@ -2,30 +2,32 @@
 
 import React, { useState, useEffect, Suspense } from 'react';
 import { useAuth } from '@/context/AuthContext';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useSearchParams } from 'next/navigation';
 import useSWR from 'swr';
-import { fetchWithToken, createTokenFetcher } from '@/lib/swrFetcher';
+import { Check, Clock, AlertCircle } from 'lucide-react';
+import { createTokenFetcher } from '@/lib/swrFetcher';
 import { formatDateDMY as formatDateStr } from '@/lib/dateUtils';
 import { ParentPageShell } from '@/components/parent';
 
 function ParentFeesContent() {
-  const { firebaseUser, user, logout } = useAuth();
-  const router = useRouter();
+  const { firebaseUser, user } = useAuth();
   const searchParams = useSearchParams();
 
-  const parentCodes = Array.isArray((user as any)?.studentCodes) ? (user as any).studentCodes : ((user as any)?.studentCode ? [(user as any)?.studentCode] : []);
+  const parentCodes: string[] = Array.isArray((user as any)?.studentCodes)
+    ? (user as any).studentCodes
+    : ((user as any)?.studentCode ? [(user as any).studentCode] : []);
   const defaultCode = searchParams.get('studentCode') || parentCodes[0] || '';
   const [selectedChildCode, setSelectedChildCode] = useState(defaultCode);
+  const [activeTab, setActiveTab] = useState<'installments' | 'receipts'>('installments');
 
   useEffect(() => {
     if (defaultCode && defaultCode !== selectedChildCode) {
       setSelectedChildCode(defaultCode);
     }
-  }, [defaultCode]);
+  }, [defaultCode, selectedChildCode]);
 
   const fetcher = createTokenFetcher(firebaseUser);
 
-  // SWR for parent children name mapping
   const { data: parentDashboardData } = useSWR<any>(
     firebaseUser ? '/api/parent/dashboard' : null,
     fetcher,
@@ -33,177 +35,351 @@ function ParentFeesContent() {
   );
   const childrenList = parentDashboardData?.children || [];
 
-  // Map studentCode -> name
   const childNameMap: Record<string, string> = {};
   childrenList.forEach((c: any) => {
     if (c.studentCode) {
       childNameMap[c.studentCode.toUpperCase()] = c.name || c.studentCode;
     }
   });
-
-  const getChildName = (code: string) => {
-    const upper = String(code).trim().toUpperCase();
-    return childNameMap[upper] || upper;
-  };
-
+  const getChildName = (code: string) => childNameMap[String(code).trim().toUpperCase()] || code;
   const displayName = getChildName(selectedChildCode);
 
   const { data, error, isLoading } = useSWR<any>(
-    firebaseUser && selectedChildCode ? `/api/student/fees?studentCode=${selectedChildCode}` : null,
+    firebaseUser && selectedChildCode ? `/api/student/fees?studentCode=${encodeURIComponent(selectedChildCode)}` : null,
     fetcher,
     { revalidateOnFocus: false, dedupingInterval: 60000 }
   );
 
   const fee = data?.feeRecord || null;
   const transactions = data?.transactions || [];
+  const installments = Array.isArray(fee?.installments) ? fee.installments : [];
+
+  const netPayable = Number(fee?.netPayableAmount || 0);
+  const totalPaid = Number(fee?.totalPaidAmount || 0);
+  const outstanding = Number(fee?.outstandingAmount || 0);
+  const paidPct = netPayable > 0 ? Math.min(100, Math.round((totalPaid / netPayable) * 100)) : 100;
+  const hasOverdue = Boolean(fee?.hasOverdueInstallment);
+  const paidInstCount = installments.filter((i: any) => i.status === 'paid').length;
 
   return (
     <ParentPageShell maxWidth="900px">
-      <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
 
-        {/* Child Selector */}
+        {/* Multi-child pill selector */}
         {parentCodes.length > 1 && (
-          <div className="card" style={{ padding: '8px 12px', background: 'var(--surface)', display: 'flex', alignItems: 'center', gap: '8px', border: '1px solid var(--border-light)', borderRadius: 'var(--radius)' }}>
-            <span style={{ fontSize: '11.5px', fontWeight: 'bold' }}>Select Student:</span>
-            <select
-              value={selectedChildCode}
-              onChange={(e) => setSelectedChildCode(e.target.value)}
-              style={{ padding: '4px 10px', borderRadius: '4px', border: '1px solid var(--border-light)', background: 'var(--bg-soft)', color: 'var(--text)', fontSize: '11.5px', fontWeight: 600 }}
-            >
-              {parentCodes.map((code: string) => {
-                const childName = getChildName(code);
-                return (
-                  <option key={code} value={code}>{childName}</option>
-                );
-              })}
-            </select>
+          <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '2px' }}>
+            {parentCodes.map((code: string) => {
+              const on = code === selectedChildCode;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setSelectedChildCode(code)}
+                  style={{
+                    padding: '7px 14px',
+                    borderRadius: '999px',
+                    fontSize: '12.5px',
+                    fontWeight: 600,
+                    whiteSpace: 'nowrap',
+                    cursor: 'pointer',
+                    border: on ? '1px solid rgba(255,255,255,0.16)' : '1px solid var(--border)',
+                    background: on ? 'var(--yc-nav-active-bg)' : 'var(--surface)',
+                    color: on ? 'var(--text-white)' : 'var(--text-muted)',
+                  }}
+                >
+                  {getChildName(code)}
+                </button>
+              );
+            })}
           </div>
         )}
 
-        {error && <div className="alert-box alert-box-danger">Failed to load child's fees details.</div>}
+        {error && (
+          <div className="alert-box alert-box-danger" style={{ borderRadius: '18px' }}>
+            Failed to load fee details.
+          </div>
+        )}
 
         {isLoading ? (
-          <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading fees statement...</div>
+          <div style={{ padding: '40px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+            Loading fees statement...
+          </div>
         ) : !fee ? (
-          <div className="card" style={{ padding: '20px 12px', textAlign: 'center', color: 'var(--text-muted)', background: 'var(--surface)' }}>
-            🪙 No active package configured for {displayName} yet. Please contact the administrator.
+          <div className="card" style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+            No active fee package configured for {displayName} yet.
           </div>
         ) : (
           <>
-            {/* Summary Row */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '8px' }}>
-              <div className="card" style={{ background: 'var(--surface)', padding: '10px 8px', borderRadius: 'var(--radius)', border: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'center', textAlign: 'center' }}>
-                <span style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 800 }}>Net Payable Rate • कुल देय शुल्क</span>
-                <span style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--text)' }}>₹{fee.netPayableAmount}</span>
-                <span style={{ fontSize: '10px', color: 'var(--text-faint)' }}>Package: ₹{fee.totalPackageAmount} | Disc: ₹{fee.discountAmount}</span>
-              </div>
-              <div className="card" style={{ background: 'var(--surface)', padding: '10px 8px', borderRadius: 'var(--radius)', border: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'center', textAlign: 'center' }}>
-                <span style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 800 }}>Total Paid • कुल जमा राशि</span>
-                <span style={{ fontSize: '1.3rem', fontWeight: 800, color: 'var(--success)' }}>₹{fee.totalPaidAmount}</span>
-              </div>
-              <div className="card" style={{ background: 'var(--surface)', padding: '10px 8px', borderRadius: 'var(--radius)', border: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '2px', alignItems: 'center', textAlign: 'center' }}>
-                <span style={{ fontSize: '10px', color: 'var(--text-muted)', textTransform: 'uppercase', fontWeight: 800 }}>Outstanding Balance • बकाया राशि</span>
-                <span style={{ fontSize: '1.3rem', fontWeight: 800, color: fee.outstandingAmount > 0 ? 'var(--danger)' : 'var(--success)' }}>₹{fee.outstandingAmount}</span>
-              </div>
-            </div>
-
-            {/* Overdue alert */}
-            {fee.hasOverdueInstallment && (
-              <div className="alert-box alert-box-danger" style={{ display: 'block', margin: 0, fontWeight: 700 }}>
-                ⚠️ ATTENTION: Your child has overdue installments pending. Please clear these dues as soon as possible.
-                <div style={{ fontSize: '11px', fontWeight: 500, marginTop: '2px' }}>
-                  ध्यान दें: आपके पाल्य की फीस की किश्त बकाया है। कृपया इसे यथाशीघ्र जमा करें।
+            {/* UNIFIED FEE HERO CARD (zero duplication; replaces 3 orphan summary boxes) */}
+            <div style={{
+              background: hasOverdue
+                ? 'var(--yc-terra-bg)'
+                : outstanding === 0
+                  ? 'var(--yc-sage-bg)'
+                  : 'var(--surface)',
+              border: `1px solid ${
+                hasOverdue
+                  ? 'rgba(196, 126, 110, 0.24)'
+                  : outstanding === 0
+                    ? 'rgba(95, 160, 123, 0.22)'
+                    : 'var(--border)'
+              }`,
+              borderRadius: '26px',
+              padding: '20px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '16px',
+            }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px' }}>
+                <div>
+                  <div style={{
+                    fontSize: '12.5px',
+                    fontWeight: 500,
+                    color: hasOverdue ? '#b5948a' : outstanding === 0 ? '#8fa698' : 'var(--text-muted)',
+                  }}>
+                    {hasOverdue ? 'Overdue balance' : outstanding === 0 ? 'All fees paid' : 'Outstanding balance'}
+                  </div>
+                  <div style={{
+                    fontSize: '36px',
+                    fontWeight: 600,
+                    color: hasOverdue ? '#dfd0cb' : outstanding === 0 ? '#cddbd2' : 'var(--text-white)',
+                    letterSpacing: '-0.03em',
+                    lineHeight: 1.05,
+                    marginTop: '4px',
+                  }}>
+                    ₹{outstanding.toLocaleString('en-IN')}
+                  </div>
                 </div>
-              </div>
-            )}
 
-
-            {/* Installments schedule list */}
-            <div className="card" style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
-              <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-light)' }}>
-                <h3 style={{ margin: 0, fontSize: '13px', fontWeight: 'bold' }}>📅 Installments Dues Timeline • किश्त भुगतान समय-सारणी</h3>
+                <span style={{
+                  fontSize: '11.5px',
+                  fontWeight: 600,
+                  padding: '5px 12px',
+                  borderRadius: '999px',
+                  background: 'rgba(17, 19, 24, 0.45)',
+                  border: '1px solid rgba(255, 255, 255, 0.08)',
+                  color: hasOverdue ? '#e2bdb4' : outstanding === 0 ? '#a9d4bb' : 'var(--text-2)',
+                  whiteSpace: 'nowrap',
+                }}>
+                  {paidPct}% paid
+                </span>
               </div>
-              <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                  <thead>
-                    <tr style={{ background: 'var(--bg-soft)', borderBottom: '1px solid var(--border-light)', fontSize: '11px', color: 'var(--text-muted)' }}>
-                      <th style={{ padding: '6px 10px' }}>INSTALLMENT • किश्त</th>
-                      <th style={{ padding: '6px 10px' }}>DUE AMOUNT • देय राशि</th>
-                      <th style={{ padding: '6px 10px' }}>DUE DATE • अंतिम तारीख</th>
-                      <th style={{ padding: '6px 10px' }}>STATUS • स्थिति</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {fee.installments?.map((inst: any, idx: number) => (
-                      <tr key={idx} style={{ borderBottom: '1px solid var(--border-light)' }}>
-                        <td style={{ padding: '6px 10px', fontSize: '12.5px', fontWeight: 'bold' }}>Installment {inst.installmentNo} (किश्त {inst.installmentNo})</td>
-                        <td style={{ padding: '6px 10px', fontSize: '12.5px', fontWeight: 700 }}>₹{inst.amount}</td>
-                        <td style={{ padding: '6px 10px', fontSize: '12.5px' }}>{formatDateStr(inst.dueDate)}</td>
-                        <td style={{ padding: '6px 10px' }}>
-                          {inst.status === 'paid' ? (
-                            <span className="badge badge-success" style={{ fontSize: '10px' }}>PAID • जमा</span>
-                          ) : inst.status === 'overdue' ? (
-                            <span className="badge badge-danger" style={{ fontSize: '10px' }}>OVERDUE • बकाया</span>
-                          ) : (
-                            <span className="badge badge-secondary" style={{ fontSize: '10px' }}>PENDING • आगामी</span>
-                          )}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+
+              {/* Clean Segmented Installment Progress Track */}
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', fontSize: '12.5px', marginBottom: '8px' }}>
+                  <span style={{ color: 'var(--text-white)', fontWeight: 600 }}>
+                    Paid ₹{totalPaid.toLocaleString('en-IN')}
+                  </span>
+                  <span style={{ color: 'var(--text-muted)' }}>
+                    of ₹{netPayable.toLocaleString('en-IN')}
+                    {Number(fee.discountAmount || 0) > 0 ? ` (₹${Number(fee.discountAmount).toLocaleString('en-IN')} disc.)` : ''}
+                  </span>
+                </div>
+                <div style={{
+                  display: 'grid',
+                  gridTemplateColumns: `repeat(${Math.max(1, installments.length || 1)}, 1fr)`,
+                  gap: '4px',
+                }}>
+                  {installments.length > 0 ? installments.map((inst: any, idx: number) => (
+                    <div
+                      key={idx}
+                      style={{
+                        height: '8px',
+                        borderRadius: '999px',
+                        background: inst.status === 'paid'
+                          ? '#5fa07b'
+                          : inst.status === 'overdue'
+                            ? '#c47e6e'
+                            : 'rgba(255,255,255,0.12)',
+                      }}
+                    />
+                  )) : (
+                    <div style={{ height: '8px', borderRadius: '999px', background: 'rgba(255,255,255,0.12)', overflow: 'hidden' }}>
+                      <div style={{ width: `${paidPct}%`, height: '100%', background: '#5fa07b' }} />
+                    </div>
+                  )}
+                </div>
+                {installments.length > 0 && (
+                  <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '8px' }}>
+                    {paidInstCount} of {installments.length} installments paid
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* Payment history list */}
-            <div className="card" style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
-              <div style={{ padding: '8px 12px', borderBottom: '1px solid var(--border-light)' }}>
-                <h3 style={{ margin: 0, fontSize: '13px', fontWeight: 'bold' }}>🧾 Logged Receipts History • फीस भुगतान रसीदें</h3>
+            {/* UNIFIED TIMELINE & RECEIPTS CARD (pill tabs, clean mobile rows) */}
+            <div className="card" style={{ padding: '14px', borderRadius: '24px' }}>
+              <div style={{
+                display: 'flex',
+                gap: '6px',
+                padding: '4px',
+                borderRadius: '999px',
+                background: 'var(--surface-2)',
+                border: '1px solid var(--border-light)',
+                marginBottom: '10px',
+              }}>
+                {([
+                  ['installments', 'Installments', installments.length],
+                  ['receipts', 'Receipts', transactions.length],
+                ] as const).map(([key, label, count]) => {
+                  const on = activeTab === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setActiveTab(key)}
+                      style={{
+                        flex: 1,
+                        padding: '9px 10px',
+                        borderRadius: '999px',
+                        border: on ? '1px solid rgba(255,255,255,0.09)' : '1px solid transparent',
+                        background: on ? 'var(--yc-nav-active-bg)' : 'transparent',
+                        color: on ? 'var(--text-white)' : 'var(--text-muted)',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: '6px',
+                      }}
+                    >
+                      <span>{label}</span>
+                      <span style={{
+                        fontSize: '11px',
+                        padding: '1px 6px',
+                        borderRadius: '999px',
+                        background: on ? 'rgba(255,255,255,0.12)' : 'var(--surface-3)',
+                        color: on ? 'var(--text-white)' : 'var(--text-muted)',
+                      }}>
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
-              {transactions.length === 0 ? (
-                <div style={{ padding: '16px', textAlign: 'center', color: 'var(--text-faint)', fontSize: '12px' }}>No payments logged yet. • अभी तक कोई रसीद दर्ज नहीं है।</div>
+
+              {activeTab === 'installments' ? (
+                installments.length === 0 ? (
+                  <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+                    No installments scheduled yet.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column' }}>
+                    {installments.map((inst: any, idx: number) => {
+                      const isPaid = inst.status === 'paid';
+                      const isOverdue = inst.status === 'overdue';
+                      return (
+                        <div
+                          key={idx}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '12px',
+                            padding: '12px 4px',
+                            borderBottom: idx < installments.length - 1 ? '1px solid var(--border-light)' : 'none',
+                          }}
+                        >
+                          <span style={{
+                            width: '36px',
+                            height: '36px',
+                            borderRadius: '50%',
+                            flexShrink: 0,
+                            display: 'grid',
+                            placeItems: 'center',
+                            background: isPaid ? 'var(--yc-sage-bg)' : isOverdue ? 'var(--yc-terra-bg)' : 'var(--surface-2)',
+                            color: isPaid ? '#5fa07b' : isOverdue ? '#c47e6e' : 'var(--text-muted)',
+                          }}>
+                            {isPaid ? <Check size={16} /> : isOverdue ? <AlertCircle size={16} /> : <Clock size={16} />}
+                          </span>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-white)' }}>
+                              Installment {inst.installmentNo}
+                            </div>
+                            <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                              Due {formatDateStr(inst.dueDate)}
+                            </div>
+                          </div>
+                          <div style={{ textAlign: 'right' }}>
+                            <div style={{ fontSize: '14.5px', fontWeight: 600, color: 'var(--text-white)' }}>
+                              ₹{Number(inst.amount || 0).toLocaleString('en-IN')}
+                            </div>
+                            <div style={{
+                              fontSize: '11px',
+                              fontWeight: 600,
+                              marginTop: '2px',
+                              color: isPaid ? '#5fa07b' : isOverdue ? '#c47e6e' : 'var(--text-muted)',
+                              textTransform: 'capitalize',
+                            }}>
+                              {inst.status || 'pending'}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
               ) : (
-                <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
-                    <thead>
-                      <tr style={{ background: 'var(--bg-soft)', borderBottom: '1px solid var(--border-light)', fontSize: '11px', color: 'var(--text-muted)' }}>
-                        <th style={{ padding: '6px 10px' }}>RECEIPT ID • रसीद क्र.</th>
-                        <th style={{ padding: '6px 10px' }}>ALLOCATED DUES • किश्त</th>
-                        <th style={{ padding: '6px 10px' }}>METHOD • माध्यम</th>
-                        <th style={{ padding: '6px 10px' }}>REF / TR REF</th>
-                        <th style={{ padding: '6px 10px' }}>AMOUNT PAID • जमा</th>
-                        <th style={{ padding: '6px 10px' }}>DATE LOGGED • तारीख</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {transactions.map((tx: any) => (
-                        <tr key={tx.transactionId} style={{ borderBottom: '1px solid var(--border-light)', fontSize: '12.5px' }}>
-                          <td style={{ padding: '6px 10px', fontWeight: 'bold', fontFamily: 'monospace' }}>{tx.transactionId}</td>
-                          <td style={{ padding: '6px 10px' }}>
-                            {tx.installmentId?.startsWith('inst_') ? `Installment ${tx.installmentId.replace('inst_', '')}` : (tx.installmentId === 'registration' ? 'Installment 1' : (tx.installmentId || '--'))}
-                          </td>
-                          <td style={{ padding: '6px 10px' }}>{tx.paymentMethod}</td>
-                          <td style={{ padding: '6px 10px', color: 'var(--text-muted)' }}>{tx.referenceNumber || '--'}</td>
-                          <td style={{ padding: '6px 10px', color: 'var(--success)', fontWeight: 700 }}>₹{tx.amountPaid}</td>
-                          <td style={{ padding: '6px 10px', color: 'var(--text-faint)' }}>{formatDateStr(tx.timestamp)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
+                transactions.length === 0 ? (
+                  <div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+                    No payments logged yet.
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', flexDirection: 'column' }}>
+                    {transactions.map((tx: any, idx: number) => (
+                      <div
+                        key={tx.transactionId}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '12px',
+                          padding: '12px 4px',
+                          borderBottom: idx < transactions.length - 1 ? '1px solid var(--border-light)' : 'none',
+                        }}
+                      >
+                        <span style={{
+                          width: '36px',
+                          height: '36px',
+                          borderRadius: '50%',
+                          flexShrink: 0,
+                          display: 'grid',
+                          placeItems: 'center',
+                          background: 'var(--yc-sage-bg)',
+                          color: '#5fa07b',
+                        }}>
+                          <Check size={16} />
+                        </span>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ fontSize: '14px', fontWeight: 600, color: 'var(--text-white)' }}>
+                            {tx.installmentId?.startsWith('inst_')
+                              ? `Installment ${tx.installmentId.replace('inst_', '')}`
+                              : (tx.installmentId === 'registration' ? 'Installment 1' : (tx.installmentId || 'Payment'))}
+                          </div>
+                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                            {tx.paymentMethod} · {formatDateStr(tx.timestamp)}
+                            {tx.referenceNumber ? ` · ${tx.referenceNumber}` : ''}
+                          </div>
+                        </div>
+                        <div style={{ fontSize: '14.5px', fontWeight: 600, color: '#5fa07b', whiteSpace: 'nowrap' }}>
+                          ₹{Number(tx.amountPaid || 0).toLocaleString('en-IN')}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )
               )}
             </div>
           </>
         )}
-
-        </div>
+      </div>
     </ParentPageShell>
   );
 }
 
 export default function ParentFeesPage() {
   return (
-    <Suspense fallback={<div style={{ padding: '20px 12px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading fees register...</div>}>
+    <Suspense fallback={<div style={{ padding: '24px 12px', textAlign: 'center', color: 'var(--text-muted)' }}>Loading fees register...</div>}>
       <ParentFeesContent />
     </Suspense>
   );

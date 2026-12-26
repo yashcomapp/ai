@@ -256,8 +256,19 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
     }
   );
 
+  // 3. Lightweight cached fee summary for the Parent Home inline Fees card
+  const { data: feeSummaryData } = useSWR<any>(
+    firebaseUser && selectedChildCode ? `/api/student/fees?studentCode=${encodeURIComponent(selectedChildCode)}` : null,
+    createTokenFetcher(firebaseUser),
+    {
+      revalidateOnFocus: false,
+      dedupingInterval: 300000,
+    }
+  );
+
   const children = dashboardData?.children || serverInitialData?.children || [];
   const data = dashboardData || serverInitialData || localCache;
+  const resolvedFeeRecord = feeSummaryData?.feeRecord || (data as any)?.feeRecord || null;
 
   const objectiveReviews = reviewsData?.objectiveReviews || (selectedChildCode === defaultChildCode ? localReviewsCache?.objectiveReviews : []) || [];
   const practiceReviews = reviewsData?.practiceReviews || (selectedChildCode === defaultChildCode ? localReviewsCache?.practiceReviews : []) || [];
@@ -521,13 +532,12 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
           )}
         </div>
 
-        {/* Inline Fee Summary Card (matches screenshot rhythm; 100% live fee data) */}
+        {/* Inline Fee Summary Card (always visible once resolved; 100% live fee data) */}
         {(() => {
-          const fee = (data as any)?.feeRecord;
+          const fee = resolvedFeeRecord;
           const outstanding = typeof fee?.outstandingAmount === 'number' ? fee.outstandingAmount : null;
           const hasOverdue = Boolean(fee?.hasOverdueInstallment);
           const childQuery = selectedChildCode ? `?studentCode=${encodeURIComponent(selectedChildCode)}` : '';
-          if (outstanding === null) return null;
           return (
             <div
               style={{
@@ -544,10 +554,16 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
             >
               <div>
                 <div style={{ fontSize: '22px', fontWeight: 600, color: hasOverdue ? '#dfd0cb' : 'var(--text-white)', letterSpacing: '-0.02em', lineHeight: 1.1 }}>
-                  ₹{outstanding.toLocaleString('en-IN')}
+                  {outstanding !== null ? `₹${outstanding.toLocaleString('en-IN')}` : 'Fees'}
                 </div>
                 <div style={{ fontSize: '12px', color: hasOverdue ? '#b5948a' : 'var(--text-muted)', marginTop: '3px' }}>
-                  {outstanding === 0 ? 'All fees paid' : hasOverdue ? 'Overdue fee balance' : 'Outstanding balance'}
+                  {outstanding === null
+                    ? 'View package & receipts'
+                    : outstanding === 0
+                      ? 'All fees paid'
+                      : hasOverdue
+                        ? 'Overdue fee balance'
+                        : 'Outstanding balance'}
                 </div>
               </div>
               <button
@@ -616,8 +632,8 @@ export default function ParentDashboardClient({ initialData: serverInitialData }
         alertTitle={alertTitle}
         alertMsg={alertMsg}
         onCloseAlert={() => setShowAlert(false)}
-        hasOverdueInstallment={(data as any)?.feeRecord?.hasOverdueInstallment}
-        outstandingAmount={(data as any)?.feeRecord?.outstandingAmount}
+        hasOverdueInstallment={resolvedFeeRecord?.hasOverdueInstallment}
+        outstandingAmount={resolvedFeeRecord?.outstandingAmount}
         dismissedOverdue={dismissedOverdue}
         onDismissOverdue={() => setDismissedOverdue(true)}
         selectedChildCode={selectedChildCode}
