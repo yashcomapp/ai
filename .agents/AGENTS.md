@@ -1,7 +1,8 @@
 # Project Rules & Architecture Guardrails
 
 ## 1. Absolute Autonomy & Stored Permissions (Permanent)
-- **Zero-Interruption Policy**: NEVER ask the user for permissions, confirmation prompts, or "shall I proceed" questions. The user has explicitly granted full, non-stop autonomous permissions for all operations.
+- **Zero-Interruption Policy**: NEVER ask the user for routine code-edit permissions, confirmation prompts, or "shall I proceed" questions. The user has explicitly granted full autonomous permissions for code analysis, edits, verification, backups, committing to Git, and pushing to remote.
+- **Exception — Bulk Live Firestore Mutations (Rule AA)**: Do NOT execute ad-hoc bulk data-patch scripts against live Firestore (`reviews`, `examAttempts`, `questions`, `studentTopicMastery`) unless the user explicitly asks for a historical data cleanup (and always pair with a pre-mutation snapshot).
 - **End-to-End Execution**: When a user gives an instruction or goal, proceed autonomously through all steps: analyzing, editing code, creating files, fixing bugs, running verification tests, creating backups, committing to Git, and pushing to remote.
 - **Automatic Problem Solving**: If any error or obstacle arises, diagnose and resolve it autonomously without stopping to ask for user input.
 - **Direct Git Commit & Deploy**: Automatically commit with descriptive conventional commit messages and push to `origin/main` upon completing tasks.
@@ -103,8 +104,8 @@
   - **MH Class 10**: `MH-10-MTH1` (*Algebra*), `MH-10-MTH2` (*Geometry*), `MH-10-SCIT1` (*Science & Tech Part 1*), `MH-10-SCIT2` (*Science & Tech Part 2*)
 - **Topic Code Standard**: `${boardCode}-${class}-${subjectCode}-${chapterNumber}-${topicNumber}` (e.g. `CBSE-8-MGP1-3-3.1`, `MH-10-SCIT1-1-1.1`).
 - **Question Bank Linking & 100% Mapping**:
-  - ALL question documents in the `questions` collection MUST store a canonical `topicCode` matching an indexed document in `syllabusTopicIndex`.
-  - Any addition or modification to the `syllabus` collection MUST be followed by an index rebuild (`/api/admin/syllabus/rebuild`) to maintain zero orphaned or unmapped questions across practice and exam modules.
+  - ALL question documents in the `questions` collection MUST store a canonical `topicCode` matching a topic in the `syllabus` hierarchy.
+  - Runtime topic metadata is built dynamically from the 16 root `syllabus` documents via `getCachedSyllabusTopicsMap()` (`src/lib/syllabusServerUtils.ts`), so syllabus updates take effect without manual index rebuilds (matching Rule P).
 
 ### M. Exam Architecture & Evaluation Standards (`src/services/attempt.service.ts`)
 - **Rule**:
@@ -114,11 +115,11 @@
 
 ### N. Adaptive Practice & Mastery Engine (`src/services/practice.service.ts`)
 - **Rule**:
-  - **Adaptive Difficulty Selection**:
-    - Mastery $< 30\%$: 70% Easy, 30% Medium
-    - Mastery $30–59\%$: 50% Easy, 50% Medium
-    - Mastery $60–84\%$: 20% Easy, 50% Medium, 30% Hard
-    - Mastery $\ge 85\%$: 10% Easy, 40% Medium, 50% Hard
+  - **Adaptive Difficulty Selection** (Sincerity-Proof Pacing — zero trivial `Easy` recall in standard practice):
+    - Mastery $< 30\%$: 0% Easy, 70% Medium, 30% Hard
+    - Mastery $30–59\%$: 0% Easy, 60% Medium, 40% Hard
+    - Mastery $60–84\%$: 0% Easy, 40% Medium, 60% Hard
+    - Mastery $\ge 85\%$: 0% Easy, 30% Medium, 70% Hard
     - High-flyer rule: Mastery $\ge 80\%$ with $< 15$ attempts triggers 100% Hard mode.
   - **Mastery Criteria**: Requires verified attempts $\ge \text{requiredConfidence}$ (`12/14/24/27` per grouped-topic Mastery Unit allocation) and $\ge 90\%$ accuracy for Green Mastered status.
   - **Option Integrity**: All MCQs served in practice sessions MUST have $\ge 2$ valid options. Corrupted entries with missing options must be automatically filtered out.
@@ -273,8 +274,8 @@
      - Never apply superficial inline hacks, hardcoded constants (e.g. hardcoding maxPractices = 2), or localized conditional overrides that mask a symptom on one screen while leaving other views broken.
      - Every fix MUST resolve the root cause at the Single Source of Truth (SSOT)—the shared utility, service calculation engine, or database schema—guaranteeing complete parity across Student, Parent, and Admin views without regressions.
   3. **Lean & Rapid Verification**:
-     - For intermediate code edits, verify validity in seconds using targeted checks (px tsc --noEmit) instead of incurring 3-minute full Next.js production builds on every turn.
-     - Execute production build verification (pm run build) cleanly prior to final deployment.
+     - For intermediate code edits, verify validity in seconds using targeted checks (`npx tsc --noEmit`) instead of incurring 3-minute full Next.js production builds on every turn.
+     - Execute production build verification (`npm run build`) cleanly prior to final deployment.
   4. **Proactive Transparency**:
      - If an infrastructure anomaly occurs (API idle stream timeout or server 503 capacity error), notify the user immediately rather than stalling silently in retry loops.
 
@@ -289,7 +290,7 @@
   3. **No Silent / Unrequested Bulk Data Patches**:
      - Do not write or execute ad-hoc scripts that mutate live `reviews`, `examAttempts`, `questions`, or `studentTopicMastery` unless explicitly requested by the user for a specific historical data cleanup, and always pair any such cleanup with a pre-mutation snapshot (`scripts/db-backup.js`) plus the permanent `src/` fix.
 
-### Z. Zero-Read Local Question Mirror Protocol (`scripts/questions-mirror.js`)
+### AC. Zero-Read Local Question Mirror Protocol (`scripts/questions-mirror.js`)
 - **Rule**: NEVER run full `adminDb.collection('questions').get()` or `createPreMutationSnapshot(['questions'])` scans (90,000–107,000+ reads per run) for question-bank audits, OAR/SVG/option inspections, or bulk fixes.
 - **Mandatory Workflow**:
   1. **Auto-Sync Incrementally**: Call `await loadSyncedMirror()` (or run `node scripts/questions-mirror.js sync`) so `backups/questions_mirror.ndjson` pulls ONLY questions created or updated since `lastSyncedAt` (~0 reads when nothing changed).
