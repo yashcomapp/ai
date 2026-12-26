@@ -8,7 +8,7 @@ import { notifyNewExam } from '@/lib/notifications';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { ReportCacheManager } from '@/lib/reportCache';
 import { getStudentLearningData, isDemoUser } from '@/lib/studentDb';
-import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
+import { MASTERY_THRESHOLDS, getTopicPracticeQuota } from '@/lib/dashboardMetrics';
 import { evaluateSessionSincerity } from '@/lib/practiceTimeUtils';
 import { getCanonicalSubjectName, parseTopicCode, normalizeTopicCode } from '@/lib/questionTypes';
 import { getObjectiveExamTopics, getSubjectiveExamTopics, getExamDateKey, isExamForStudent, QuotientService } from '@/services/quotient.service';
@@ -191,8 +191,7 @@ export async function GET(req: NextRequest) {
         const isMastered = state === 'mastered';
         const isPracticing = state === 'practicing' || state === 'continuePractice' || state === 'revision';
         const practiceCount = Number(t.practiceCount || 0);
-        const setsReq = Number(t.setsRequired || 2);
-        const qPerSet = Number(t.questionsPerSet || 6);
+        const { setsRequired: setsReq, questionsPerSet: qPerSet } = getTopicPracticeQuota(t);
         const mastery = Number(t.mastery || 0);
         const attempts = Number(t.attempts || 0);
         let expIcon = '🚨';

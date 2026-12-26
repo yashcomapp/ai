@@ -31,6 +31,8 @@ interface PracticeData {
   topicClassification?: string;
   targetQuestions?: number;
   requiredConfidence?: number;
+  setsRequired?: number;
+  questionsPerSet?: number;
   maxSessionsAllowed?: number;
   currentSetNumber?: number;
   dailySessions?: number;

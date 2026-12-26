@@ -39,6 +39,11 @@ const RULES = [
     name: 'hardcoded-2-of-2-copy',
     regex: /2\/2 Sets Done|both practice sets \(2\/2\)|\/ 12 Qs Practiced/,
     message: 'Hardcoded 2/2 or /12 UI copy is forbidden. Use dynamic setsRequired and requiredConfidence.'
+  },
+  {
+    name: 'hardcoded-quota-literal-fallback',
+    regex: /(?:setsRequired|setsReq|maxPractices|maxSessionsAllowed).*\|\|\s*2\b|questionsPerSet.*\|\|\s*6\b|requiredConfidence.*\|\|\s*12\b/,
+    message: 'Hardcoded || 2 / || 6 / || 12 quota fallback is forbidden. Use getTopicPracticeQuota().'
   }
 ];
 

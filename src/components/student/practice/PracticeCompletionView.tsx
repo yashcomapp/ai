@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { formatDuration, formatDateTimeIST } from '@/lib/dateUtils';
+import { getTopicPracticeQuota } from '@/lib/dashboardMetrics';
 import {
   preprocessMathText,
   extractAssertionAndReason,
@@ -94,6 +95,11 @@ export function PracticeCompletionView({
     return true;
   });
 
+  const { setsRequired: resolvedSetsReq, questionsPerSet: resolvedQPerSet } = getTopicPracticeQuota({
+    setsRequired: topicData.setsRequired || topicData.maxSessionsAllowed,
+    questionsPerSet: topicData.questionsPerSet || finalResult.totalQuestions,
+  });
+
   return (
     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', padding: '20px', background: 'var(--bg)' }}>
       <div className="card results-card" style={{ maxWidth: '680px', width: '100%', textAlign: 'center', padding: '28px 24px', background: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-light)' }}>
@@ -122,14 +128,14 @@ export function PracticeCompletionView({
         <p style={{ margin: '8px 0', fontSize: '14px' }}>
           Mastery: {topicData.masteryAtStart}% → {finalResult.mastery}% ({masteryChange >= 0 ? `+${masteryChange}` : masteryChange}%)
         </p>
-        {!finalResult.isRushedDisqualified && practiceNum < (topicData.setsRequired || topicData.maxSessionsAllowed || 2) && finalResult.mastery < 90 && (
+        {!finalResult.isRushedDisqualified && practiceNum < resolvedSetsReq && finalResult.mastery < 90 && (
           <p style={{ margin: '4px 0 8px 0', fontSize: '12px', color: 'var(--warning)', fontWeight: 600 }}>
-            📈 Set {practiceNum} calibrated at {finalResult.mastery}%. Complete Set {practiceNum + 1} ({topicData.questionsPerSet || finalResult.totalQuestions} Qs) with higher-order (Hard / Apply–Create) depth to reach Mastered (90%+).
+            📈 Set {practiceNum} calibrated at {finalResult.mastery}%. Complete Set {practiceNum + 1} ({resolvedQPerSet} Qs) with higher-order (Hard / Apply–Create) depth to reach Mastered (90%+).
           </p>
         )}
-        {!finalResult.isRushedDisqualified && practiceNum >= (topicData.setsRequired || topicData.maxSessionsAllowed || 2) && finalResult.mastery >= 80 && finalResult.mastery < 90 && (
+        {!finalResult.isRushedDisqualified && practiceNum >= resolvedSetsReq && finalResult.mastery >= 80 && finalResult.mastery < 90 && (
           <p style={{ margin: '4px 0 8px 0', fontSize: '12px', color: 'var(--warning)', fontWeight: 600 }}>
-            🎯 Practicing ({finalResult.mastery}%). Crossing 90% Mastered requires higher-order (Hard / Apply–Create) mastery across {topicData.setsRequired || topicData.maxSessionsAllowed || 2} sets or a 3/3 Precision Sprint.
+            🎯 Practicing ({finalResult.mastery}%). Crossing 90% Mastered requires higher-order (Hard / Apply–Create) mastery across {resolvedSetsReq} sets or a 3/3 Precision Sprint.
           </p>
         )}
         <p style={{ margin: '4px 0', fontSize: '13px', color: 'var(--text-muted)' }}>

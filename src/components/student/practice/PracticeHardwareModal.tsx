@@ -3,6 +3,7 @@
 import React from 'react';
 import Script from 'next/script';
 import ModalShell from '@/components/common/ModalShell';
+import { getTopicPracticeQuota } from '@/lib/dashboardMetrics';
 
 interface PracticeHardwareModalProps {
   isOpen: boolean;
@@ -44,6 +45,11 @@ export function PracticeHardwareModal({
   onProceed
 }: PracticeHardwareModalProps) {
   if (!isOpen) return null;
+  const { setsRequired: modalSetsReq, requiredConfidence: modalReqConf } = getTopicPracticeQuota({
+    setsRequired: topicData?.setsRequired || topicData?.maxSessionsAllowed,
+    questionsPerSet: topicData?.questionsPerSet || topicData?.totalQuestions,
+    requiredConfidence: topicData?.requiredConfidence,
+  });
 
   return (
     <>
@@ -88,7 +94,7 @@ export function PracticeHardwareModal({
                   color: 'var(--accent)',
                   border: '1px solid rgba(59, 130, 246, 0.3)'
                 }}>
-                  🎯 {topicData.setsRequired || topicData.maxSessionsAllowed || 2} Sets to Master
+                  🎯 {modalSetsReq} Sets to Master
                 </span>
               </div>
 
@@ -96,13 +102,13 @@ export function PracticeHardwareModal({
               <div style={{ marginBottom: '8px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '11px', color: 'var(--text-muted)', marginBottom: '3px' }}>
                   <span>Confidence Progress (Score ≥ 90% Needed)</span>
-                  <strong>{topicData.totalAttemptedCount || 0} / {topicData.requiredConfidence || ((topicData.setsRequired || topicData.maxSessionsAllowed || 2) * (topicData.questionsPerSet || topicData.totalQuestions || 6))} Qs Practiced</strong>
+                  <strong>{topicData.totalAttemptedCount || 0} / {modalReqConf} Qs Practiced</strong>
                 </div>
                 <div style={{ height: '6px', background: 'var(--border-light)', borderRadius: '3px', overflow: 'hidden' }}>
                   <div style={{
                     height: '100%',
                     background: 'var(--accent)',
-                    width: `${Math.min(100, Math.round(((topicData.totalAttemptedCount || 0) / Math.max(1, topicData.requiredConfidence || ((topicData.setsRequired || topicData.maxSessionsAllowed || 2) * (topicData.questionsPerSet || topicData.totalQuestions || 6)))) * 100))}%`,
+                    width: `${Math.min(100, Math.round(((topicData.totalAttemptedCount || 0) / Math.max(1, modalReqConf)) * 100))}%`,
                     transition: 'width 0.3s ease'
                   }}></div>
                 </div>
@@ -112,7 +118,7 @@ export function PracticeHardwareModal({
                 <div>🎯 <strong>This Set:</strong> {topicData.questions?.length || 6} Questions</div>
                 <div>⏳ <strong>Ideal Time:</strong> {Math.round((topicData.idealTimeSeconds || 450) / 60)} Mins</div>
                 <div>📈 <strong>Current Mastery:</strong> {topicData.masteryAtStart || 0}%</div>
-                <div>🛡️ <strong>Pacing:</strong> Set {(topicData.dailySessions || 0) + 1} of {topicData.maxSessionsAllowed || 2}</div>
+                <div>🛡️ <strong>Pacing:</strong> Set {(topicData.dailySessions || 0) + 1} of {modalSetsReq}</div>
               </div>
 
               <div style={{ fontSize: '10.5px', color: 'var(--accent)', marginTop: '8px', fontWeight: 600, borderTop: '1px dashed var(--border-light)', paddingTop: '6px' }}>
