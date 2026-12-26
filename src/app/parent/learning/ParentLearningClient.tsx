@@ -447,58 +447,78 @@ export default function ParentLearningClient() {
               </div>
             )}
 
-            {/* Syllabus Accordion Lists */}
-            {Array.from(groupedData.entries()).map(([subjName, chapters]) => {
+            {/* Modern 2×2 Bento Progress Ring Grid (tap any subject to expand details) */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+            {Array.from(groupedData.entries()).map(([subjName, chapters], subjIdx) => {
               const isSubjExpanded = isSubjectExpanded(subjName);
               const allSubjTopics = Array.from(chapters.values()).flat();
               const subjectMastery = allSubjTopics.length > 0
                 ? allSubjTopics.reduce((acc, t) => acc + (t.mastery || 0), 0) / allSubjTopics.length
                 : 0;
+              const palette = [
+                { bg: 'var(--yc-sage-bg)', fg: '#5fa07b', tr: '#2b3d34', bd: 'rgba(95,160,123,0.18)', tx: '#cddbd2', sub: '#8fa698' },
+                { bg: 'var(--yc-plum-bg)', fg: '#9a86ba', tr: '#342f44', bd: 'rgba(154,134,186,0.18)', tx: '#d2cde0', sub: '#9f96b3' },
+                { bg: 'var(--yc-terra-bg)', fg: '#c47e6e', tr: '#40302b', bd: 'rgba(196,126,110,0.18)', tx: '#dfd0cb', sub: '#a8918a' },
+                { bg: 'var(--yc-hero-bg)', fg: '#7da5c4', tr: '#283d59', bd: 'rgba(125,165,196,0.18)', tx: '#d2dce8', sub: '#9bb0c9' },
+              ][subjIdx % 4];
+              const ringR = 27;
+              const ringC = 2 * Math.PI * ringR;
+              const ringOffset = ringC * (1 - Math.max(0, Math.min(100, subjectMastery)) / 100);
 
               return (
-                <div key={subjName} style={{ marginBottom: '10px', border: '1px solid var(--border)', borderRadius: 'var(--radius)', background: 'var(--surface)', overflow: 'hidden' }}>
+                <div
+                  key={subjName}
+                  style={{
+                    gridColumn: isSubjExpanded ? '1 / -1' : undefined,
+                    border: `1px solid ${palette.bd}`,
+                    borderRadius: '24px',
+                    background: isSubjExpanded ? 'var(--surface)' : palette.bg,
+                    overflow: 'hidden',
+                  }}
+                >
                   <div
                     onClick={() => toggleSubject(subjName)}
                     style={{
-                      padding: '14px 16px',
+                      padding: isSubjExpanded ? '14px 16px' : '18px 16px',
+                      minHeight: isSubjExpanded ? undefined : '160px',
                       display: 'flex',
+                      flexDirection: isSubjExpanded ? 'row' : 'column',
                       justifyContent: 'space-between',
-                      alignItems: 'center',
+                      alignItems: isSubjExpanded ? 'center' : 'flex-start',
                       gap: '12px',
                       cursor: 'pointer',
-                      background: 'transparent',
-                      borderBottom: isSubjExpanded ? '1px solid var(--border-light)' : 'none'
+                      borderBottom: isSubjExpanded ? '1px solid var(--border-light)' : 'none',
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
-                      <svg width="46" height="46" viewBox="0 0 46 46" style={{ flexShrink: 0 }}>
-                        <circle cx="23" cy="23" r="19" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="4.5" />
-                        <circle
-                          cx="23"
-                          cy="23"
-                          r="19"
-                          fill="none"
-                          stroke={subjectMastery >= 75 ? '#5fa07b' : subjectMastery >= 40 ? '#c29b57' : '#5d8aa8'}
-                          strokeWidth="4.5"
-                          strokeDasharray={2 * Math.PI * 19}
-                          strokeDashoffset={(2 * Math.PI * 19) * (1 - Math.max(0, Math.min(100, subjectMastery)) / 100)}
-                          strokeLinecap="round"
-                          transform="rotate(-90 23 23)"
-                        />
-                        <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill="#d6dde8" fontSize="11.5" fontWeight="600">
-                          {Math.round(subjectMastery)}%
-                        </text>
-                      </svg>
-                      <div style={{ minWidth: 0 }}>
-                        <div style={{ fontWeight: 600, fontSize: '14.5px', color: 'var(--text-white)', lineHeight: 1.25 }}>
-                          {subjName}
-                        </div>
-                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                          {allSubjTopics.length} topics · {chapters.size} chapter{chapters.size === 1 ? '' : 's'}
-                        </div>
+                    <svg width="66" height="66" viewBox="0 0 66 66" style={{ flexShrink: 0 }}>
+                      <circle cx="33" cy="33" r={ringR} fill="none" stroke={palette.tr} strokeWidth="7" />
+                      <circle
+                        cx="33"
+                        cy="33"
+                        r={ringR}
+                        fill="none"
+                        stroke={palette.fg}
+                        strokeWidth="7"
+                        strokeDasharray={ringC}
+                        strokeDashoffset={ringOffset}
+                        strokeLinecap="round"
+                        transform="rotate(-90 33 33)"
+                      />
+                      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill={palette.tx} fontSize="14.5" fontWeight="600">
+                        {Math.round(subjectMastery)}%
+                      </text>
+                    </svg>
+                    <div style={{ minWidth: 0, flex: isSubjExpanded ? 1 : undefined }}>
+                      <div style={{ fontWeight: 600, fontSize: '15px', color: isSubjExpanded ? 'var(--text-white)' : palette.tx, lineHeight: 1.25 }}>
+                        {subjName}
+                      </div>
+                      <div style={{ fontSize: '12px', color: isSubjExpanded ? 'var(--text-muted)' : palette.sub, marginTop: '3px' }}>
+                        {chapters.size} ch · {allSubjTopics.length} topics
                       </div>
                     </div>
-                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', transform: isSubjExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', flexShrink: 0 }}>▾</span>
+                    {isSubjExpanded && (
+                      <span style={{ fontSize: '12px', color: 'var(--text-muted)', flexShrink: 0 }}>Close ▴</span>
+                    )}
                   </div>
 
                   {isSubjExpanded && (
@@ -690,6 +710,7 @@ export default function ParentLearningClient() {
                 </div>
               );
             })}
+            </div>
           </>
         )}
       </div>
