@@ -91,23 +91,37 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
   const error = swrError?.message || '';
   const loading = isLoading && !data;
 
-  // Auto-expand first subject by default on data load (keep chapters collapsed to prevent clutter)
+  // All subjects & chapters start collapsed by default for a clean overview
   const [expandedSubjects, toggleSubject, isSubjectExpanded, setExpandedSubjects] = useToggleSet();
   const [expandedChapters, toggleChapterSet, isChapterExpanded, setExpandedChapters] = useToggleSet();
 
   const [activeTab, setActiveTab] = useState<'all' | 'needsAttention' | 'continuePractice' | 'mastered'>('needsAttention');
+  const [tabInitialized, setTabInitialized] = useState(false);
+
+  // Lightweight cached read of live SQ (Student Quotient) for the Learn banner badge
+  const { data: studentLoopData } = useSWR<any>(
+    firebaseUser ? '/api/student/daily-loop' : null,
+    async (url: string) => {
+      try {
+        const res = await fetchWithToken(url, firebaseUser!);
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
+    },
+    { revalidateOnFocus: false, dedupingInterval: 180000 }
+  );
+  const sqTotal = typeof studentLoopData?.sq?.total === 'number' ? Math.round(studentLoopData.sq.total) : null;
+  const sqBadgeColor = sqTotal !== null
+    ? (sqTotal >= 75 ? '#5fa07b' : sqTotal >= 50 ? '#c29b57' : '#c47e6e')
+    : '#7da5c4';
+  const sqRingC = 2 * Math.PI * 17;
+  const sqRingOffset = sqTotal !== null ? sqRingC * (1 - Math.max(0, Math.min(100, sqTotal)) / 100) : sqRingC;
 
   useEffect(() => {
-    if (data && expandedSubjects.size === 0) {
-      const firstSub = [
-        ...data.needsAttention,
-        ...data.continuePractice,
-        ...data.mastered
-      ].map(t => t.subjectName || getCanonicalSubjectName(t.subjectCode, t.topicCode, t.chapterName)).filter(Boolean)[0];
-      if (firstSub) {
-        setExpandedSubjects(new Set([firstSub]));
-      }
-
+    if (data && !tabInitialized) {
+      setTabInitialized(true);
       // Smart tab defaulting: If focus (needsAttention) has 0 topics, switch to practice or all
       if ((data.needsAttention || []).length === 0) {
         if ((data.continuePractice || []).length > 0) {
@@ -117,7 +131,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
         }
       }
     }
-  }, [data]);
+  }, [data, tabInitialized]);
   const [practiceSubFilter, setPracticeSubFilter] = useState<'all' | 'zero' | 'in_progress' | 'locked'>('all');
   const [searchTerm, setSearchTerm] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
@@ -384,30 +398,63 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
       <div className="dashboard-container" style={{ maxWidth: '1000px', margin: '0 auto', padding: '10px 10px 30px' }}>
         <div className="yc-page-banner yc-page-banner--plum">
           <h1>Learn</h1>
-          <button
-            type="button"
-            onClick={() => {
-              if (searchOpen && searchTerm) {
-                setSearchTerm('');
-              }
-              setSearchOpen((v) => !v);
-            }}
-            aria-label={searchOpen ? 'Close search' : 'Search topics'}
-            style={{
-              width: '38px',
-              height: '38px',
-              borderRadius: '50%',
-              background: 'rgba(17, 19, 24, 0.55)',
-              border: '1px solid rgba(255, 255, 255, 0.12)',
-              color: '#d6dde8',
-              display: 'grid',
-              placeItems: 'center',
-              cursor: 'pointer',
-              flexShrink: 0,
-            }}
-          >
-            {searchOpen ? <X size={17} /> : <Search size={17} />}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+            {sqTotal !== null && (
+              <div style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '6px',
+                padding: '3px 10px 3px 4px',
+                borderRadius: '999px',
+                background: 'rgba(17, 19, 24, 0.55)',
+                border: '1px solid rgba(255, 255, 255, 0.10)',
+              }}>
+                <svg width="40" height="40" viewBox="0 0 40 40" style={{ flexShrink: 0 }}>
+                  <circle cx="20" cy="20" r="17" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="3.5" />
+                  <circle
+                    cx="20"
+                    cy="20"
+                    r="17"
+                    fill="none"
+                    stroke={sqBadgeColor}
+                    strokeWidth="3.5"
+                    strokeDasharray={sqRingC}
+                    strokeDashoffset={sqRingOffset}
+                    strokeLinecap="round"
+                    transform="rotate(-90 20 20)"
+                  />
+                  <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill="#d6dde8" fontSize="12" fontWeight="600">
+                    {sqTotal}
+                  </text>
+                </svg>
+                <span style={{ fontSize: '11px', fontWeight: 600, color: '#d6dde8' }}>SQ</span>
+              </div>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                if (searchOpen && searchTerm) {
+                  setSearchTerm('');
+                }
+                setSearchOpen((v) => !v);
+              }}
+              aria-label={searchOpen ? 'Close search' : 'Search topics'}
+              style={{
+                width: '38px',
+                height: '38px',
+                borderRadius: '50%',
+                background: 'rgba(17, 19, 24, 0.55)',
+                border: '1px solid rgba(255, 255, 255, 0.12)',
+                color: '#d6dde8',
+                display: 'grid',
+                placeItems: 'center',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
+            >
+              {searchOpen ? <X size={17} /> : <Search size={17} />}
+            </button>
+          </div>
         </div>
         {loading ? (
           <>
@@ -714,20 +761,37 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                     <div 
                       className="subject-header" 
                       onClick={() => toggleSubject(subjName)}
-                      style={{ padding: '8px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-soft)', cursor: 'pointer', borderBottom: isSubjExpanded ? '1px solid var(--border-light)' : 'none' }}
+                      style={{ padding: '14px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', background: 'transparent', cursor: 'pointer', borderBottom: isSubjExpanded ? '1px solid var(--border-light)' : 'none' }}
                     >
-                      <div className="subject-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <span className="subject-icon" style={{ fontSize: '1.1rem' }}>📖</span>
-                        <span className="subject-name" style={{ fontWeight: 'bold', fontSize: '13.5px' }}>{subjName}</span>
-                        <span className="subject-stats" style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>({allSubjTopics.length} topics)</span>
-                      </div>
-                      <div className="subject-progress" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                        <div className="subject-progress-bar" style={{ width: '70px', height: '5px', background: 'var(--border-light)', borderRadius: '3px', overflow: 'hidden' }}>
-                          <div className="subject-progress-fill" style={{ width: `${subjectMastery}%`, height: '100%', background: subjProgressColor }}></div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
+                        <svg width="46" height="46" viewBox="0 0 46 46" style={{ flexShrink: 0 }}>
+                          <circle cx="23" cy="23" r="19" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="4.5" />
+                          <circle
+                            cx="23"
+                            cy="23"
+                            r="19"
+                            fill="none"
+                            stroke={subjectMastery >= 75 ? '#5fa07b' : subjectMastery >= 40 ? '#c29b57' : '#5d8aa8'}
+                            strokeWidth="4.5"
+                            strokeDasharray={2 * Math.PI * 19}
+                            strokeDashoffset={(2 * Math.PI * 19) * (1 - Math.max(0, Math.min(100, subjectMastery)) / 100)}
+                            strokeLinecap="round"
+                            transform="rotate(-90 23 23)"
+                          />
+                          <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill="#d6dde8" fontSize="11.5" fontWeight="600">
+                            {Math.round(subjectMastery)}%
+                          </text>
+                        </svg>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 600, fontSize: '14.5px', color: 'var(--text-white)', lineHeight: 1.25 }}>
+                            {subjName}
+                          </div>
+                          <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                            {allSubjTopics.length} topics · {sortedChapters.length} chapter{sortedChapters.length === 1 ? '' : 's'}
+                          </div>
                         </div>
-                        <span className="subject-percent" style={{ fontSize: '11.5px', fontWeight: 600 }}>{Math.round(subjectMastery)}%</span>
-                        <span className={`expand-icon ${isSubjExpanded ? 'expanded' : ''}`} style={{ fontSize: '9px', transition: 'transform 0.2s', transform: isSubjExpanded ? 'rotate(180deg)' : 'none' }}>▼</span>
                       </div>
+                      <span className={`expand-icon ${isSubjExpanded ? 'expanded' : ''}`} style={{ fontSize: '11px', color: 'var(--text-muted)', transition: 'transform 0.2s', transform: isSubjExpanded ? 'rotate(180deg)' : 'none', flexShrink: 0 }}>▾</span>
                     </div>
 
                     {isSubjExpanded && (
