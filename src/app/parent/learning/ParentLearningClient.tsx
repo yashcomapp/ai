@@ -200,56 +200,94 @@ export default function ParentLearningClient() {
 
   const activeChildName = children.find(c => c.code === selectedChildCode)?.name || selectedChildCode;
 
+  // Lightweight read of SQ (Student Quotient) for the Progress · LOS title badge
+  const { data: loopData } = useSWR<any>(
+    firebaseUser && selectedChildCode ? `/api/parent/daily-loop?studentCode=${encodeURIComponent(selectedChildCode)}` : null,
+    async (url: string) => {
+      try {
+        const res = await fetchWithToken(url, firebaseUser!);
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
+    },
+    { revalidateOnFocus: false, dedupingInterval: 180000 }
+  );
+  const sqTotal = typeof loopData?.sq?.total === 'number' ? Math.round(loopData.sq.total) : null;
+  const sqBadgeColor = sqTotal !== null
+    ? (sqTotal >= 75 ? '#5fa07b' : sqTotal >= 50 ? '#c29b57' : '#c47e6e')
+    : '#7da5c4';
+  const sqRingCircumference = 2 * Math.PI * 19;
+  const sqRingOffset = sqTotal !== null ? sqRingCircumference * (1 - Math.max(0, Math.min(100, sqTotal)) / 100) : sqRingCircumference;
+
   return (
-    <ParentPageShell maxWidth="960px" backHref="/parent">
-      <div style={{ maxWidth: '960px', margin: '0 auto', padding: '12px 14px 40px' }}>
+    <ParentPageShell
+      maxWidth="960px"
+      backHref="/parent"
+      bannerRight={
+        sqTotal !== null ? (
+          <div style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '8px',
+            padding: '5px 12px 5px 6px',
+            borderRadius: '999px',
+            background: 'rgba(17, 19, 24, 0.55)',
+            border: '1px solid rgba(255, 255, 255, 0.10)',
+          }}>
+            <svg width="46" height="46" viewBox="0 0 46 46" style={{ flexShrink: 0 }}>
+              <circle cx="23" cy="23" r="19" fill="none" stroke="rgba(255,255,255,0.12)" strokeWidth="4" />
+              <circle
+                cx="23"
+                cy="23"
+                r="19"
+                fill="none"
+                stroke={sqBadgeColor}
+                strokeWidth="4"
+                strokeDasharray={sqRingCircumference}
+                strokeDashoffset={sqRingOffset}
+                strokeLinecap="round"
+                transform="rotate(-90 23 23)"
+              />
+              <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill="#d6dde8" fontSize="13" fontWeight="600">
+                {sqTotal}
+              </text>
+            </svg>
+            <div style={{ lineHeight: 1.15 }}>
+              <div style={{ fontSize: '11px', fontWeight: 600, color: '#d6dde8' }}>SQ</div>
+              <div style={{ fontSize: '10px', color: '#9bb0c9' }}>/ 100</div>
+            </div>
+          </div>
+        ) : undefined
+      }
+    >
+      <div style={{ maxWidth: '960px', margin: '0 auto', padding: '4px 2px 32px' }}>
         
         {/* Children Selector Pills (if multiple children linked) */}
         {children.length > 1 && (
-          <div style={{ display: 'flex', gap: '8px', marginBottom: '14px', overflowX: 'auto', paddingBottom: '4px' }}>
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', overflowX: 'auto', paddingBottom: '4px' }}>
             {children.map(child => (
               <button
                 key={child.code}
                 onClick={() => handleSelectChild(child.code)}
                 style={{
                   padding: '5px 12px',
-                  borderRadius: '16px',
+                  borderRadius: '999px',
                   fontSize: '12px',
-                  fontWeight: 700,
+                  fontWeight: 600,
                   whiteSpace: 'nowrap',
                   cursor: 'pointer',
-                  border: selectedChildCode === child.code ? '1.5px solid var(--accent)' : '1px solid var(--border)',
-                  background: selectedChildCode === child.code ? 'var(--accent)' : 'var(--surface-2)',
-                  color: selectedChildCode === child.code ? '#ffffff' : 'var(--text)'
+                  border: selectedChildCode === child.code ? '1px solid rgba(255,255,255,0.16)' : '1px solid var(--border)',
+                  background: selectedChildCode === child.code ? 'var(--yc-nav-active-bg)' : 'var(--surface)',
+                  color: selectedChildCode === child.code ? 'var(--text-white)' : 'var(--text-muted)'
                 }}
               >
-                👤 {child.name}
+                {child.name}
               </button>
             ))}
           </div>
         )}
-
-        {/* Page Subtitle & Selected Child Banner */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '6px' }}>
-          <div>
-            <h2 style={{ fontSize: '18px', fontWeight: 800, margin: 0, color: 'var(--text)' }}>
-              🧭 Learning OS (LOS) • {activeChildName}
-            </h2>
-            <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>
-              Live topic mastery status, practice completion, and diagnostic guidance for your child.
-            </div>
-          </div>
-          <span style={{
-            fontSize: '11px',
-            fontWeight: 700,
-            padding: '2px 8px',
-            borderRadius: '10px',
-            background: 'rgba(59, 130, 246, 0.12)',
-            color: 'var(--accent)'
-          }}>
-            Parent Portal View
-          </span>
-        </div>
 
         {/* Search Input */}
         <div style={{ marginBottom: '10px' }}>
