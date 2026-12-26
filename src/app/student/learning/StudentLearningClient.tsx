@@ -3,6 +3,7 @@
 import { getStudentMode } from '@/types/user.types';
 
 import React, { useEffect, useState, useMemo, useDeferredValue } from 'react';
+import { Search, X } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import useSWR from 'swr';
 import { fetchWithToken, FetchError, createTokenFetcher } from '@/lib/swrFetcher';
@@ -119,6 +120,8 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
   }, [data]);
   const [practiceSubFilter, setPracticeSubFilter] = useState<'all' | 'zero' | 'in_progress' | 'locked'>('all');
   const [searchTerm, setSearchTerm] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [selectedSubject, setSelectedSubject] = useState<string>('all');
   const [alertMsg, setAlertMsg] = useState<{ text: string; isError: boolean } | null>(null);
 
   // Sorting and PDF export states
@@ -378,9 +381,33 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
         }
       `}</style>
 
-      <div className="dashboard-container" style={{ maxWidth: '1000px', margin: '0 auto', padding: '10px 8px 30px 8px' }}>
+      <div className="dashboard-container" style={{ maxWidth: '1000px', margin: '0 auto', padding: '10px 10px 30px' }}>
         <div className="yc-page-banner yc-page-banner--plum">
           <h1>Learn</h1>
+          <button
+            type="button"
+            onClick={() => {
+              if (searchOpen && searchTerm) {
+                setSearchTerm('');
+              }
+              setSearchOpen((v) => !v);
+            }}
+            aria-label={searchOpen ? 'Close search' : 'Search topics'}
+            style={{
+              width: '38px',
+              height: '38px',
+              borderRadius: '50%',
+              background: 'rgba(17, 19, 24, 0.55)',
+              border: '1px solid rgba(255, 255, 255, 0.12)',
+              color: '#d6dde8',
+              display: 'grid',
+              placeItems: 'center',
+              cursor: 'pointer',
+              flexShrink: 0,
+            }}
+          >
+            {searchOpen ? <X size={17} /> : <Search size={17} />}
+          </button>
         </div>
         {loading ? (
           <>
@@ -390,16 +417,27 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
           </>
         ) : (
           <>
-            {/* Search & Toolbars */}
-            <div style={{ display: 'flex', gap: '8px', marginBottom: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
-              <input 
-                type="text" 
-                placeholder="Search subject, chapter or topic..." 
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                style={{ flex: 1, minWidth: '240px', padding: '6px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)', fontSize: '13px' }}
-              />
-            </div>
+            {/* Collapsible rounded search pill */}
+            {(searchOpen || searchTerm) && (
+              <div style={{ marginBottom: '10px' }}>
+                <input
+                  type="text"
+                  autoFocus
+                  placeholder="Search subject, chapter or topic..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  style={{
+                    width: '100%',
+                    padding: '10px 16px',
+                    borderRadius: '999px',
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface)',
+                    color: 'var(--text)',
+                    fontSize: '13px',
+                  }}
+                />
+              </div>
+            )}
 
             {alertMsg && (
               <div className={`alert-box ${alertMsg.isError ? 'alert-box-danger' : 'alert-box-success'}`} style={{ display: 'block', marginBottom: '8px' }}>
@@ -495,7 +533,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
         {/* Syllabus Accordion Lists */}
         {!loading && (
           <>
-            {/* P2: Start Here High-Impact Remediation Banner */}
+            {/* Calm Matte Obsidian Recommended Next Step Card */}
             {activeTab === 'needsAttention' && data?.needsAttention && data.needsAttention.length > 0 && !searchTerm && (() => {
               const topTopic = data.needsAttention[0];
               const targetUrl = `/student/topic?topicCode=${encodeURIComponent(topTopic.topicCode)}&category=needsAttention`;
@@ -503,53 +541,82 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
               return (
                 <div style={{
                   marginBottom: '12px',
-                  padding: '12px 16px',
-                  background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.12) 0%, rgba(249, 115, 22, 0.08) 100%)',
-                  border: '1px solid rgba(239, 68, 68, 0.35)',
-                  borderRadius: 'var(--radius)',
+                  padding: '16px 18px',
+                  background: 'var(--yc-terra-bg)',
+                  border: '1px solid rgba(196, 126, 110, 0.22)',
+                  borderRadius: '22px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: '12px',
                   flexWrap: 'wrap'
                 }}>
-                  <div style={{ flex: '1 1 300px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', fontWeight: 700, color: 'var(--danger)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                      <span>🎯</span>
-                      <span>Recommended Next Step • Highest Impact</span>
+                  <div style={{ flex: '1 1 240px', minWidth: 0 }}>
+                    <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#c47e6e', letterSpacing: '0.2px' }}>
+                      Recommended next step
                     </div>
-                    <div style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text)', marginTop: '2px' }}>
-                      Start here: {topTopic.topicName || topTopic.topicCode}
+                    <div style={{ fontSize: '15.5px', fontWeight: 600, color: '#dfd0cb', marginTop: '3px', lineHeight: 1.25 }}>
+                      {topTopic.topicName || topTopic.topicCode}
                     </div>
-                    <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                    <div style={{ fontSize: '12px', color: '#a8918a', marginTop: '3px' }}>
                       {accuracy > 0
-                        ? `You scored ${accuracy}% accuracy on recent assessments. Complete 1 practice set to build toward Mastered.`
-                        : 'Unattempted concept baseline. Complete 1 practice set (6 Qs) to assess your understanding.'}
+                        ? `${accuracy}% accuracy · Complete 1 set to improve`
+                        : 'Start with 1 quick set (6 Qs)'}
                     </div>
                   </div>
                   <button
+                    type="button"
                     onClick={() => router.push(targetUrl)}
-                    className="btn btn-sm btn-primary"
                     style={{
                       display: 'inline-flex',
                       alignItems: 'center',
-                      gap: '6px',
-                      fontWeight: 700,
-                      fontSize: '12px',
-                      padding: '6px 14px',
-                      borderRadius: '6px',
-                      background: 'var(--accent)',
-                      color: '#fff',
+                      gap: '8px',
+                      fontWeight: 600,
+                      fontSize: '13px',
+                      padding: '9px 16px',
+                      borderRadius: '999px',
+                      border: 'none',
+                      background: '#c6cedb',
+                      color: '#14171e',
                       cursor: 'pointer',
                       whiteSpace: 'nowrap'
                     }}
                   >
-                    <span>Start 1st Practice</span>
-                    <span>→</span>
+                    <span>Start practice</span>
+                    <span>↗</span>
                   </button>
                 </div>
               );
             })()}
+
+            {/* Dynamic Subject Filter Pills */}
+            {sortedSubjects.length > 1 && (
+              <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px', marginBottom: '10px' }}>
+                {['all', ...sortedSubjects].map((subj) => {
+                  const on = selectedSubject === subj;
+                  return (
+                    <button
+                      key={subj}
+                      type="button"
+                      onClick={() => setSelectedSubject(subj)}
+                      style={{
+                        padding: '7px 14px',
+                        borderRadius: '999px',
+                        fontSize: '12.5px',
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                        cursor: 'pointer',
+                        border: on ? '1px solid rgba(255,255,255,0.14)' : '1px solid var(--border)',
+                        background: on ? 'var(--yc-nav-active-bg)' : 'var(--surface)',
+                        color: on ? 'var(--text-white)' : 'var(--text-muted)',
+                      }}
+                    >
+                      {subj === 'all' ? 'All Subjects' : subj}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
           <div id="student-learning-pathway">
             {sortedSubjects.length === 0 ? (
@@ -653,7 +720,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                 )}
               </div>
             ) : (
-              sortedSubjects.map(subjName => {
+              sortedSubjects.filter(s => selectedSubject === 'all' || s === selectedSubject).map(subjName => {
                 const chapters = grouped.get(subjName)!;
                 const allSubjTopics = Array.from(chapters.values()).flat();
                 const subjectMastery = allSubjTopics.reduce((acc, t) => acc + t.mastery, 0) / allSubjTopics.length;
