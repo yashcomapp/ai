@@ -10,6 +10,10 @@
 import { getISTTimeComponents } from '@/lib/dateUtils';
 
 export const PARENT_LOOP_LAUNCH_DATE_IST = '2026-12-23';
+export const SQ_EXAM_ATTENDANCE_EFFECTIVE_DATE_IST = '2026-12-26';
+export const SQ_SYSTEM_MAX = 40;
+export const SQ_EXAM_ATTENDANCE_MAX = 10;
+export const SQ_TEACHER_MAX = 60;
 
 export const PARENT_CHECKIN_WINDOW = {
   startHour: 21,
@@ -217,12 +221,18 @@ export const QUOTIENT_TEACHER_MAX = 70;
 
 export interface DualQuotientResult {
   total: number;            // 0-100
-  system30: number;         // 0-30
-  teacher70: number | null; // 0-70 (null if pending)
+  system30: number;         // System points (0-40 for SQ, 0-30 for PQ; key preserved for UI compatibility)
+  teacher70: number | null; // Teacher points (0-60 for SQ, 0-70 for PQ; null if pending)
   teacherPending: boolean;
   tierLabel: string;
   tierColor: string;
   detailLine?: string;
+  systemWeightMax?: number;
+  teacherWeightMax?: number;
+  examAttendance10?: number;
+  examAttendancePct?: number;
+  missedExamsCount?: number;
+  conductedExamsCount?: number;
 }
 
 export interface ParentQuotientParams {
@@ -324,6 +334,69 @@ export function computeDualQuotient(
     tierLabel: tier.label,
     tierColor: tier.color,
     detailLine,
+  };
+}
+
+/**
+ * Combines 40% System (30% core academic/practice + 10% exam attendance since 2026-12-26 IST)
+ * and 60% Teacher personal observation into the 40/60 Student Quotient (0-100).
+ * Existing teacher 0-70 notes/overrides are proportionally scaled to 0-60 so no data is lost.
+ */
+export function computeStudentQuotient4060(params: {
+  systemScore100: number;
+  teacherScore70: number | null;
+  conductedExamsCount: number;
+  attemptedExamsCount: number;
+  detailLine?: string;
+}): DualQuotientResult {
+  const safeSys100 = clamp(Math.round(Number(params.systemScore100 || 0)), 0, 100);
+  const conducted = Math.max(0, Math.round(params.conductedExamsCount || 0));
+  const attempted = clamp(Math.round(params.attemptedExamsCount || 0), 0, conducted);
+  const missed = Math.max(0, conducted - attempted);
+
+  // If no exams have been conducted yet since the effective date, do not penalize (100% / 10 pts)
+  const examAttendancePct = conducted > 0 ? Math.round((attempted / conducted) * 100) : 100;
+  const examAttendance10 = conducted > 0 ? clamp(Math.round((attempted / conducted) * SQ_EXAM_ATTENDANCE_MAX), 0, SQ_EXAM_ATTENDANCE_MAX) : SQ_EXAM_ATTENDANCE_MAX;
+  const baseSystem30 = clamp(Math.round(safeSys100 * 0.30), 0, 30);
+  const system40 = clamp(baseSystem30 + examAttendance10, 0, SQ_SYSTEM_MAX);
+
+  if (params.teacherScore70 === null || params.teacherScore70 === undefined) {
+    const scaledTotal = clamp(Math.round((system40 / SQ_SYSTEM_MAX) * 100), 0, 100);
+    const tier = getQuotientTier(scaledTotal, 'sq');
+    return {
+      total: scaledTotal,
+      system30: system40,
+      teacher70: null,
+      teacherPending: true,
+      tierLabel: tier.label,
+      tierColor: tier.color,
+      detailLine: params.detailLine,
+      systemWeightMax: SQ_SYSTEM_MAX,
+      teacherWeightMax: SQ_TEACHER_MAX,
+      examAttendance10,
+      examAttendancePct,
+      missedExamsCount: missed,
+      conductedExamsCount: conducted,
+    };
+  }
+
+  const safeTeacher60 = clamp(Math.round((Number(params.teacherScore70) / QUOTIENT_TEACHER_MAX) * SQ_TEACHER_MAX), 0, SQ_TEACHER_MAX);
+  const total = clamp(system40 + safeTeacher60, 0, 100);
+  const tier = getQuotientTier(total, 'sq');
+  return {
+    total,
+    system30: system40,
+    teacher70: safeTeacher60,
+    teacherPending: false,
+    tierLabel: tier.label,
+    tierColor: tier.color,
+    detailLine: params.detailLine,
+    systemWeightMax: SQ_SYSTEM_MAX,
+    teacherWeightMax: SQ_TEACHER_MAX,
+    examAttendance10,
+    examAttendancePct,
+    missedExamsCount: missed,
+    conductedExamsCount: conducted,
   };
 }
 

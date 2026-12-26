@@ -7,13 +7,14 @@ import { ReportCacheManager } from '@/lib/reportCache';
 import {
   getParentCheckInWindowState,
   computeRollingTeacherSQ,
-  computeDualQuotient,
+  computeStudentQuotient4060,
   computeParentQuotient,
   buildHinglishCoachingPrompt,
   DailyClassNoteItem,
   PARENT_CHECKIN_FEEDBACK_OPTIONS,
   EXAM_ABSENT_REASONS,
   PARENT_LOOP_LAUNCH_DATE_IST,
+  SQ_EXAM_ATTENDANCE_EFFECTIVE_DATE_IST,
 } from '@/lib/parentLoop';
 
 const MAX_PHOTO_DATA_URL_CHARS = 18000; // ~12 KB JPEG base64 ceiling (Rule U)
@@ -96,6 +97,8 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
 
   const todayStartIST = new Date(`${todayKey}T00:00:00+05:30`);
   const todayEndIST = new Date(`${todayKey}T23:59:59.999+05:30`);
+  const sqExamEffectiveStartIST = new Date(`${SQ_EXAM_ATTENDANCE_EFFECTIVE_DATE_IST}T00:00:00+05:30`);
+  const nowMs = Date.now();
 
   const [
     feedbackRows,
@@ -134,9 +137,9 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
       .get()
       .catch(() => ({ docs: [] as any[] })),
     adminDb.collection('exams')
-      .where('startAt', '>=', todayStartIST)
+      .where('startAt', '>=', sqExamEffectiveStartIST)
       .where('startAt', '<=', todayEndIST)
-      .select('name', 'title', 'targetBatches', 'batchIds', 'status', 'startAt')
+      .select('name', 'title', 'targetBatches', 'batchIds', 'status', 'startAt', 'endAt')
       .get()
       .catch(() => ({ docs: [] as any[] })),
     adminDb.collection('examAttempts')
@@ -220,6 +223,10 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
   );
 
   let examAbsentAlert: { examId: string; title: string; studentName: string } | null = null;
+  let sqConductedExamsCount = 0;
+  let sqAttemptedExamsCount = 0;
+  const currentISTHour = parseInt(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }), 10);
+
   for (const d of examsTodaySnap.docs) {
     const data = d.data() as any;
     if (data.status === 'draft' || data.status === 'archived') continue;
@@ -228,15 +235,27 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
       : (Array.isArray(data.batchIds) ? data.batchIds : []);
     const inBatch = targets.length === 0 || targets.some((b: string) => batchIdSet.has(b));
     if (!inBatch) continue;
-    if (!attemptedExamIds.has(d.id)) {
-      const hour = parseInt(new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }), 10);
-      if (attendanceAbsent || hour >= 18) {
+
+    const startDate = parseDateInput(data.startAt);
+    const endDate = parseDateInput(data.endAt);
+    const startMs = startDate ? startDate.getTime() : 0;
+    const endMs = endDate ? endDate.getTime() : (startMs > 0 ? startMs + (2 * 60 * 60 * 1000) : 0);
+    const attempted = attemptedExamIds.has(d.id);
+
+    // 10% SQ Exam Attendance pillar: only count exams effective >= 2026-12-26 IST once conducted
+    if (startMs >= sqExamEffectiveStartIST.getTime() && endMs > 0 && nowMs >= endMs) {
+      sqConductedExamsCount++;
+      if (attempted) sqAttemptedExamsCount++;
+    }
+
+    // Today's Absent Alert banner (strictly for today's exams)
+    if (!examAbsentAlert && startMs >= todayStartIST.getTime() && startMs <= todayEndIST.getTime() && !attempted) {
+      if (attendanceAbsent || currentISTHour >= 18) {
         examAbsentAlert = {
           examId: d.id,
           title: String(data.name || data.title || 'Scheduled Exam'),
           studentName: student.name,
         };
-        break;
       }
     }
   }
@@ -329,14 +348,20 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
 
   const systemSQ100 = Number(sqResult?.overallQuotient ?? 0);
   const teacherSQInfo = computeRollingTeacherSQ(allNotes30d);
-  const sq = computeDualQuotient(
-    systemSQ100,
-    manualSQ70 !== null ? manualSQ70 : teacherSQInfo.teacher70,
-    'sq',
-    manualSQ70 !== null
-      ? (overrideData?.teacherSQNote ? String(overrideData.teacherSQNote) : 'Teacher manual rating')
-      : (teacherSQInfo.tagCount > 0 ? `${teacherSQInfo.tagCount} class notes (30d)` : undefined)
-  );
+  const missedSinceEffective = Math.max(0, sqConductedExamsCount - sqAttemptedExamsCount);
+  const sqExamDetail = sqConductedExamsCount > 0
+    ? `Exams: ${sqAttemptedExamsCount}/${sqConductedExamsCount} attended${missedSinceEffective > 0 ? ` (${missedSinceEffective} missed)` : ''}`
+    : undefined;
+  const sqBaseDetail = manualSQ70 !== null
+    ? (overrideData?.teacherSQNote ? String(overrideData.teacherSQNote) : 'Teacher manual rating')
+    : (teacherSQInfo.tagCount > 0 ? `${teacherSQInfo.tagCount} class notes (30d)` : undefined);
+  const sq = computeStudentQuotient4060({
+    systemScore100: systemSQ100,
+    teacherScore70: manualSQ70 !== null ? manualSQ70 : teacherSQInfo.teacher70,
+    conductedExamsCount: sqConductedExamsCount,
+    attemptedExamsCount: sqAttemptedExamsCount,
+    detailLine: [sqExamDetail, sqBaseDetail].filter(Boolean).join(' · ') || undefined,
+  });
 
   const hasTeacherPQHistory = noteDaysSet.size > 0 || hasTeacherAckAny || teacherFollowupPositive > 0 || teacherFollowupNegative > 0;
   const pq = computeParentQuotient({
