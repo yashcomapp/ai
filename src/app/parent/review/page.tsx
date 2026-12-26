@@ -708,7 +708,32 @@ export default function ParentReviewPanel() {
   const approvedReviews = currentReviews.filter(r => isReviewApproved(r));
 
   return (
-    <ParentPageShell maxWidth="1000px">
+    <ParentPageShell
+      maxWidth="1000px"
+      bannerRight={
+        <button
+          type="button"
+          onClick={() => {
+            const q = selectedChild ? `?studentCode=${encodeURIComponent(selectedChild)}` : '';
+            router.push(`/exam-register${q}`);
+          }}
+          style={{
+            padding: '7px 14px',
+            borderRadius: '999px',
+            background: 'rgba(17, 19, 24, 0.55)',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            color: '#d6dde8',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+          }}
+        >
+          Exam Register ↗
+        </button>
+      }
+    >
       <style dangerouslySetInnerHTML={{__html: `
         @keyframes skeleton-blink {
           0% { opacity: 0.6; }

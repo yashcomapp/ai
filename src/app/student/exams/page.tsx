@@ -252,6 +252,27 @@ export default function StudentExamsPage() {
     <div style={{ maxWidth: '1000px', width: '100%', margin: '0 auto', padding: '10px 12px 30px' }}>
       <div className="yc-page-banner yc-page-banner--navy">
         <h1>Exams</h1>
+        <button
+          type="button"
+          onClick={() => {
+            triggerNavStart();
+            router.push('/exam-register');
+          }}
+          style={{
+            padding: '7px 14px',
+            borderRadius: '999px',
+            background: 'rgba(17, 19, 24, 0.55)',
+            border: '1px solid rgba(255, 255, 255, 0.12)',
+            color: '#d6dde8',
+            fontSize: '12px',
+            fontWeight: 600,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            flexShrink: 0,
+          }}
+        >
+          Exam Register ↗
+        </button>
       </div>
 
       {/* Peer Review Banner (if pending) */}
