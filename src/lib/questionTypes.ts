@@ -375,7 +375,7 @@ export function classifyAssertionReasonAnswer(value: any): string {
   if (assertionTrue && reasonFalse) return 'C';
   if (assertionFalse && reasonTrue) return 'D';
 
-  const fallback = v.match(/^([a-d])/i);
+  const fallback = v.match(/^([a-d])(?:$|[\s).:\-])/i);
   return fallback ? fallback[1].toUpperCase() : v.toUpperCase();
 }
 
@@ -1958,6 +1958,10 @@ export function parseAnswerList(ansInput: any): string[] {
       if (Array.isArray(parsed)) return parsed.map(x => String(x).trim()).filter(Boolean);
     } catch {}
   }
+  // Do not split Assertion & Reason full-text sentences on commas
+  if (/both\s+(?:assertion|a)\b/i.test(str) || /\b(?:assertion|a)\s+is\s+(?:true|false)\b/i.test(str)) {
+    return [str];
+  }
   // Do not split numbers with digit-grouping commas, e.g. 10,000 or 6,00,000 or ₹10,000
   // Do not split coordinate / tuple forms wrapped in parentheses, e.g. (2, 0, -5, 0, 3)
   if (/^\(.*\)$/.test(str)) {
@@ -2083,6 +2087,15 @@ export function canonicalizeQuestionAnswers(q: any): { correctAnswer: any; corre
 }
 
 export function isOptionSelectedByUser(userAns: any, optKey: string, optIndex: number, optText?: string, allOptions?: any[]): boolean {
+  const rawStr = typeof userAns === 'string' ? userAns.trim() : '';
+  if (rawStr && allOptions && Array.isArray(allOptions) && allOptions.length > 0) {
+    const cleanRaw = cleanStringForMatch(rawStr);
+    const exactIdx = allOptions.findIndex(o => {
+      const ot = getRawOptionText(o);
+      return ot && (ot.trim().toLowerCase() === rawStr.toLowerCase() || (cleanRaw && cleanStringForMatch(ot) === cleanRaw));
+    });
+    if (exactIdx !== -1) return exactIdx === optIndex;
+  }
   const list = parseAnswerList(userAns);
   if (list.length === 0) return false;
   const charCode = String.fromCharCode(65 + optIndex);
@@ -2136,6 +2149,16 @@ export function isOptionCorrect(correctAns: any, optKey: string, optIndex: numbe
     if (targetOpt && typeof targetOpt === 'object' && (targetOpt.isCorrect === true || targetOpt.correct === true)) {
       return true;
     }
+  }
+
+  const rawStr = typeof correctAns === 'string' ? correctAns.trim() : '';
+  if (rawStr && allOptions && Array.isArray(allOptions) && allOptions.length > 0) {
+    const cleanRaw = cleanStringForMatch(rawStr);
+    const exactIdx = allOptions.findIndex(o => {
+      const ot = getRawOptionText(o);
+      return ot && (ot.trim().toLowerCase() === rawStr.toLowerCase() || (cleanRaw && cleanStringForMatch(ot) === cleanRaw));
+    });
+    if (exactIdx !== -1) return exactIdx === optIndex;
   }
 
   const list = parseAnswerList(correctAns);
