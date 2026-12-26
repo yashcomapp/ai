@@ -88,23 +88,14 @@ export default function ParentLearningClient() {
   const [practiceSubFilter, setPracticeSubFilter] = useState<'all' | 'zero' | 'in_progress' | 'locked'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
-  // Expand / collapse hooks
-  const [expandedSubjects, toggleSubject, isSubjectExpanded, setExpandedSubjects] = useToggleSet();
+  // All subjects & chapters start collapsed by default for a clean overview
+  const [expandedSubjects, toggleSubject, isSubjectExpanded] = useToggleSet();
   const [expandedChapters, toggleChapterSet, isChapterExpanded, setExpandedChapters] = useToggleSet();
+  const [tabInitialized, setTabInitialized] = useState(false);
 
-  // Auto-expand first subject on load (keep chapters collapsed to prevent clutter)
   useEffect(() => {
-    if (data && expandedSubjects.size === 0) {
-      const firstSub = [
-        ...data.needsAttention,
-        ...data.continuePractice,
-        ...(data.revision || []),
-        ...data.mastered
-      ][0]?.subjectName;
-      if (firstSub) {
-        setExpandedSubjects(new Set([firstSub]));
-      }
-
+    if (data && !tabInitialized) {
+      setTabInitialized(true);
       // Smart tab defaulting: If focus (needsAttention) has 0 topics, switch to practice or all
       if ((data.needsAttention || []).length === 0) {
         if ((data.continuePractice || []).length > 0) {
@@ -114,7 +105,7 @@ export default function ParentLearningClient() {
         }
       }
     }
-  }, [data]);
+  }, [data, tabInitialized]);
 
   const toggleChapter = (subjName: string, chapterName: string) => {
     toggleChapterSet(`${subjName}||${chapterName}`);
@@ -469,24 +460,45 @@ export default function ParentLearningClient() {
                   <div
                     onClick={() => toggleSubject(subjName)}
                     style={{
-                      padding: '10px 14px',
+                      padding: '14px 16px',
                       display: 'flex',
                       justifyContent: 'space-between',
                       alignItems: 'center',
+                      gap: '12px',
                       cursor: 'pointer',
-                      background: 'var(--surface-2)',
-                      borderBottom: isSubjExpanded ? '1px solid var(--border)' : 'none'
+                      background: 'transparent',
+                      borderBottom: isSubjExpanded ? '1px solid var(--border-light)' : 'none'
                     }}
                   >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '15px' }}>📖</span>
-                      <span style={{ fontWeight: 800, fontSize: '13.5px', color: 'var(--text)' }}>{subjName}</span>
-                      <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>({allSubjTopics.length} topics)</span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0, flex: 1 }}>
+                      <svg width="46" height="46" viewBox="0 0 46 46" style={{ flexShrink: 0 }}>
+                        <circle cx="23" cy="23" r="19" fill="none" stroke="rgba(255,255,255,0.10)" strokeWidth="4.5" />
+                        <circle
+                          cx="23"
+                          cy="23"
+                          r="19"
+                          fill="none"
+                          stroke={subjectMastery >= 75 ? '#5fa07b' : subjectMastery >= 40 ? '#c29b57' : '#5d8aa8'}
+                          strokeWidth="4.5"
+                          strokeDasharray={2 * Math.PI * 19}
+                          strokeDashoffset={(2 * Math.PI * 19) * (1 - Math.max(0, Math.min(100, subjectMastery)) / 100)}
+                          strokeLinecap="round"
+                          transform="rotate(-90 23 23)"
+                        />
+                        <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill="#d6dde8" fontSize="11.5" fontWeight="600">
+                          {Math.round(subjectMastery)}%
+                        </text>
+                      </svg>
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ fontWeight: 600, fontSize: '14.5px', color: 'var(--text-white)', lineHeight: 1.25 }}>
+                          {subjName}
+                        </div>
+                        <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                          {allSubjTopics.length} topics · {chapters.size} chapter{chapters.size === 1 ? '' : 's'}
+                        </div>
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--text)' }}>{Math.round(subjectMastery)}%</span>
-                      <span style={{ fontSize: '10px', color: 'var(--text-muted)', transform: isSubjExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }}>▼</span>
-                    </div>
+                    <span style={{ fontSize: '11px', color: 'var(--text-muted)', transform: isSubjExpanded ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s', flexShrink: 0 }}>▾</span>
                   </div>
 
                   {isSubjExpanded && (
