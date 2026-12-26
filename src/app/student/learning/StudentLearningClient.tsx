@@ -533,90 +533,59 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
         {/* Syllabus Accordion Lists */}
         {!loading && (
           <>
-            {/* Calm Matte Obsidian Recommended Next Step Card */}
+            {/* Sleek 1-Row Matte Obsidian Recommended Next Step */}
             {activeTab === 'needsAttention' && data?.needsAttention && data.needsAttention.length > 0 && !searchTerm && (() => {
               const topTopic = data.needsAttention[0];
               const targetUrl = `/student/topic?topicCode=${encodeURIComponent(topTopic.topicCode)}&category=needsAttention`;
               const accuracy = Math.round(topTopic.mastery || 0);
               return (
-                <div style={{
-                  marginBottom: '12px',
-                  padding: '16px 18px',
-                  background: 'var(--yc-terra-bg)',
-                  border: '1px solid rgba(196, 126, 110, 0.22)',
-                  borderRadius: '22px',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: '12px',
-                  flexWrap: 'wrap'
-                }}>
-                  <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-                    <div style={{ fontSize: '11.5px', fontWeight: 600, color: '#c47e6e', letterSpacing: '0.2px' }}>
-                      Recommended next step
+                <div
+                  onClick={() => router.push(targetUrl)}
+                  style={{
+                    marginBottom: '12px',
+                    padding: '13px 16px',
+                    background: 'var(--yc-terra-bg)',
+                    border: '1px solid rgba(196, 126, 110, 0.22)',
+                    borderRadius: '22px',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '12px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '11px', fontWeight: 600, color: '#c47e6e', marginBottom: '2px' }}>
+                      Next step{accuracy > 0 ? ` · ${accuracy}%` : ''}
                     </div>
-                    <div style={{ fontSize: '15.5px', fontWeight: 600, color: '#dfd0cb', marginTop: '3px', lineHeight: 1.25 }}>
+                    <div style={{
+                      fontSize: '14.5px',
+                      fontWeight: 600,
+                      color: '#dfd0cb',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}>
                       {topTopic.topicName || topTopic.topicCode}
                     </div>
-                    <div style={{ fontSize: '12px', color: '#a8918a', marginTop: '3px' }}>
-                      {accuracy > 0
-                        ? `${accuracy}% accuracy · Complete 1 set to improve`
-                        : 'Start with 1 quick set (6 Qs)'}
-                    </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => router.push(targetUrl)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '8px',
-                      fontWeight: 600,
-                      fontSize: '13px',
-                      padding: '9px 16px',
-                      borderRadius: '999px',
-                      border: 'none',
-                      background: '#c6cedb',
-                      color: '#14171e',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap'
-                    }}
-                  >
-                    <span>Start practice</span>
-                    <span>↗</span>
-                  </button>
+                  <span style={{
+                    width: '38px',
+                    height: '38px',
+                    borderRadius: '50%',
+                    background: '#c6cedb',
+                    color: '#14171e',
+                    display: 'grid',
+                    placeItems: 'center',
+                    fontSize: '16px',
+                    fontWeight: 600,
+                    flexShrink: 0,
+                  }}>
+                    ↗
+                  </span>
                 </div>
               );
             })()}
-
-            {/* Dynamic Subject Filter Pills */}
-            {sortedSubjects.length > 1 && (
-              <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px', marginBottom: '10px' }}>
-                {['all', ...sortedSubjects].map((subj) => {
-                  const on = selectedSubject === subj;
-                  return (
-                    <button
-                      key={subj}
-                      type="button"
-                      onClick={() => setSelectedSubject(subj)}
-                      style={{
-                        padding: '7px 14px',
-                        borderRadius: '999px',
-                        fontSize: '12.5px',
-                        fontWeight: 600,
-                        whiteSpace: 'nowrap',
-                        cursor: 'pointer',
-                        border: on ? '1px solid rgba(255,255,255,0.14)' : '1px solid var(--border)',
-                        background: on ? 'var(--yc-nav-active-bg)' : 'var(--surface)',
-                        color: on ? 'var(--text-white)' : 'var(--text-muted)',
-                      }}
-                    >
-                      {subj === 'all' ? 'All Subjects' : subj}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
 
           <div id="student-learning-pathway">
             {sortedSubjects.length === 0 ? (

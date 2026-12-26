@@ -222,90 +222,50 @@ export const LearningPracticeFilterBar: React.FC<LearningPracticeFilterBarProps>
   onSelectFilter,
   breakdown
 }) => {
+  // Hide filter strip when there are fewer than 2 non-empty buckets (eliminates duplicate counts like "All 211 · Zero 211")
+  const nonEmptyBuckets = [breakdown.zero > 0, breakdown.inProgress > 0, breakdown.locked > 0].filter(Boolean).length;
+  if (nonEmptyBuckets < 2 && activeFilter === 'all') return null;
+
+  const pills: { key: PracticeSubFilter; label: string; count: number; accent: string }[] = [
+    { key: 'all', label: 'All', count: breakdown.total, accent: 'var(--text-white)' },
+    ...(breakdown.zero > 0 ? [{ key: 'zero' as const, label: 'Not started', count: breakdown.zero, accent: '#c47e6e' }] : []),
+    ...(breakdown.inProgress > 0 ? [{ key: 'in_progress' as const, label: 'In progress', count: breakdown.inProgress, accent: '#c29b57' }] : []),
+    ...(breakdown.locked > 0 ? [{ key: 'locked' as const, label: 'Locked', count: breakdown.locked, accent: 'var(--text-2)' }] : []),
+  ];
+
   return (
     <div style={{
       display: 'flex',
       gap: '6px',
-      marginBottom: '12px',
+      marginBottom: '10px',
       flexWrap: 'nowrap',
       overflowX: 'auto',
       alignItems: 'center',
-      paddingBottom: '4px',
-      WebkitOverflowScrolling: 'touch'
+      WebkitOverflowScrolling: 'touch',
     }}>
-      <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text-muted)', textTransform: 'uppercase', marginRight: '2px', whiteSpace: 'nowrap' }}>
-        Filter:
-      </span>
-      <button
-        type="button"
-        onClick={() => onSelectFilter('all')}
-        style={{
-          padding: '3px 9px',
-          borderRadius: '20px',
-          fontSize: '11px',
-          fontWeight: 700,
-          whiteSpace: 'nowrap',
-          border: '1px solid ' + (activeFilter === 'all' ? 'var(--accent)' : 'var(--border-light)'),
-          background: activeFilter === 'all' ? 'var(--accent)' : 'var(--bg-soft)',
-          color: activeFilter === 'all' ? '#ffffff' : 'var(--text-muted)',
-          cursor: 'pointer'
-        }}
-      >
-        All Practice ({breakdown.total})
-      </button>
-      <button
-        type="button"
-        onClick={() => onSelectFilter('zero')}
-        style={{
-          padding: '3px 9px',
-          borderRadius: '20px',
-          fontSize: '11px',
-          fontWeight: 800,
-          whiteSpace: 'nowrap',
-          border: '1px solid ' + (activeFilter === 'zero' ? '#e07070' : 'var(--border-light)'),
-          background: activeFilter === 'zero' ? 'rgba(239, 68, 68, 0.18)' : 'var(--bg-soft)',
-          color: activeFilter === 'zero' ? '#e07070' : 'var(--text-muted)',
-          cursor: 'pointer'
-        }}
-      >
-        🔴 Zero Practice ({breakdown.zero})
-      </button>
-      <button
-        type="button"
-        onClick={() => onSelectFilter('in_progress')}
-        style={{
-          padding: '3px 9px',
-          borderRadius: '20px',
-          fontSize: '11px',
-          fontWeight: 700,
-          whiteSpace: 'nowrap',
-          border: '1px solid ' + (activeFilter === 'in_progress' ? '#c98d28' : 'var(--border-light)'),
-          background: activeFilter === 'in_progress' ? 'rgba(245, 158, 11, 0.18)' : 'var(--bg-soft)',
-          color: activeFilter === 'in_progress' ? '#c98d28' : 'var(--text-muted)',
-          cursor: 'pointer'
-        }}
-      >
-        🟡 In Progress ({breakdown.inProgress})
-      </button>
-      {breakdown.locked > 0 && (
-        <button
-          type="button"
-          onClick={() => onSelectFilter('locked')}
-          style={{
-            padding: '3px 9px',
-            borderRadius: '20px',
-            fontSize: '11px',
-            fontWeight: 700,
-            whiteSpace: 'nowrap',
-            border: '1px solid ' + (activeFilter === 'locked' ? '#94a3b8' : 'var(--border-light)'),
-            background: activeFilter === 'locked' ? 'rgba(148, 163, 184, 0.25)' : 'var(--bg-soft)',
-            color: activeFilter === 'locked' ? 'var(--text)' : 'var(--text-muted)',
-            cursor: 'pointer'
-          }}
-        >
-          🔒 Quota Locked ({breakdown.locked})
-        </button>
-      )}
+      {pills.map((pill) => {
+        const on = activeFilter === pill.key;
+        return (
+          <button
+            key={pill.key}
+            type="button"
+            onClick={() => onSelectFilter(pill.key)}
+            style={{
+              padding: '6px 12px',
+              borderRadius: '999px',
+              fontSize: '12px',
+              fontWeight: 600,
+              whiteSpace: 'nowrap',
+              border: on ? '1px solid rgba(255,255,255,0.14)' : '1px solid var(--border)',
+              background: on ? 'var(--yc-nav-active-bg)' : 'var(--surface)',
+              color: on ? pill.accent : 'var(--text-muted)',
+              cursor: 'pointer',
+            }}
+          >
+            {pill.label} ({pill.count})
+          </button>
+        );
+      })}
     </div>
   );
 });
