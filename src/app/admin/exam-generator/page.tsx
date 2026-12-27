@@ -125,6 +125,16 @@ const CANONICAL_EXAM_PRESETS: Template[] = [
     isFixedDuration: true
   },
   {
+    id: 'board_practice_q1',
+    name: 'Board Practice (Q1) — All Chapter Questions (+1/0 Marks)',
+    totalQuestions: 999,
+    duration: 30,
+    positiveMarks: 1,
+    negativeMarks: 0,
+    difficulty: { easy: 30, medium: 50, hard: 20 },
+    examCategory: 'board_practice'
+  },
+  {
     id: 'custom_blueprint',
     name: 'Custom Blueprint (Configure Qs, Types & Time)',
     totalQuestions: 30,
@@ -964,7 +974,10 @@ export default function AdminExamGeneratorPage() {
       // Calculate total topic question targets based on topic weightages
       const topicQuestionTargets = distributeCountsByWeight(effectiveTotalQs, selectedTopics, topicWeights, topicWeightMode, getTopicKey);
 
-      if (!normalizedTypeCounts) {
+      // Board Practice (Q1) Mode: include ALL distinct Board Practice Q1 questions from the selected chapter(s)
+      if (examCategory === 'board_practice') {
+        pickDistinctIntoSelected(candidatePool, candidatePool.length);
+      } else if (!normalizedTypeCounts) {
         // Flexible Pool Mode: Fill up each topic's target quota from available questions in that topic
         selectedTopics.forEach(t => {
           const tKey = getTopicKey(t);

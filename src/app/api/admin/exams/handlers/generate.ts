@@ -222,12 +222,18 @@ export async function GET(req: NextRequest) {
                          usedInExamsSet.has(String(q.questionCode || '').trim());
           const unusedMatch = !isUsed;
           // Strict Category / Vault Isolation SSOT:
-          // 'exam' / 'standard' tests ONLY pull from 'exam' vault
-          // 'practice' tests ONLY pull from 'practice' vault
-          // 'foundation' / 'mock' tests source ONLY hard / higher-order questions from BOTH 'exam' and 'practice' pools
+          // 'board_practice' tests ONLY pull from 'exam' vault AND boardPractice === true
+          // 'exam' / 'standard' tests ONLY pull from 'exam' vault (excluding boardPractice === true)
+          // 'practice' tests ONLY pull from 'practice' vault (excluding boardPractice === true)
+          // 'foundation' / 'mock' tests source ONLY hard / higher-order questions (excluding boardPractice === true)
           const normCat = String(examCategory || '').trim().toLowerCase();
+          const isBoardPracticeQ = q.boardPractice === true;
           let categoryMatch = false;
-          if (normCat === 'foundation' || normCat === 'mock') {
+          if (normCat === 'board_practice') {
+            categoryMatch = isQuestionInVault(q, 'exam') && isBoardPracticeQ;
+          } else if (isBoardPracticeQ) {
+            categoryMatch = false;
+          } else if (normCat === 'foundation' || normCat === 'mock') {
             const qDiff = String(q.difficulty || '').trim().toLowerCase();
             const qBloom = String(q.bloomLevel || '').trim().toLowerCase();
             const isHigherOrderBloom = ['analyze', 'analyse', 'evaluate', 'create'].includes(qBloom);
