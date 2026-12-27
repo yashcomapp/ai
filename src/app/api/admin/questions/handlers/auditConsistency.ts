@@ -211,7 +211,7 @@ export function evaluateQuestionConsistency(q: any, docId: string): ConsistencyA
       .map(m => m[1].replace(/<[^>]+>/g, '').trim())
       .filter(Boolean);
 
-    const leakedId = svgTextNodes.find(t => /#\d{2,}\b/.test(t));
+    const leakedId = svgTextNodes.find(t => /(?<!&)#\d{2,}\b/.test(t));
     if (leakedId) {
       return {
         docId,
