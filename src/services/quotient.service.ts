@@ -16,6 +16,7 @@ import {
   ScoreResult 
 } from '@/types/quotient.types';
 import { evaluateSessionSincerity } from '@/lib/practiceTimeUtils';
+import { computeRollingTeacherSQ } from '@/lib/parentLoop';
 import { isDemoUser, getRequiredConfidence } from '@/lib/studentDb';
 import {
   calculateUnifiedMetrics,
@@ -1075,26 +1076,46 @@ export class QuotientService {
       ? Math.round((uniqueConductedAttemptedCount / conductedExams.length) * 100)
       : 100;
 
-    // Academic Pillar Weights (Classroom observations completely removed per pedagogical SSOT):
-    // Exam Performance: 30%, Topic Mastery: 30%, Practice Efforts: 25%, Practice Quality: 15%
+    // Canonical Student Quotient (SQ) Pillars — Single Source of Truth:
+    // - Exam Performance (factors in exam absenteeism via attendanceRate): 30%
+    // - Topic Mastery (4-tier Exam-Verified): 30%
+    // - Practice Efforts: 25%
+    // - Practice Quality / Sincerity: 15%
+    // - Teacher Observation (rolling 30d live class tags via computeRollingTeacherSQ): 15% when tags exist
     const hasConductedExams = conductedExams.length > 0;
+    const examScoreWithAttendance = hasConductedExams
+      ? Math.round((unifiedMetrics.averageMarks * attendanceRate) / 100)
+      : unifiedMetrics.averageMarks;
+    const teacherObsInfo = computeRollingTeacherSQ(
+      (filteredObservations || []).map((o: any) => ({
+        sentiment: o.sentiment,
+        weight: typeof o.weight === 'number' ? o.weight : undefined,
+      }))
+    );
+    const hasTeacherObs = teacherObsInfo.teacher70 !== null;
+    const teacherObsScore100 = hasTeacherObs
+      ? Math.max(0, Math.min(100, Math.round((teacherObsInfo.teacher70! / 70) * 100)))
+      : 0;
+
     const examWeight = hasConductedExams ? 0.30 : 0.00;
     const healthWeight = hasConductedExams ? 0.30 : 0.45;
     const practiceWeight = hasConductedExams ? 0.25 : 0.35;
     const qualityWeight = hasConductedExams ? 0.15 : 0.20;
+    const teacherObsWeight = hasTeacherObs ? 0.15 : 0.00;
 
     const components: QuotientComponentResult[] = [
       {
         parameterId: 'exam',
-        parameterName: 'Exam Performance',
-        score: unifiedMetrics.averageMarks,
+        parameterName: 'Exam Performance & Attendance',
+        score: examScoreWithAttendance,
         weight: examWeight,
-        contribution: Math.round(unifiedMetrics.averageMarks * examWeight * 10) / 10,
+        contribution: Math.round(examScoreWithAttendance * examWeight * 10) / 10,
         details: {
           totalAssigned: conductedExams.length,
           completed: uniqueConductedAttemptedCount,
           absent: absentExamsCount,
           attendanceRate,
+          rawExamAvg: unifiedMetrics.averageMarks,
           objectiveAvg: unifiedMetrics.objectiveAvg,
           subjectiveAvg: unifiedMetrics.subjectiveAvg
         }
@@ -1146,6 +1167,19 @@ export class QuotientService {
           masteryRatio: unifiedMetrics.totalTopicsCount > 0
             ? Math.round((unifiedMetrics.masteredTopicsCount / unifiedMetrics.totalTopicsCount) * 100)
             : 0
+        }
+      },
+      {
+        parameterId: 'teacherObservation',
+        parameterName: 'Teacher Observation',
+        score: teacherObsScore100,
+        weight: teacherObsWeight,
+        contribution: Math.round(teacherObsScore100 * teacherObsWeight * 10) / 10,
+        details: {
+          tagCount: teacherObsInfo.tagCount,
+          positiveCount: teacherObsInfo.positiveCount,
+          attentionCount: teacherObsInfo.attentionCount,
+          rawTeacher70: teacherObsInfo.teacher70
         }
       },
       {

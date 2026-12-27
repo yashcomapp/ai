@@ -6,8 +6,7 @@ import { QuotientService } from '@/services/quotient.service';
 import { ReportCacheManager } from '@/lib/reportCache';
 import {
   getParentCheckInWindowState,
-  computeRollingTeacherSQ,
-  computeStudentQuotient4060,
+  getQuotientTier,
   computeWeightedExamAttendance,
   computeParentQuotient,
   buildHinglishCoachingPrompt,
@@ -355,22 +354,24 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
     ? overrideData.teacherPQ
     : (typeof overrideData?.teacherPQ50 === 'number' ? Math.round((overrideData.teacherPQ50 * 70) / 50) : null);
 
-  const systemSQ100 = Number(sqResult?.overallQuotient ?? 0);
-  const teacherSQInfo = computeRollingTeacherSQ(allNotes30d);
+  const systemSQ100 = Math.max(0, Math.min(100, Math.round(Number(sqResult?.overallQuotient ?? 0))));
+  const sqTier = getQuotientTier(systemSQ100, 'sq');
   const sqExamDetail = weightedExamAtt.totalConducted > 0
-    ? `Exams: ${weightedExamAtt.weightedPct}% weighted (${weightedExamAtt.totalAttempted}/${weightedExamAtt.totalConducted}${weightedExamAtt.totalMissed > 0 ? `, ${weightedExamAtt.totalMissed} missed` : ''})`
+    ? `Exams: ${weightedExamAtt.weightedPct}% (${weightedExamAtt.totalAttempted}/${weightedExamAtt.totalConducted}${weightedExamAtt.totalMissed > 0 ? `, ${weightedExamAtt.totalMissed} missed` : ''})`
     : undefined;
-  const sqBaseDetail = manualSQ70 !== null
-    ? (overrideData?.teacherSQNote ? String(overrideData.teacherSQNote) : 'Teacher manual rating')
-    : (teacherSQInfo.tagCount > 0 ? `${teacherSQInfo.tagCount} class notes (30d)` : undefined);
-  const sq = computeStudentQuotient4060({
-    systemScore100: systemSQ100,
-    teacherScore70: manualSQ70 !== null ? manualSQ70 : teacherSQInfo.teacher70,
-    conductedExamsCount: weightedExamAtt.totalConducted,
-    attemptedExamsCount: weightedExamAtt.totalAttempted,
-    weightedAttendanceRatio: weightedExamAtt.weightedRatio,
-    detailLine: [sqExamDetail, sqBaseDetail].filter(Boolean).join(' · ') || undefined,
-  });
+  const sqObsComp = (sqResult?.components || []).find((c: any) => c.parameterId === 'teacherObservation');
+  const sqObsCount = Number(sqObsComp?.details?.tagCount || 0);
+  const sqObsDetail = sqObsCount > 0 ? `${sqObsCount} class notes (30d)` : undefined;
+  // Single Source of Truth SQ: read directly from canonical QuotientService (duplicate 40/60 SQ formula retired)
+  const sq = {
+    total: systemSQ100,
+    system30: Math.round(systemSQ100 * 0.3),
+    teacher70: sqObsComp?.details?.rawTeacher70 ?? null,
+    teacherPending: sqObsCount === 0,
+    tierLabel: sqTier.label,
+    tierColor: sqTier.color,
+    detailLine: [sqExamDetail, sqObsDetail].filter(Boolean).join(' · ') || undefined,
+  };
 
   const hasTeacherPQHistory = noteDaysSet.size > 0 || hasTeacherAckAny || teacherFollowupPositive > 0 || teacherFollowupNegative > 0;
   const pq = computeParentQuotient({

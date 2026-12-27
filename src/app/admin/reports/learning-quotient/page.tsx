@@ -12,7 +12,7 @@ import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/comm
 const BATCH_LQ_FIELDS: WhatsAppFieldOption[] = [
   { key: 'kpiSummary', label: 'KPI Summary Cards', description: 'Students count, Batch Avg LQ, Highest LQ, Exam Avg, Practice Avg' },
   { key: 'rank', label: 'Rank', description: 'Student rank in batch' },
-  { key: 'lqScore', label: 'LQ Score', description: 'Overall Learning Quotient %' },
+  { key: 'lqScore', label: 'SQ Score', description: 'Overall Student Quotient %' },
   { key: 'examAvg', label: 'Exam Avg', description: 'Objective & subjective exam average' },
   { key: 'mastery', label: 'Mastery %', description: 'Topic mastery & retention score' },
   { key: 'efforts', label: 'Efforts %', description: 'Practice efforts & coverage' },
@@ -21,7 +21,7 @@ const BATCH_LQ_FIELDS: WhatsAppFieldOption[] = [
 ];
 
 const STUDENT_LQ_BROADCAST_FIELDS: WhatsAppFieldOption[] = [
-  { key: 'overallLq', label: 'Overall Learning Quotient (LQ)', description: 'Composite score & performance tier' },
+  { key: 'overallLq', label: 'Overall Student Quotient (SQ)', description: 'Composite score & performance tier' },
   { key: 'examAvg', label: '1. Exam Average & Attendance', description: 'Exam score, attendance rate, missed tests' },
   { key: 'practiceEfforts', label: '2. Practice Efforts & Topic Mastery', description: 'Assigned/mastered topics & questions solved' },
   { key: 'practiceQuality', label: '3. Practice Quality & Accuracy', description: 'Solution accuracy & pacing sincerity' },
@@ -280,7 +280,7 @@ export default function LearningQuotientReportPage() {
       `1. Examination Performance: ${examText}`,
       `2. Study & Reading Habits: ${readingText}`,
       `3. Practice & Concept Mastery: ${practiceText}`,
-      `4. Practice Quality & Precision: ${qualityText}\n\n   👉 *Overall Learning Quotient (LQ): ${lq}/100*`,
+      `4. Practice Quality & Precision: ${qualityText}\n\n   👉 *Overall Student Quotient (SQ): ${lq}/100*`,
       `5. Educator's Guidance for Parents: ${adviceText}`
     ];
 
@@ -336,13 +336,13 @@ export default function LearningQuotientReportPage() {
 
     const sections: string[] = [
       `*📚 YASHCOM FOUNDATION 📚*`,
-      `*🌟 ${durationLabel} Academic Review & Learning Quotient (LQ) 🌟*`,
+      `*🌟 ${durationLabel} Academic Review & Student Quotient (SQ) 🌟*`,
       `=========================`,
-      `Dear Parents,\n\nAcademic & Learning Quotient (LQ) summary for *${studentName}* (*${reportPeriod}*):`
+      `Dear Parents,\n\nAcademic & Student Quotient (SQ) summary for *${studentName}* (*${reportPeriod}*):`
     ];
 
     if (hasField('overallLq')) {
-      sections.push(`\n📈 *OVERALL LEARNING QUOTIENT (LQ)*\n👉 *${lq} / 100* (${tierName})`);
+      sections.push(`\n📈 *OVERALL STUDENT QUOTIENT (SQ)*\n👉 *${lq} / 100* (${tierName})`);
     }
 
     const pillarLines: string[] = [];
@@ -473,7 +473,7 @@ export default function LearningQuotientReportPage() {
     setFieldModalConfig({
       isOpen: true,
       title: onlyDownload ? 'Select Fields for PNG Card' : 'Select Fields for WhatsApp Card',
-      subtitle: 'Choose which sections to include on the student Learning Quotient card.',
+      subtitle: 'Choose which sections to include on the student Student Quotient card.',
       fields: STUDENT_LQ_BROADCAST_FIELDS,
       storageKey: 'los_wa_fields_student_lq',
       confirmLabel: onlyDownload ? 'Download PNG Card' : 'Export WhatsApp Card',
@@ -721,7 +721,7 @@ export default function LearningQuotientReportPage() {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', background: 'var(--bg)' }}>
         <div className="loading" style={{ display: 'block' }}>
-          <div className="spinner"></div> Loading Learning Quotient scorecard...
+          <div className="spinner"></div> Loading Student Quotient scorecard...
         </div>
       </div>
     );
@@ -885,7 +885,7 @@ export default function LearningQuotientReportPage() {
               {loading && sortedStudents.length === 0 ? (
                 <tr>
                   <td colSpan={7} style={{ textAlign: 'center', padding: '40px 0', color: 'var(--text-muted)', fontSize: '12px' }}>
-                    ⏳ Loading Learning Quotient profiles...
+                    ⏳ Loading Student Quotient profiles...
                   </td>
                 </tr>
               ) : reportError && sortedStudents.length === 0 ? (
