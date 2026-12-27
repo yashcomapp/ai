@@ -43,6 +43,8 @@ import { getDateKeyIST } from '@/lib/dateUtils';
 export const MASTERY_THRESHOLDS = {
   MASTERED_MIN: 90,
   MASTERED_MASTERY: 90, // Alias for backward compatibility
+  EXAM_VERIFIED_MIN: 80, // Proctored exam accuracy required to unlock Exam-Verified Mastered
+  EXAM_FOCUS_MAX: 49.99, // Proctored exam accuracy below 50% flags Focus (needsAttention)
   PRACTICING_MIN: 50,
   NEEDS_ATTENTION_MAX: 49.99,
   SPRINT_MIN: 70
@@ -302,6 +304,7 @@ export interface ClassifyAssignedTopicsInput {
   syllabusTopicsMap?: Map<string, any>;
   absentTopicCodes?: Set<string>;
   practiceReviews?: Array<any>;
+  objectiveReviews?: Array<any>;
   srsEnabled?: boolean;
   isTimeWindowed?: boolean;
 }
@@ -322,9 +325,14 @@ export interface ClassifiedTopicItem {
   questionsPerSet?: number;
   topicClassification: string;
   targetQuestions: number;
-  state: 'mastered' | 'practicing' | 'needsAttention';
+  state: 'mastered' | 'practiceReady' | 'practicing' | 'needsAttention';
   isUnattempted: boolean;
   isAbsentExam: boolean;
+  isPracticeReady?: boolean;
+  examAccuracy?: number | null;
+  examCorrect?: number;
+  examWrong?: number;
+  examTotal?: number;
   topicMasteryProgress: number;
   priorityScore: number;
   attempts: number;
@@ -342,9 +350,11 @@ export interface ClassifiedTopicItem {
 export interface ClassifyAssignedTopicsResult {
   topics: ClassifiedTopicItem[];
   mastered: ClassifiedTopicItem[];
+  practiceReady: ClassifiedTopicItem[];
   practicing: ClassifiedTopicItem[];
   needsAttention: ClassifiedTopicItem[];
   masteredCount: number;
+  practiceReadyCount: number;
   practicingCount: number;
   needsAttentionCount: number;
   unattemptedCount: number;
@@ -381,9 +391,29 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
     syllabusTopicsMap = new Map(),
     absentTopicCodes = new Set(),
     practiceReviews = [],
+    objectiveReviews = [],
     srsEnabled = false,
     isTimeWindowed = false
   } = input;
+
+  // 0. Index real proctored exam accuracy per topicCode from objectiveReviews.questionDetails
+  const rawExamStatsMap = new Map<string, { c: number; w: number; t: number }>();
+  (objectiveReviews || []).forEach((rev: any) => {
+    if (!rev || rev.examType === 'practice' || rev.type === 'practice' || rev.isPractice === true) return;
+    if (rev.examType === 'entrance' || rev.type === 'entrance' || rev.isEntrance === true || rev.examCategory === 'entrance') return;
+    const details = Array.isArray(rev.questionDetails) ? rev.questionDetails : [];
+    details.forEach((qd: any) => {
+      if (!qd || qd.isDisputed) return;
+      const rawTc = qd.topicCode || (qd.questionCode ? deriveTopicCodeFromQuestionCode(String(qd.questionCode)) : '');
+      const tc = rawTc ? normalizeTopicCode(String(rawTc).trim()) : '';
+      if (!tc) return;
+      const cur = rawExamStatsMap.get(tc) || { c: 0, w: 0, t: 0 };
+      cur.t += 1;
+      if (qd.isCorrect) cur.c += 1;
+      else cur.w += 1;
+      rawExamStatsMap.set(tc, cur);
+    });
+  });
 
   // 1. Index student's mastery records by canonical topicCode
   const masteryMap = new Map<string, any>();
@@ -430,6 +460,7 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
   });
 
   const mastered: ClassifiedTopicItem[] = [];
+  const practiceReady: ClassifiedTopicItem[] = [];
   const practicing: ClassifiedTopicItem[] = [];
   const needsAttention: ClassifiedTopicItem[] = [];
   const allClassified: ClassifiedTopicItem[] = [];
@@ -537,23 +568,34 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
 
     const retentionFactor = srsEnabled ? (0.70 + 0.30 * (retention / 100)) : 1.0;
 
-    let state: 'mastered' | 'practicing' | 'needsAttention';
+    // Aggregate real proctored exam stats for this topic (exact + child subtopics)
+    let examCorrect = 0;
+    let examWrong = 0;
+    let examTotal = 0;
+    rawExamStatsMap.forEach((st, k) => {
+      if (k === tCode || k.startsWith(tCode + '.')) {
+        examCorrect += st.c;
+        examWrong += st.w;
+        examTotal += st.t;
+      }
+    });
+    const examAccuracy = examTotal > 0 ? Math.round((examCorrect / examTotal) * 100) : null;
+
+    let state: 'mastered' | 'practiceReady' | 'practicing' | 'needsAttention';
     let topicMasteryProgress = 0;
 
-    // 1. Standard Certified Mastery: Mastery >= 90% and Confidence >= reqConf (12/18/24/30)
+    // 1. Standard Certified Mastery (Practice/Confidence criteria)
     const isStandardMastered = mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && confidence >= reqConf;
 
-    // 2. Practice Quota Mastery: If student completed their assigned practice sets (or >= reqConf practice questions)
-    // with mastery >= 90%, they are certified Mastered!
+    // 2. Practice Quota Mastery: completed assigned practice sets (or >= reqConf Qs) with mastery >= 90%
     const isQuotaMastered = Boolean((practiceCount >= setsReq || practiceQuestionsAttempted >= reqConf) && mastery >= MASTERY_THRESHOLDS.MASTERED_MIN);
 
-    // 3. Exam Merit Grace: For fence-sitters (80% <= mastery < 90%) after completing setsReq practice sets,
-    // if they had strong proctored exam performance (>= 90%), award Exam Merit Grace and promote to Mastered!
+    // 3. Exam Merit Grace: 80-89% mastery promoted ONLY when actual proctored exam accuracy >= 90%
     const examQuestions = Number(mData?.examQuestionsAttempted || 0);
     const lastScore = Number(mData?.lastScore || 0);
-    // Strict SSOT: do NOT compare total questionsCorrect (exam + practice) against examQuestions;
-    // only an actual strong proctored exam score (>= 90%) qualifies for Exam Merit Grace.
-    const hasStrongExam = examQuestions > 0 ? lastScore >= 90 : (mastery >= 90);
+    const hasStrongExam = examTotal > 0
+      ? (examAccuracy !== null && examAccuracy >= 90)
+      : (examQuestions > 0 ? lastScore >= 90 : false);
     const isExamMeritGrace = Boolean(
       (practiceCount >= setsReq || practiceQuestionsAttempted >= reqConf) &&
       mastery >= 80 &&
@@ -561,32 +603,55 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
       hasStrongExam
     );
 
-    const isCertifiedMastered = isStandardMastered || isQuotaMastered || isExamMeritGrace;
+    const meetsPracticeBar = isStandardMastered || isQuotaMastered || isExamMeritGrace;
+
+    // 4-Tier Exam-Verified Classification:
+    // - Mastered (Green): Practice bar met AND (examAccuracy >= 80% when exam data exists)
+    // - Ready (Blue): Practice bar met, awaiting exam verification (no exam yet OR exam 50-79%)
+    // - Practice (Yellow): Building foundation (50-89% mastery)
+    // - Focus (Red): Unattempted, <50% mastery, OR proctored exam <50%
+    const isExamVerifiedMastered = meetsPracticeBar && examTotal > 0 && examAccuracy !== null && examAccuracy >= MASTERY_THRESHOLDS.EXAM_VERIFIED_MIN;
+    const isPracticeReady = meetsPracticeBar && !isExamVerifiedMastered && (examTotal === 0 || (examAccuracy !== null && examAccuracy >= MASTERY_THRESHOLDS.PRACTICING_MIN));
 
     // 4. Precision Sprint Eligibility (SSOT helper shared with practice API gate):
     const isSprintEligible = isTopicSprintEligible({
-      isCertifiedMastered,
+      isCertifiedMastered: isExamVerifiedMastered,
       practiceCount,
       mastery,
       setsRequired: setsReq,
     });
 
     if (!mData) {
-      // Unattempted in the assigned syllabus -> strictly Needs Attention (0% score)
+      // Unattempted in the assigned syllabus -> strictly Focus / Needs Attention (0% score)
       state = 'needsAttention';
       topicMasteryProgress = 0;
       unattemptedCount++;
-    } else if (isCertifiedMastered) {
+    } else if (isExamVerifiedMastered) {
       state = 'mastered';
       topicMasteryProgress = Math.max(mastery, 90);
+    } else if (examTotal >= 3 && examAccuracy !== null && examAccuracy < MASTERY_THRESHOLDS.PRACTICING_MIN) {
+      // Real proctored exam score < 50% overrides practice inflation -> Focus (Red)
+      state = 'needsAttention';
+      topicMasteryProgress = Math.round(examAccuracy * 0.5);
+    } else if (isPracticeReady) {
+      // Completed practice quota with high practice accuracy -> Ready (Blue)
+      state = 'practiceReady';
+      topicMasteryProgress = examAccuracy !== null
+        ? Math.round((examAccuracy * 0.7) + (Math.min(mastery, 85) * 0.3))
+        : 80;
+    } else if (meetsPracticeBar && examTotal > 0 && examAccuracy !== null && examAccuracy < MASTERY_THRESHOLDS.PRACTICING_MIN) {
+      // Even with 1-2 exam Qs missed (<50%), cannot sit in Ready/Mastered -> Focus (Red)
+      state = 'needsAttention';
+      topicMasteryProgress = Math.round(examAccuracy * 0.5);
     } else if (isAbsentExam && !hasPracticed) {
-      // Unattempted missed exam without any practice -> strictly Needs Attention
+      // Unattempted missed exam without any practice -> strictly Focus / Needs Attention
       state = 'needsAttention';
       topicMasteryProgress = 0;
     } else if (mastery >= MASTERY_THRESHOLDS.PRACTICING_MIN) {
       state = 'practicing';
       const confRatio = Math.min(1.0, Math.max(0.05, confidence / reqConf));
-      topicMasteryProgress = mastery * confRatio;
+      const baseProg = examAccuracy !== null ? Math.round((examAccuracy * 0.6) + (mastery * 0.4)) : mastery;
+      topicMasteryProgress = baseProg * confRatio;
     } else {
       state = 'needsAttention';
       topicMasteryProgress = 0;
@@ -615,6 +680,11 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
       state,
       isUnattempted: !mData,
       isAbsentExam,
+      isPracticeReady: state === 'practiceReady',
+      examAccuracy,
+      examCorrect,
+      examWrong,
+      examTotal,
       isExamMeritGrace,
       isSprintEligible,
       topicMasteryProgress,
@@ -631,6 +701,7 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
 
     allClassified.push(item);
     if (state === 'mastered') mastered.push(item);
+    else if (state === 'practiceReady') practiceReady.push(item);
     else if (state === 'practicing') practicing.push(item);
     else needsAttention.push(item);
   });
@@ -649,9 +720,11 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
   return {
     topics: allClassified,
     mastered,
+    practiceReady,
     practicing,
     needsAttention,
     masteredCount: mastered.length,
+    practiceReadyCount: practiceReady.length,
     practicingCount: practicing.length,
     needsAttentionCount: needsAttention.length,
     unattemptedCount,
@@ -727,6 +800,7 @@ export interface UnifiedMetricsResult {
   lqScore: number;
   averageRetention: number;     // Average Memory Retention Index (0-100%)
   masteredTopicsCount: number;
+  practiceReadyTopicsCount: number;
   practicingTopicsCount: number;
   needsAttentionTopicsCount: number;
   unattemptedTopicsCount: number;
@@ -867,11 +941,13 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
     syllabusTopicsMap: input.syllabusTopicsMap,
     absentTopicCodes: input.absentTopicCodes instanceof Set ? input.absentTopicCodes : new Set(input.absentTopicCodes || []),
     practiceReviews,
+    objectiveReviews,
     srsEnabled: Boolean(input.srsEnabled),
     isTimeWindowed: Boolean(input.isTimeWindowed)
   });
 
   const masteredTopicsCount = classified.masteredCount;
+  const practiceReadyTopicsCount = classified.practiceReadyCount;
   const practicingTopicsCount = classified.practicingCount;
   const needsAttentionTopicsCount = classified.needsAttentionCount;
   const unattemptedTopicsCount = classified.unattemptedCount;
@@ -915,6 +991,7 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
     lqScore,
     averageRetention,
     masteredTopicsCount,
+    practiceReadyTopicsCount,
     practicingTopicsCount,
     needsAttentionTopicsCount,
     unattemptedTopicsCount,

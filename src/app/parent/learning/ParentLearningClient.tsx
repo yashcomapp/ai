@@ -85,7 +85,7 @@ export default function ParentLearningClient() {
     { revalidateOnFocus: false, dedupingInterval: 60000 }
   );
 
-  const [activeTab, setActiveTab] = useState<'all' | 'needsAttention' | 'continuePractice' | 'mastered'>('all');
+  const [activeTab, setActiveTab] = useState<'all' | 'needsAttention' | 'continuePractice' | 'practiceReady' | 'mastered'>('all');
   const [practiceSubFilter, setPracticeSubFilter] = useState<'all' | 'zero' | 'in_progress' | 'locked'>('all');
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -118,6 +118,7 @@ export default function ParentLearningClient() {
     return [
       ...(data.needsAttention || []),
       ...(data.continuePractice || []),
+      ...(data.practiceReady || []),
       ...(data.mastered || [])
     ];
   }, [data]);
@@ -156,11 +157,13 @@ export default function ParentLearningClient() {
       list = data.needsAttention || [];
     } else if (activeTab === 'continuePractice') {
       list = data.continuePractice || [];
+    } else if (activeTab === 'practiceReady') {
+      list = data.practiceReady || [];
     } else if (activeTab === 'mastered') {
       list = data.mastered || [];
     }
 
-    if (activeTab !== 'mastered' && practiceSubFilter !== 'all') {
+    if (activeTab !== 'mastered' && activeTab !== 'practiceReady' && practiceSubFilter !== 'all') {
       list = list.filter(t => getPracticeSubFilterBucket(t) === practiceSubFilter);
     }
 
@@ -272,6 +275,7 @@ export default function ParentLearningClient() {
             {/* Streamlined Active Syllabus Coverage Status */}
             <LearningStatusBar
               masteredCount={data.counts?.masteredCount ?? (data.mastered?.length || 0)}
+              practiceReadyCount={data.counts?.practiceReadyCount ?? (data.practiceReady?.length || 0)}
               practicedCount={practicedCount}
               totalConducted={totalConductedCount}
             />
@@ -563,6 +567,14 @@ export default function ParentLearningClient() {
                                       expColor = 'var(--warning)';
                                       expText = `${practiceCount}/${setsReq} practices done (${mastery}% accuracy). On track toward Mastered.`;
                                     }
+                                  } else if (state === 'practiceReady') {
+                                    expIcon = '🔵';
+                                    expColor = '#4a8ec2';
+                                    const exAcc = (topic as any).examAccuracy;
+                                    const exTotal = (topic as any).examTotal || 0;
+                                    expText = exTotal > 0 && typeof exAcc === 'number'
+                                      ? `Practice complete (${mastery}%). Exam score: ${exAcc}% (${exTotal} Qs) — needs ≥ 80% in a proctored exam for 🟢 Mastered.`
+                                      : `Practice complete (${mastery}%). Ready to prove mastery (≥ 80%) in an upcoming proctored exam.`;
                                   } else if (state === 'mastered') {
                                     expIcon = '⭐';
                                     expColor = 'var(--success)';

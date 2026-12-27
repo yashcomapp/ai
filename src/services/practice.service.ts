@@ -658,7 +658,11 @@ export class PracticeService {
       isIntegrityGreen
     });
 
-    const isRushedSession = (totalDuration === 0 || sincerity.isSolvedTooFast);
+    // Enforce minimum deliberation threshold (~8s/Q for standard sets) so 23s repeat clicking cannot advance mastery
+    const minDeliberationSeconds = evaluations.length >= 4
+      ? Math.max(sincerity.minRealisticTimeSeconds, evaluations.length * 8)
+      : sincerity.minRealisticTimeSeconds;
+    const isRushedSession = (totalDuration === 0 || sincerity.isSolvedTooFast || totalDuration < minDeliberationSeconds);
     const isIntegrityDisqualified = suspiciousLevel === 'red' || effectiveHonestyScore < 75 || Boolean(proctoringViolationTriggered);
     const isDisqualified = isRushedSession || isIntegrityDisqualified;
 
@@ -758,56 +762,14 @@ export class PracticeService {
         updatedData.higherOrderAttemptedCount = Number(existing?.higherOrderAttemptedCount || 0);
       }
 
-      // Regular Topic Mastery System: Once a topic is mastered (>= 90% mastery AND confidence >= reqConf), it stays Mastered!
+      // Honest Mastery Tracking (NO one-way "Mastered Forever" ratchet):
+      // Track isMasteredTopic strictly for SRS review scheduling; poor scores must be allowed to drop mastery honestly.
       const existingConf = existing ? (existing.confidence || (existing as any).verifiedAttempts || 0) : 0;
       const targetReqConf = canonicalReqConf;
       const isMasteredTopic = Boolean(existing && existing.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && existingConf >= targetReqConf);
-      if (isMasteredTopic) {
-        updatedData.mastery = Math.max(updatedData.mastery, MASTERY_THRESHOLDS.MASTERED_MIN);
-      }
 
-      // Non-Degradation Ratchet Invariant:
-      // A high-performance practice session (sessionAccuracy >= 90% or sessionAccuracy >= existingMastery)
-      // must NEVER reduce a student's topic mastery!
-      if (sessionAccuracy >= MASTERY_THRESHOLDS.MASTERED_MIN || sessionAccuracy >= existingMastery) {
-        updatedData.mastery = Math.max(updatedData.mastery, existingMastery);
-      }
-
-      // Pedagogically Calibrated Practice Mastery Progression:
-      // Enforces 2-set depth (12 questions) and higher-order competence instead of easy shortcuts.
-      if (!isDisqualified && !isDisputeInflationBlocked && sessionAccuracy >= 80) {
-        let acceleratedMastery = updatedData.mastery;
-        const isSprintSession = evaluations.length === 3;
-
-        const setsReq = canonicalSetsReq;
-        const reqConf = canonicalReqConf;
-
-        if (isSprintSession) {
-          // Bonus Precision Sprint: require 3/3 (100%) and !isRushedSession to clinch Mastered
-          if (correctCount === 3) {
-            acceleratedMastery = Math.max(acceleratedMastery, MASTERY_THRESHOLDS.MASTERED_MIN);
-          }
-        } else if (sessionAccuracy >= 100) {
-          // 100% correct: Genuine remediation boost; clinch Mastered only on practiceNumber >= setsReq AND existingMastery >= 75
-          const gain = Math.max(12, Math.round((100 - existingMastery) * 0.5));
-          acceleratedMastery = Math.min(100, Math.max(updatedData.mastery, existingMastery + gain));
-          if (practiceNumber >= setsReq && existingMastery >= 75) {
-            acceleratedMastery = Math.max(acceleratedMastery, MASTERY_THRESHOLDS.MASTERED_MIN);
-          }
-        } else if (sessionAccuracy >= 80) {
-          // 80%–99%: Modest positive progression capped at 88 unless weighted mastery itself reaches >= 90 on practiceNumber >= setsReq
-          const gain = Math.max(5, Math.round((sessionAccuracy - existingMastery) * 0.35));
-          const cappedProgression = Math.min(88, existingMastery + gain);
-          if (practiceNumber >= setsReq && updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN) {
-            acceleratedMastery = Math.max(updatedData.mastery, cappedProgression);
-          } else {
-            acceleratedMastery = Math.max(Math.min(updatedData.mastery, 88), cappedProgression);
-          }
-        }
-
-        updatedData.mastery = Math.min(100, Math.max(existingMastery, acceleratedMastery));
-      }
-
+      // Re-calibrate confidence only (do NOT rewrite weightedPointsEarned from synthetic accelerated percentages,
+      // and do NOT lock mastery at >= 90% so real proctored exam failures remain visible).
       const gateSetsReq = canonicalSetsReq;
       const gateReqConf = canonicalReqConf;
 
@@ -832,13 +794,9 @@ export class PracticeService {
         updatedData.mastery = Math.min(updatedData.mastery, existingMastery);
       }
 
-      // Re-calibrate confidence & weighted points after all mastery gates
       if (!isDisqualified) {
         if (updatedData.mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && ((updatedData.practiceCount || 0) >= gateSetsReq || (updatedData.practiceQuestionsAttempted || 0) >= gateReqConf)) {
           updatedData.confidence = Math.max(updatedData.confidence || 0, gateReqConf);
-        }
-        if (updatedData.weightedPointsPossible > 0) {
-          updatedData.weightedPointsEarned = Math.round((updatedData.mastery / 100) * updatedData.weightedPointsPossible);
         }
       }
 

@@ -39,16 +39,23 @@ export interface LearningTopicItem {
   };
   practiceQuestionsAttempted?: number;
   questionsAttempted?: number;
+  isPracticeReady?: boolean;
+  examAccuracy?: number | null;
+  examCorrect?: number;
+  examWrong?: number;
+  examTotal?: number;
 }
 
 export interface LearningPathData {
   studentCode: string;
   needsAttention: LearningTopicItem[];
   continuePractice: LearningTopicItem[];
+  practiceReady?: LearningTopicItem[];
   revision: LearningTopicItem[];
   mastered: LearningTopicItem[];
   counts?: {
     masteredCount: number;
+    practiceReadyCount?: number;
     practicingCount: number;
     needsAttentionCount: number;
     totalAssignedCount: number;
@@ -56,6 +63,7 @@ export interface LearningPathData {
   };
   stats?: {
     masteredCount: number;
+    practiceReadyCount?: number;
     practicingCount: number;
     needsAttentionCount: number;
     totalAssignedCount: number;

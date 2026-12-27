@@ -202,7 +202,8 @@ export default function LearningQuotientReportPage() {
 
     const totalAssigned = healthComp.details?.totalTopics ?? practiceComp.details?.totalAssignedTopics ?? 0;
     const masteredTopics = healthComp.details?.masteredCount ?? 0;
-    const unmasteredTopics = Math.max(0, totalAssigned - masteredTopics);
+    const practiceReadyTopics = healthComp.details?.practiceReadyCount ?? 0;
+    const unmasteredTopics = Math.max(0, totalAssigned - masteredTopics - practiceReadyTopics);
     const practicedTopics = practiceComp.details?.topicsAttemptedCount ?? 0;
     const totalQuestions = practiceComp.details?.totalQuestionsAttempted ?? 0;
 
@@ -310,7 +311,8 @@ export default function LearningQuotientReportPage() {
 
     const totalAssigned = healthComp.details?.totalTopics ?? practiceComp.details?.totalAssignedTopics ?? 0;
     const masteredTopics = healthComp.details?.masteredCount ?? 0;
-    const unmasteredTopics = Math.max(0, totalAssigned - masteredTopics);
+    const practiceReadyTopics = healthComp.details?.practiceReadyCount ?? 0;
+    const unmasteredTopics = Math.max(0, totalAssigned - masteredTopics - practiceReadyTopics);
     const practicedTopics = practiceComp.details?.topicsAttemptedCount ?? 0;
     const totalQuestions = practiceComp.details?.totalQuestionsAttempted ?? 0;
 
@@ -348,7 +350,7 @@ export default function LearningQuotientReportPage() {
       pillarLines.push(`🎯 *1. Exam Average:* *${examScore}*\n   └ Attendance Rate: ${attendanceRate}%, Missed Tests: ${absentCount}`);
     }
     if (hasField('practiceEfforts')) {
-      pillarLines.push(`🏋️ *2. Practice Efforts & Consistency:* *${practiceScore}*\n   └ Total Topics Assigned: *${totalAssigned}*\n   └ Mastered Topics (🟢): *${masteredTopics}*\n   └ Need Continued Practice (🟡🔴): *${unmasteredTopics}*\n   └ Practice Volume: *${totalQuestions}* questions solved across *${practicedTopics}* topics`);
+      pillarLines.push(`🏋️ *2. Practice Efforts & Consistency:* *${practiceScore}*\n   └ Total Topics Assigned: *${totalAssigned}*\n   └ Exam-Verified Mastered (🟢): *${masteredTopics}*\n   └ Practice Ready (🔵): *${practiceReadyTopics}*\n   └ Need Practice / Focus (🟡🔴): *${unmasteredTopics}*\n   └ Practice Volume: *${totalQuestions}* questions solved across *${practicedTopics}* topics`);
     }
     if (hasField('practiceQuality')) {
       pillarLines.push(`🎯 *3. Practice Quality & Accuracy:* *${qualityScore}*\n   └ Solution Accuracy: ${qualityComp.details?.accuracyScore ?? qualityComp.score}%\n   └ Pacing Sincerity: ${qualityComp.details?.pacingScore ?? 100}%`);

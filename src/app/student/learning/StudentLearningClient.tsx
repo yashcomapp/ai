@@ -96,7 +96,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
   const [expandedSubjects, toggleSubject, isSubjectExpanded, setExpandedSubjects] = useToggleSet();
   const [expandedChapters, toggleChapterSet, isChapterExpanded, setExpandedChapters] = useToggleSet();
 
-  const [activeTab, setActiveTab] = useState<'all' | 'needsAttention' | 'continuePractice' | 'mastered'>('needsAttention');
+  const [activeTab, setActiveTab] = useState<'all' | 'needsAttention' | 'continuePractice' | 'practiceReady' | 'mastered'>('needsAttention');
   const [tabInitialized, setTabInitialized] = useState(false);
 
   // Lightweight cached read of live SQ (Student Quotient) for the Learn banner badge
@@ -173,6 +173,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
 
   const getActionText = (state: string) => {
     if (state === 'mastered') return 'Mastered';
+    if (state === 'practiceReady') return 'Ready';
     return 'Practice';
   };
 
@@ -207,6 +208,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
     return [
       ...(data.needsAttention || []),
       ...(data.continuePractice || []),
+      ...(data.practiceReady || []),
       ...(data.mastered || [])
     ];
   }, [data]);
@@ -237,11 +239,13 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
         list = data.needsAttention || [];
       } else if (activeTab === 'continuePractice') {
         list = data.continuePractice || [];
+      } else if (activeTab === 'practiceReady') {
+        list = data.practiceReady || [];
       } else if (activeTab === 'mastered') {
         list = data.mastered || [];
       }
 
-      if (activeTab !== 'mastered' && practiceSubFilter !== 'all') {
+      if (activeTab !== 'mastered' && activeTab !== 'practiceReady' && practiceSubFilter !== 'all') {
         list = list.filter(
           t => getPracticeSubFilterBucket(t, getMaxTopicPractices(t)) === practiceSubFilter
         );
@@ -324,6 +328,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
       const allTopics = [
         ...cachedData.needsAttention,
         ...cachedData.continuePractice,
+        ...(cachedData.practiceReady || []),
         ...cachedData.mastered
       ];
       const subjects = new Set(allTopics.map(t => t.subjectName).filter(Boolean));
@@ -467,6 +472,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
             {data && (
               <LearningStatusBar
                 masteredCount={data.counts?.masteredCount ?? (data.mastered?.length || 0)}
+                practiceReadyCount={data.counts?.practiceReadyCount ?? (data.practiceReady?.length || 0)}
                 practicedCount={practicedCount}
                 totalConducted={totalConductedCount}
               />
@@ -483,12 +489,13 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                 all: totalConductedCount,
                 needsAttention: data ? data.needsAttention.length : 0,
                 continuePractice: data ? data.continuePractice.length : 0,
+                practiceReady: data ? (data.practiceReady?.length || 0) : 0,
                 mastered: data ? data.mastered.length : 0
               }}
             />
 
             {/* Practice Sub-filters in ONE Line with Horizontal Touch Scroll */}
-            {activeTab !== 'mastered' && (
+            {activeTab !== 'mastered' && activeTab !== 'practiceReady' && (
               <LearningPracticeFilterBar
                 activeFilter={practiceSubFilter}
                 onSelectFilter={setPracticeSubFilter}
@@ -986,6 +993,14 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                           expColor = 'var(--warning)';
                                           expText = `${practiceCount}/${maxPractices} practices done (${mastery}% accuracy). Complete Practice Set ${practiceCount + 1} (${qPerSet} Qs) to aim for 90%+ Mastered.`;
                                         }
+                                      } else if (state === 'practiceReady') {
+                                        expIcon = '🔵';
+                                        expColor = '#4a8ec2';
+                                        const exAcc = (topic as any).examAccuracy;
+                                        const exTotal = (topic as any).examTotal || 0;
+                                        expText = exTotal > 0 && typeof exAcc === 'number'
+                                          ? `Practice complete (${mastery}%). Exam score: ${exAcc}% (${exTotal} Qs) — score ≥ 80% on your next proctored exam to unlock 🟢 Exam-Verified Mastered.`
+                                          : `Practice complete (${mastery}%). Ready for proctored exam verification — score ≥ 80% in an exam to unlock 🟢 Mastered!`;
                                       } else if (state === 'mastered') {
                                         if (isMeritGrace) {
                                           expIcon = '🌟';

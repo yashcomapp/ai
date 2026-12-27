@@ -7,19 +7,24 @@ import React from 'react';
 // ==============================================================================
 export interface LearningStatusBarProps {
   masteredCount: number;
+  practiceReadyCount?: number;
   practicedCount?: number;
   totalConducted: number;
 }
 
 export const LearningStatusBar: React.FC<LearningStatusBarProps> = React.memo(({
   masteredCount,
+  practiceReadyCount = 0,
   practicedCount,
   totalConducted
 }) => {
   const completionPercent = totalConducted > 0 ? Math.round((masteredCount / totalConducted) * 100) : 0;
+  const readyOrMastered = masteredCount + practiceReadyCount;
   const practicedPercent = totalConducted > 0 && practicedCount !== undefined ? Math.round((practicedCount / totalConducted) * 100) : 0;
+  const readyPercent = totalConducted > 0 ? Math.round((readyOrMastered / totalConducted) * 100) : 0;
   const segCount = 7;
   const masteredSegs = Math.round((completionPercent / 100) * segCount);
+  const readySegs = Math.round((readyPercent / 100) * segCount);
   const practicedSegs = Math.round((practicedPercent / 100) * segCount);
 
   return (
@@ -35,7 +40,7 @@ export const LearningStatusBar: React.FC<LearningStatusBarProps> = React.memo(({
             {completionPercent}%
           </div>
           <div style={{ fontSize: '12px', color: '#8fa698', marginTop: '3px', fontWeight: 500 }}>
-            Mastered · {masteredCount}/{totalConducted}
+            Exam Mastered · {masteredCount}/{totalConducted}
           </div>
         </div>
 
@@ -47,16 +52,18 @@ export const LearningStatusBar: React.FC<LearningStatusBarProps> = React.memo(({
             padding: '14px 16px',
           }}>
             <div style={{ fontSize: '26px', fontWeight: 600, color: '#d2dce8', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
-              {practicedPercent}%
+              {practiceReadyCount > 0 ? readyPercent : practicedPercent}%
             </div>
             <div style={{ fontSize: '12px', color: '#9bb0c9', marginTop: '3px', fontWeight: 500 }}>
-              Practiced · {practicedCount}/{totalConducted}
+              {practiceReadyCount > 0
+                ? `Ready + Mastered · ${readyOrMastered}/${totalConducted}`
+                : `Practiced · ${practicedCount}/${totalConducted}`}
             </div>
           </div>
         )}
       </div>
 
-      {/* Segmented Matte Progress Track (matches ModernLearn preview) */}
+      {/* Segmented Matte Progress Track (Green=Exam Mastered, Blue=Practice Ready, Slate=Practiced) */}
       <div style={{ display: 'grid', gridTemplateColumns: `repeat(${segCount}, 1fr)`, gap: '5px', padding: '0 2px' }}>
         {Array.from({ length: segCount }).map((_, idx) => (
           <div
@@ -66,9 +73,11 @@ export const LearningStatusBar: React.FC<LearningStatusBarProps> = React.memo(({
               borderRadius: '999px',
               background: idx < masteredSegs
                 ? '#5fa07b'
-                : idx < practicedSegs
-                  ? '#5d8aa8'
-                  : 'var(--surface-3)',
+                : idx < readySegs
+                  ? '#4a8ec2'
+                  : idx < practicedSegs
+                    ? '#5d8aa8'
+                    : 'var(--surface-3)',
               transition: 'background-color 0.25s ease',
             }}
           />
@@ -84,12 +93,13 @@ LearningStatusBar.displayName = 'LearningStatusBar';
 // 2. Learning Tab Controls (SSOT Symmetric 2-Line Tab Layout)
 // ==============================================================================
 export interface LearningTabControlsProps {
-  activeTab: 'all' | 'needsAttention' | 'continuePractice' | 'mastered';
-  onSelectTab: (tab: 'all' | 'needsAttention' | 'continuePractice' | 'mastered') => void;
+  activeTab: 'all' | 'needsAttention' | 'continuePractice' | 'practiceReady' | 'mastered';
+  onSelectTab: (tab: 'all' | 'needsAttention' | 'continuePractice' | 'practiceReady' | 'mastered') => void;
   counts: {
     all?: number;
     needsAttention: number;
     continuePractice: number;
+    practiceReady?: number;
     mastered: number;
   };
 }
@@ -103,6 +113,7 @@ export const LearningTabControls: React.FC<LearningTabControlsProps> = React.mem
     ...(counts.all !== undefined ? [{ key: 'all' as const, label: 'All', count: counts.all }] : []),
     { key: 'needsAttention', label: 'Focus', count: counts.needsAttention },
     { key: 'continuePractice', label: 'Practice', count: counts.continuePractice },
+    ...(counts.practiceReady !== undefined ? [{ key: 'practiceReady' as const, label: 'Ready', count: counts.practiceReady }] : []),
     { key: 'mastered', label: 'Mastered', count: counts.mastered },
   ];
 
@@ -181,7 +192,7 @@ export function getPracticeSubFilterBucket(
   topic: PracticeFilterTopicLike,
   maxPractices: number = 2
 ): Exclude<PracticeSubFilter, 'all'> | null {
-  if (topic.state === 'mastered') return null;
+  if (topic.state === 'mastered' || topic.state === 'practiceReady') return null;
   const pCount = topic.practiceCount || 0;
   const isSprint = Boolean(topic.isSprintEligible);
   if (pCount === 0) return 'zero';
@@ -273,7 +284,7 @@ export const LearningPracticeFilterBar: React.FC<LearningPracticeFilterBarProps>
 LearningPracticeFilterBar.displayName = 'LearningPracticeFilterBar';
 
 // ==============================================================================
-// 4. Shared SQ Ring Badge (SSOT — sits right beside Learn / Progress title)
+// 4. Shared LQ Ring Badge (SSOT — unified Learning Quotient, replacing separate SQ/LQ)
 // ==============================================================================
 export const SQBadgeRing: React.FC<{ score: number | null }> = React.memo(({ score }) => {
   if (score === null || score === undefined || isNaN(score)) return null;
@@ -285,7 +296,7 @@ export const SQBadgeRing: React.FC<{ score: number | null }> = React.memo(({ sco
 
   return (
     <span
-      title="Student Quotient (40% System + 60% Teacher)"
+      title="Learning Quotient (Unified: Exam Performance + Exam-Verified Mastery + Practice Effort + Sincerity)"
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -316,7 +327,7 @@ export const SQBadgeRing: React.FC<{ score: number | null }> = React.memo(({ sco
           {val}
         </text>
       </svg>
-      <span style={{ fontSize: '11px', fontWeight: 600, color: '#d6dde8', letterSpacing: '0.2px' }}>SQ</span>
+      <span style={{ fontSize: '11px', fontWeight: 600, color: '#d6dde8', letterSpacing: '0.2px' }}>LQ</span>
     </span>
   );
 });

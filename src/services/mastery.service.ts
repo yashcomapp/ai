@@ -107,9 +107,9 @@ export class MasteryService {
       weightedPointsEarnedDelta = weight * earnedRatio;
       weightedPointsPossibleDelta = weight;
     } else {
-      // Fresh question missed
+      // Fresh question missed (full weight applied across all exam categories including foundation)
       questionsWrongDelta = 1;
-      weightedPointsPossibleDelta = isFoundation ? weight * 0.3 : weight;
+      weightedPointsPossibleDelta = weight;
     }
 
     return {
@@ -218,27 +218,8 @@ export class MasteryService {
       ? Math.min(100, Math.max(0, Math.round((data.weightedPointsEarned / data.weightedPointsPossible) * 100)))
       : 0;
 
-    // Pedagogical Practice Acceleration Invariant:
-    // When a student completes a practice session with high accuracy (>= 80% or 100%),
-    // current demonstrated mastery must not be dampened by historical denominator inflation from old exam mistakes.
-    if (isPractice && evaluations.length > 0 && !options?.skipPracticeAcceleration) {
-      const correctRatio = sessionAttemptedCount > 0 ? (sessionCorrectCount / sessionAttemptedCount) : 0;
-      if (correctRatio >= 0.8) {
-        const prevMastery = Number(existing.mastery || 0);
-        const gain = correctRatio >= 1
-          ? Math.max(15, Math.round((100 - prevMastery) * 0.6))
-          : Math.max(8, Math.round((correctRatio * 100 - prevMastery) * 0.5));
-        const targetMastery = Math.min(100, Math.max(data.mastery, prevMastery + gain));
-        if (correctRatio >= 1 && (prevMastery >= 75 || (data.confidence || 0) >= 12)) {
-          data.mastery = Math.max(targetMastery, 90);
-        } else {
-          data.mastery = targetMastery;
-        }
-        if (data.weightedPointsPossible > 0) {
-          data.weightedPointsEarned = Math.round((data.mastery / 100) * data.weightedPointsPossible);
-        }
-      }
-    }
+    // Note: Do NOT rewrite weightedPointsEarned/Possible with synthetic practice acceleration percentages;
+    // mastery strictly reflects real weighted points earned / possible so poor exam performance stays visible.
 
     // Quality-Weighted Cognitive Confidence:
     // Confidence is neither a bare headcount of questions nor hardcoded to 12.

@@ -1134,6 +1134,7 @@ export class QuotientService {
         details: {
           totalTopics: unifiedMetrics.totalTopicsCount,
           masteredCount: unifiedMetrics.masteredTopicsCount,
+          practiceReadyCount: unifiedMetrics.practiceReadyTopicsCount ?? 0,
           practicingCount: unifiedMetrics.practicingTopicsCount ?? 0,
           attentionCount: unifiedMetrics.needsAttentionTopicsCount,
           unattemptedCount: unifiedMetrics.unattemptedTopicsCount ?? 0,

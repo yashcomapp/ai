@@ -1215,6 +1215,7 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
       pendingTopicsCount: (learningData?.needsAttention || []).length + (learningData?.continuePractice || []).length,
       focusCount: (learningData?.needsAttention || []).length,
       continuePracticeCount: (learningData?.continuePractice || []).length,
+      practiceReadyCount: (learningData?.practiceReady || []).length,
       masteredCount: (learningData?.mastered || []).length
     };
 
@@ -1556,6 +1557,7 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
   const syllabusTopicsMap = new Map<string, any>(syllabusTopics.map((t: any) => [t.topicCode, t]));
   const masteryList = masterySnaps.docs.map((doc: any) => doc.data());
   const practiceReviewsList = parentReviewsSnap.docs.map((doc: any) => doc.data());
+  const objectiveReviewsList = reviewsSnap ? reviewsSnap.docs.map((doc: any) => doc.data()) : [];
 
   const classified = classifyAssignedTopics({
     assignedTopicCodes: conductedTopicCodes,
@@ -1563,11 +1565,13 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
     syllabusTopicsMap,
     absentTopicCodes,
     practiceReviews: practiceReviewsList,
+    objectiveReviews: objectiveReviewsList,
     srsEnabled: Boolean(userData?.srsEnabled)
   });
 
   const needsAttention: any[] = [...classified.needsAttention];
   const continuePractice: any[] = [...classified.practicing];
+  const practiceReady: any[] = [...classified.practiceReady];
   const revision: any[] = [];
   const mastered: any[] = [...classified.mastered];
 
@@ -1583,6 +1587,7 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
 
   needsAttention.sort(sortFn);
   continuePractice.sort(sortFn);
+  practiceReady.sort(sortFn);
   revision.sort(sortFn);
   if (Boolean(userData?.srsEnabled)) {
     mastered.sort((a: any, b: any) => (a.srsSchedule?.daysUntilDue || 0) - (b.srsSchedule?.daysUntilDue || 0));
@@ -1594,10 +1599,12 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
     studentCode,
     needsAttention,
     continuePractice,
+    practiceReady,
     revision,
     mastered,
     counts: {
       masteredCount: classified.masteredCount,
+      practiceReadyCount: classified.practiceReadyCount,
       practicingCount: classified.practicingCount,
       needsAttentionCount: classified.needsAttentionCount,
       totalAssignedCount: classified.totalAssignedCount,
@@ -1605,6 +1612,7 @@ export async function getStudentLearningData(userData: any, preloadedData?: Prel
     },
     stats: {
       masteredCount: classified.masteredCount,
+      practiceReadyCount: classified.practiceReadyCount,
       practicingCount: classified.practicingCount,
       needsAttentionCount: classified.needsAttentionCount,
       totalAssignedCount: classified.totalAssignedCount,
