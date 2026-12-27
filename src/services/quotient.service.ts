@@ -438,6 +438,7 @@ export class TopicHealthCalculator implements ParameterCalculator {
       details: {
         totalTopics: unified.totalTopicsCount,
         masteredCount: unified.masteredTopicsCount,
+        practiceReadyCount: unified.practiceReadyTopicsCount,
         practicingCount: unified.practicingTopicsCount,
         attentionCount: unified.needsAttentionTopicsCount,
         unattemptedCount: unified.unattemptedTopicsCount,

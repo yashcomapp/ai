@@ -758,6 +758,7 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
       lqScore: isLimited ? 0 : unifiedMetrics.lqScore,
       averageRetention: isLimited ? 0 : unifiedMetrics.averageRetention,
       masteredTopics: isLimited ? 0 : unifiedMetrics.masteredTopicsCount,
+      practiceReadyTopics: isLimited ? 0 : unifiedMetrics.practiceReadyTopicsCount,
       needsAttentionTopics: isLimited ? 0 : unifiedMetrics.needsAttentionTopicsCount,
       srsDueTopicsCount: isLimited ? 0 : unifiedMetrics.srsDueTopicsCount,
       srsOverdueTopicsCount: isLimited ? 0 : unifiedMetrics.srsOverdueTopicsCount,

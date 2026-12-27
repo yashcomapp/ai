@@ -509,7 +509,7 @@ export class ReportService {
       const unlockedSet = unlockedTopicsByStudent.get(studentCode);
       const activeLocks: string[] = [];
       (unified.classifiedTopics?.topics || []).forEach((item: any) => {
-        if (!item || item.state === 'mastered') return;
+        if (!item || item.state === 'mastered' || item.state === 'practiceReady') return;
         const mData = item.mData;
         if (!mData) return;
         const tCode = item.topicCode || mData.topicCode || 'Unknown Topic';

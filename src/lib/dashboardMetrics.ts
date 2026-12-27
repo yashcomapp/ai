@@ -118,7 +118,8 @@ export const STUDENT_TOPIC_MASTERY_SSOT_FIELDS = [
   'studentCode', 'topicCode', 'mastery', 'masteryScore', 'confidence',
   'attempts', 'attemptCount', 'totalAttempts', 'questionsAttempted',
   'questionsCorrect', 'questionsWrong', 'practiceQuestionsAttempted',
-  'examQuestionsAttempted', 'practiceSessionsCount', 'practiceCount',
+  'examQuestionsAttempted', 'examCorrect', 'examWrong', 'examTotal',
+  'practiceSessionsCount', 'practiceCount',
   'dailyPracticeSessionsCount', 'lastScore', 'requiredConfidence',
   'setsRequired', 'questionsPerSet',
   'subjectCode', 'subjectName', 'chapterName', 'topicName', 'topicClassification',
@@ -568,7 +569,9 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
 
     const retentionFactor = srsEnabled ? (0.70 + 0.30 * (retention / 100)) : 1.0;
 
-    // Aggregate real proctored exam stats for this topic (exact + child subtopics)
+    // Aggregate real proctored exam stats for this topic:
+    // Priority 1: Live objectiveReviews.questionDetails (exact + child subtopics)
+    // Priority 2: Persisted studentTopicMastery examCorrect/examWrong/examTotal
     let examCorrect = 0;
     let examWrong = 0;
     let examTotal = 0;
@@ -579,39 +582,36 @@ export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): Clas
         examTotal += st.t;
       }
     });
+    if (examTotal === 0 && Number(mData?.examTotal || 0) > 0) {
+      examCorrect = Number(mData.examCorrect || 0);
+      examWrong = Number(mData.examWrong || 0);
+      examTotal = Number(mData.examTotal || (examCorrect + examWrong));
+    }
     const examAccuracy = examTotal > 0 ? Math.round((examCorrect / examTotal) * 100) : null;
+    const hasExamDetailSource = rawExamStatsMap.size > 0 || Number(mData?.examTotal || 0) > 0;
 
     let state: 'mastered' | 'practiceReady' | 'practicing' | 'needsAttention';
     let topicMasteryProgress = 0;
 
-    // 1. Standard Certified Mastery (Practice/Confidence criteria)
+    // 1. Practice Bar Met: mastery >= 90% with either full confidence OR completed practice quota
     const isStandardMastered = mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && confidence >= reqConf;
-
-    // 2. Practice Quota Mastery: completed assigned practice sets (or >= reqConf Qs) with mastery >= 90%
     const isQuotaMastered = Boolean((practiceCount >= setsReq || practiceQuestionsAttempted >= reqConf) && mastery >= MASTERY_THRESHOLDS.MASTERED_MIN);
+    const meetsPracticeBar = isStandardMastered || isQuotaMastered;
+    const isExamMeritGrace = false; // Removed legacy Exam Merit Grace shortcut
 
-    // 3. Exam Merit Grace: 80-89% mastery promoted ONLY when actual proctored exam accuracy >= 90%
-    const examQuestions = Number(mData?.examQuestionsAttempted || 0);
-    const lastScore = Number(mData?.lastScore || 0);
-    const hasStrongExam = examTotal > 0
-      ? (examAccuracy !== null && examAccuracy >= 90)
-      : (examQuestions > 0 ? lastScore >= 90 : false);
-    const isExamMeritGrace = Boolean(
-      (practiceCount >= setsReq || practiceQuestionsAttempted >= reqConf) &&
-      mastery >= 80 &&
-      mastery < MASTERY_THRESHOLDS.MASTERED_MIN &&
-      hasStrongExam
-    );
-
-    const meetsPracticeBar = isStandardMastered || isQuotaMastered || isExamMeritGrace;
-
-    // 4-Tier Exam-Verified Classification:
-    // - Mastered (Green): Practice bar met AND (examAccuracy >= 80% when exam data exists)
+    // 4-Tier Exam-Verified Classification (single honest rule, zero legacy shortcuts):
+    // - Mastered (Green): Practice bar met AND proctored exam accuracy >= 80%
     // - Ready (Blue): Practice bar met, awaiting exam verification (no exam yet OR exam 50-79%)
     // - Practice (Yellow): Building foundation (50-89% mastery)
     // - Focus (Red): Unattempted, <50% mastery, OR proctored exam <50%
-    const isExamVerifiedMastered = meetsPracticeBar && examTotal > 0 && examAccuracy !== null && examAccuracy >= MASTERY_THRESHOLDS.EXAM_VERIFIED_MIN;
-    const isPracticeReady = meetsPracticeBar && !isExamVerifiedMastered && (examTotal === 0 || (examAccuracy !== null && examAccuracy >= MASTERY_THRESHOLDS.PRACTICING_MIN));
+    const isExamVerifiedMastered = meetsPracticeBar && (
+      examTotal > 0 && examAccuracy !== null
+        ? examAccuracy >= MASTERY_THRESHOLDS.EXAM_VERIFIED_MIN
+        : (!hasExamDetailSource && Number(mData?.examQuestionsAttempted || 0) > 0 && Number(mData?.lastScore || 0) >= MASTERY_THRESHOLDS.EXAM_VERIFIED_MIN)
+    );
+    const isPracticeReady = meetsPracticeBar && !isExamVerifiedMastered && (
+      examTotal === 0 || (examAccuracy !== null && examAccuracy >= MASTERY_THRESHOLDS.PRACTICING_MIN)
+    );
 
     // 4. Precision Sprint Eligibility (SSOT helper shared with practice API gate):
     const isSprintEligible = isTopicSprintEligible({

@@ -199,6 +199,20 @@ export class MasteryService {
       }
     } else {
       data.examQuestionsAttempted = (data.examQuestionsAttempted || 0) + questionsAttemptedDelta;
+      // Persist true per-topic proctored exam counters directly on studentTopicMastery (SSOT, zero extra reads)
+      let exCorrectDelta = 0;
+      let exWrongDelta = 0;
+      evaluations.forEach(ev => {
+        if ((ev as any).isDisputed) return;
+        const passed = (ev.marksAwarded !== undefined && ev.maxMarks !== undefined && ev.maxMarks > 0)
+          ? (ev.marksAwarded / ev.maxMarks >= 0.5)
+          : !!ev.isCorrect;
+        if (passed) exCorrectDelta += 1;
+        else exWrongDelta += 1;
+      });
+      data.examCorrect = Math.max(0, (Number(data.examCorrect) || 0) + exCorrectDelta);
+      data.examWrong = Math.max(0, (Number(data.examWrong) || 0) + exWrongDelta);
+      data.examTotal = data.examCorrect + data.examWrong;
     }
 
     data.questionsAttempted = Math.max(0, (data.questionsAttempted || 0) + questionsAttemptedDelta);
@@ -221,26 +235,9 @@ export class MasteryService {
     // Note: Do NOT rewrite weightedPointsEarned/Possible with synthetic practice acceleration percentages;
     // mastery strictly reflects real weighted points earned / possible so poor exam performance stays visible.
 
-    // Quality-Weighted Cognitive Confidence:
-    // Confidence is neither a bare headcount of questions nor hardcoded to 12.
-    // It scales by the cognitive depth (Difficulty * Bloom * Type) of questions solved.
-    // 1 Quality Confidence Unit = 3 cognitive quality points earned.
-    // Reaching ~36 quality points (achievable across 2 rigorous practice sets) yields full confidence (12 units = 100%).
-    const qualityPointsEarned = data.weightedPointsEarned || 0;
-    const qualityConfidenceUnits = Math.round(qualityPointsEarned / 3);
-    
-    // Automatic Quota Fulfillment: Completing full canonical topic quota with high mastery (>= 90%)
-    // guarantees certified confidence (at least requiredConfidence units).
-    const quotaSetsReq = Number(data.setsRequired) > 0 ? Number(data.setsRequired) : 2;
-    const quotaReqConf = Number(data.requiredConfidence) > 0 ? Number(data.requiredConfidence) : quotaSetsReq * 6;
-    const isQuotaMastered = Boolean(
-      ((data.dailyPracticeSessionsCount || 0) >= quotaSetsReq || (data.practiceCount || 0) >= quotaSetsReq || (data.practiceQuestionsAttempted || 0) >= quotaReqConf) &&
-      data.mastery >= 90
-    );
-
-    data.confidence = isQuotaMastered 
-      ? Math.max(quotaReqConf, qualityConfidenceUnits, data.questionsAttempted)
-      : Math.min(100, Math.max(qualityConfidenceUnits, data.questionsAttempted));
+    // Honest Confidence (SSOT): Real questions attempted only.
+    // Removed legacy `weightedPointsEarned / 3` inflation and `isQuotaMastered` auto-bump.
+    data.confidence = Math.min(100, Math.max(0, Number(data.questionsAttempted) || 0));
 
     // Update question seen history (excluding disputed questions)
     let questionHistory: QuestionHistoryItem[] = data.questionHistory || [];
