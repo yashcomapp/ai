@@ -22,6 +22,7 @@ import {
   LearningTabControls,
   LearningPracticeFilterBar,
   SQBadgeRing,
+  ConcentricRings,
   computePracticeBreakdown,
   getPracticeSubFilterBucket,
 } from '@/components/learning';
@@ -718,6 +719,10 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
               {sortedSubjects.filter(s => selectedSubject === 'all' || s === selectedSubject).map((subjName, subjIdx) => {
                 const chapters = grouped.get(subjName)!;
                 const allSubjTopics = Array.from(chapters.values()).flat();
+                const subjMasteredCount = allSubjTopics.filter(t => t.state === 'mastered').length;
+                const subjReadyOrMastCount = allSubjTopics.filter(t => t.state === 'mastered' || t.state === 'practiceReady').length;
+                const subjMasteredPct = allSubjTopics.length > 0 ? Math.round((subjMasteredCount / allSubjTopics.length) * 100) : 0;
+                const subjReadyPct = allSubjTopics.length > 0 ? Math.round((subjReadyOrMastCount / allSubjTopics.length) * 100) : 0;
                 const subjectMastery = allSubjTopics.reduce((acc, t) => acc + t.mastery, 0) / allSubjTopics.length;
                 const isSubjExpanded = expandedSubjects.has(subjName);
                 const palette = [
@@ -768,24 +773,12 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                         borderBottom: isSubjExpanded ? '1px solid var(--border-light)' : 'none',
                       }}
                     >
-                      <svg width="66" height="66" viewBox="0 0 66 66" style={{ flexShrink: 0 }}>
-                        <circle cx="33" cy="33" r={ringR} fill="none" stroke={palette.tr} strokeWidth="7" />
-                        <circle
-                          cx="33"
-                          cy="33"
-                          r={ringR}
-                          fill="none"
-                          stroke={palette.fg}
-                          strokeWidth="7"
-                          strokeDasharray={ringC}
-                          strokeDashoffset={ringOffset}
-                          strokeLinecap="round"
-                          transform="rotate(-90 33 33)"
-                        />
-                        <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill={palette.tx} fontSize="14.5" fontWeight="600">
-                          {Math.round(subjectMastery)}%
-                        </text>
-                      </svg>
+                      <ConcentricRings
+                        readyPct={subjReadyPct}
+                        masteredPct={subjMasteredPct}
+                        size={68}
+                        textColor={palette.tx}
+                      />
                       <div style={{ minWidth: 0, flex: isSubjExpanded ? 1 : undefined }}>
                         <div style={{ fontWeight: 600, fontSize: '15px', color: isSubjExpanded ? 'var(--text-white)' : palette.tx, lineHeight: 1.25 }}>
                           {subjName}

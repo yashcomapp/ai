@@ -309,12 +309,14 @@ export const LearningPracticeFilterBar: React.FC<LearningPracticeFilterBarProps>
 LearningPracticeFilterBar.displayName = 'LearningPracticeFilterBar';
 
 // ==============================================================================
-// 4. Shared LQ Ring Badge (SSOT — unified Learning Quotient, replacing separate SQ/LQ)
+// 4. Shared LQ Ring Badge (SSOT — unified Learning Quotient, always visible beside Learn title)
 // ==============================================================================
 export const SQBadgeRing: React.FC<{ score: number | null }> = React.memo(({ score }) => {
-  if (score === null || score === undefined || isNaN(score)) return null;
-  const val = Math.max(0, Math.min(100, Math.round(score)));
-  const color = val >= 75 ? '#5fa07b' : val >= 50 ? '#c29b57' : '#c47e6e';
+  const hasScore = score !== null && score !== undefined && !isNaN(score);
+  const val = hasScore ? Math.max(0, Math.min(100, Math.round(score))) : 0;
+  const color = hasScore
+    ? (val >= 75 ? '#5fa07b' : val >= 50 ? '#c29b57' : '#c47e6e')
+    : '#7da5c4';
   const r = 14;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - val / 100);
@@ -349,7 +351,7 @@ export const SQBadgeRing: React.FC<{ score: number | null }> = React.memo(({ sco
           transform="rotate(-90 17 17)"
         />
         <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill="#d6dde8" fontSize="11" fontWeight="600">
-          {val}
+          {hasScore ? val : '—'}
         </text>
       </svg>
       <span style={{ fontSize: '11px', fontWeight: 600, color: '#d6dde8', letterSpacing: '0.2px' }}>LQ</span>
@@ -358,6 +360,80 @@ export const SQBadgeRing: React.FC<{ score: number | null }> = React.memo(({ sco
 });
 
 SQBadgeRing.displayName = 'SQBadgeRing';
+
+// ==============================================================================
+// 4b. Concentric Progress Rings (Outer Blue = Ready+Mastered, Inner Green = Exam Mastered)
+// ==============================================================================
+export interface ConcentricRingsProps {
+  readyPct: number;
+  masteredPct: number;
+  size?: number;
+  textColor?: string;
+}
+
+export const ConcentricRings: React.FC<ConcentricRingsProps> = React.memo(({
+  readyPct,
+  masteredPct,
+  size = 68,
+  textColor = '#d6dde8',
+}) => {
+  const safeReady = Math.max(0, Math.min(100, Math.round(readyPct)));
+  const safeMast = Math.max(0, Math.min(100, Math.round(masteredPct)));
+  const half = size / 2;
+  const strokeW = size >= 90 ? 7.5 : 5.5;
+  const outerR = half - strokeW;
+  const innerR = outerR - strokeW - (size >= 90 ? 4 : 2.5);
+  const outerC = 2 * Math.PI * outerR;
+  const innerC = 2 * Math.PI * innerR;
+  const outerOff = outerC * (1 - safeReady / 100);
+  const innerOff = innerC * (1 - safeMast / 100);
+  const fontSize = size >= 90 ? 18 : 13;
+
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      style={{ flexShrink: 0 }}
+      role="img"
+      aria-label={`Ready ${safeReady}%, Mastered ${safeMast}%`}
+    >
+      {/* Outer track + Blue arc (Ready + Mastered) */}
+      <circle cx={half} cy={half} r={outerR} fill="none" stroke="rgba(74,142,194,0.18)" strokeWidth={strokeW} />
+      <circle
+        cx={half}
+        cy={half}
+        r={outerR}
+        fill="none"
+        stroke="#4a8ec2"
+        strokeWidth={strokeW}
+        strokeDasharray={outerC}
+        strokeDashoffset={outerOff}
+        strokeLinecap="round"
+        transform={`rotate(-90 ${half} ${half})`}
+      />
+      {/* Inner track + Green arc (Exam-Verified Mastered) */}
+      <circle cx={half} cy={half} r={innerR} fill="none" stroke="rgba(95,160,123,0.18)" strokeWidth={strokeW} />
+      <circle
+        cx={half}
+        cy={half}
+        r={innerR}
+        fill="none"
+        stroke="#5fa07b"
+        strokeWidth={strokeW}
+        strokeDasharray={innerC}
+        strokeDashoffset={innerOff}
+        strokeLinecap="round"
+        transform={`rotate(-90 ${half} ${half})`}
+      />
+      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill={textColor} fontSize={fontSize} fontWeight="600">
+        {safeMast}%
+      </text>
+    </svg>
+  );
+});
+
+ConcentricRings.displayName = 'ConcentricRings';
 
 // ==============================================================================
 // 5. Shared Subject Bento Progress Ring Card (SSOT — Student & Parent Learn)

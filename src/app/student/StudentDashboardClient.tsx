@@ -39,7 +39,7 @@ import {
   RotateCcw,
   CreditCard
 } from 'lucide-react';
-import { getScoreColor } from '@/lib/dashboardMetrics';
+import { ConcentricRings } from '@/components/learning';
 import StudentSelfReflectionModal from '@/components/StudentSelfReflectionModal';
 import { useNotices } from '@/hooks/useNotices';
 import { getGreeting } from '@/lib/dateUtils';
@@ -709,16 +709,26 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                         <div
                           className="yc-bento-ring-card"
                           onClick={() => { triggerNavStart(); router.push('/student/learning'); }}
-                          title="Open Topic Mastery & Practice"
+                          title="Outer Blue: Ready + Mastered · Inner Green: Exam-Verified Mastered"
                         >
-                          <div
-                            className="yc-bento-ring"
-                            style={{ '--p': masteryPct } as React.CSSProperties}
-                          >
-                            <div className="yc-bento-ring-inner">{masteryPct}%</div>
-                          </div>
+                          <ConcentricRings
+                            readyPct={completedPct}
+                            masteredPct={masteryPct}
+                            size={104}
+                            textColor="#cddbd2"
+                          />
                           <div style={{ fontSize: '13px', fontWeight: 600, color: '#b6c7bc' }}>
                             Topics mastered
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', fontSize: '10.5px', fontWeight: 500, color: '#8fa698' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <span style={{ width: '6px', height: '6px', borderRadius: '999px', background: '#4a8ec2' }} />
+                              Ready {completedPct}%
+                            </span>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                              <span style={{ width: '6px', height: '6px', borderRadius: '999px', background: '#5fa07b' }} />
+                              Mastered {masteryPct}%
+                            </span>
                           </div>
                         </div>
 
