@@ -113,22 +113,21 @@ const CANONICAL_EXAM_PRESETS: Template[] = [
     examCategory: 'foundation'
   },
   {
-    id: 'homi_bhabha_100',
-    name: 'Dr. Homi Bhabha Science Foundation (100 Questions • 90 Mins • +1/0 Marks)',
-    totalQuestions: 100,
-    duration: 90,
-    positiveMarks: 1,
-    negativeMarks: 0,
-    difficulty: { easy: 20, medium: 50, hard: 30 },
-    objectiveDistribution: { single_choice: 95, numerical: 5 },
-    examCategory: 'foundation',
+    id: 'maths_test_20',
+    name: 'Maths Test (20 Questions • 40 Mins • +4/-1 Marks)',
+    totalQuestions: 20,
+    duration: 40,
+    positiveMarks: 4,
+    negativeMarks: 1,
+    difficulty: { easy: 15, medium: 55, hard: 30 },
+    examCategory: 'standard',
     isFixedDuration: true
   },
   {
     id: 'board_practice_q1',
-    name: 'Board Practice (Q1) — All Chapter Questions (+1/0 Marks)',
-    totalQuestions: 999,
-    duration: 30,
+    name: 'Board Practice (Q1) — Configure Qs & Time (+1/0 Marks)',
+    totalQuestions: 20,
+    duration: 20,
     positiveMarks: 1,
     negativeMarks: 0,
     difficulty: { easy: 30, medium: 50, hard: 20 },
@@ -239,6 +238,9 @@ export default function AdminExamGeneratorPage() {
   const [customDurationMode, setCustomDurationMode] = useState<'dynamic' | 'manual'>('dynamic');
   const [customDuration, setCustomDuration] = useState<number>(30);
   const [customPositiveMarks, setCustomPositiveMarks] = useState<number>(4);
+  const [boardTotalQs, setBoardTotalQs] = useState<number>(20);
+  const [boardDuration, setBoardDuration] = useState<number>(20);
+  const [boardDurationMode, setBoardDurationMode] = useState<'dynamic' | 'manual'>('manual');
   const [customNegativeMarks, setCustomNegativeMarks] = useState<number>(1);
   const [customPoolMode, setCustomPoolMode] = useState<'flexible' | 'filter' | 'custom_types'>('flexible');
   const [customAllowedTypes, setCustomAllowedTypes] = useState<Set<CanonicalQuestionType>>(
@@ -287,6 +289,11 @@ export default function AdminExamGeneratorPage() {
     if (currentTemplate?.isFixedDuration) {
       return currentTemplate.duration;
     }
+    if (selectedTemplateId === 'board_practice_q1') {
+      if (boardDurationMode === 'manual') return Math.max(1, boardDuration);
+      if (generatedQuestions.length > 0) return dynamicTiming.duration;
+      return Math.max(1, boardTotalQs);
+    }
     if (selectedTemplateId === 'custom_blueprint') {
       if (customDurationMode === 'manual') return customDuration;
       if (generatedQuestions.length > 0) return dynamicTiming.duration;
@@ -301,7 +308,7 @@ export default function AdminExamGeneratorPage() {
       return dynamicTiming.duration;
     }
     return currentTemplate?.duration || 30;
-  }, [currentTemplate?.isFixedDuration, currentTemplate?.duration, selectedTemplateId, customDurationMode, customDuration, customSubjDurationMode, customSubjDuration, generatedQuestions.length, dynamicTiming.duration, customTotalQs, customSubjTotalQs]);
+  }, [currentTemplate?.isFixedDuration, currentTemplate?.duration, selectedTemplateId, boardDurationMode, boardDuration, boardTotalQs, customDurationMode, customDuration, customSubjDurationMode, customSubjDuration, generatedQuestions.length, dynamicTiming.duration, customTotalQs, customSubjTotalQs]);
 
   const handleSwitchType = (type: 'objective' | 'subjective') => {
     setQuestionType(type);
@@ -974,9 +981,9 @@ export default function AdminExamGeneratorPage() {
       // Calculate total topic question targets based on topic weightages
       const topicQuestionTargets = distributeCountsByWeight(effectiveTotalQs, selectedTopics, topicWeights, topicWeightMode, getTopicKey);
 
-      // Board Practice (Q1) Mode: include ALL distinct Board Practice Q1 questions from the selected chapter(s)
+      // Board Practice (Q1) Mode: pull up to the configured question count from selected chapter(s) (exam vault only)
       if (examCategory === 'board_practice') {
-        pickDistinctIntoSelected(candidatePool, candidatePool.length);
+        pickDistinctIntoSelected(candidatePool, Math.max(1, boardTotalQs));
       } else if (!normalizedTypeCounts) {
         // Flexible Pool Mode: Fill up each topic's target quota from available questions in that topic
         selectedTopics.forEach(t => {
@@ -1617,13 +1624,13 @@ Return ONLY valid JSON. No markdown wrappers or extra commentary.`;
           {currentTemplate && (
             <div style={{ background: 'var(--bg-soft)', padding: '8px 12px', borderRadius: 'var(--radius-sm)', fontSize: '11px', borderLeft: '3px solid var(--accent)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px' }}>
               <span>
-                📋 <strong>Template parameters:</strong> {selectedTemplateId === 'custom_blueprint' ? customTotalQs : selectedTemplateId === 'custom_subjective' ? customSubjTotalQs : currentTemplate.totalQuestions} Questions • 
+                📋 <strong>Template parameters:</strong> {selectedTemplateId === 'custom_blueprint' ? customTotalQs : selectedTemplateId === 'custom_subjective' ? customSubjTotalQs : selectedTemplateId === 'board_practice_q1' ? boardTotalQs : currentTemplate.totalQuestions} Questions • 
                 <span style={{ color: 'var(--accent)', fontWeight: 700, margin: '0 4px' }}>
                   ⏱️ {currentEffectiveDuration} mins
                 </span>
                 {currentTemplate.isFixedDuration ? (
                   <span style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>
-                    (Fixed 90 Mins • 95 Single Choice + 5 Numericals)
+                    (Fixed {currentTemplate.duration} Mins)
                   </span>
                 ) : generatedQuestions.length > 0 ? (
                   <span style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>
@@ -1644,6 +1651,59 @@ Return ONLY valid JSON. No markdown wrappers or extra commentary.`;
                   ⚙️ Custom: {customPoolMode === 'flexible' ? 'All Types' : customPoolMode === 'filter' ? 'Filtered Formats' : 'Exact Target Counts'} | {customDurationMode === 'dynamic' ? 'Dynamic Time' : `${customDuration}m Fixed`}
                 </span>
               )}
+            </div>
+          )}
+
+          {/* Board Practice (Q1) Configuration Bar */}
+          {selectedTemplateId === 'board_practice_q1' && (
+            <div style={{ background: 'var(--surface-light)', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-light)', padding: '10px 14px', marginTop: '6px', display: 'flex', alignItems: 'center', gap: '16px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '11px', fontWeight: 800, color: 'var(--text)', textTransform: 'uppercase', letterSpacing: '0.4px' }}>📝 Board Practice (Q1)</span>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--text-secondary)' }}>
+                <span>Questions:</span>
+                <input
+                  type="number"
+                  min={1}
+                  max={200}
+                  value={boardTotalQs}
+                  onChange={e => setBoardTotalQs(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                  className="form-control"
+                  style={{ width: '68px', padding: '4px 8px', fontSize: '12px' }}
+                />
+              </label>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: 'var(--text-secondary)' }}>
+                <span>Time:</span>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${boardDurationMode === 'manual' ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setBoardDurationMode('manual')}
+                  style={{ fontSize: '10px', padding: '3px 8px', borderRadius: '10px' }}
+                >
+                  Manual
+                </button>
+                <button
+                  type="button"
+                  className={`btn btn-sm ${boardDurationMode === 'dynamic' ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setBoardDurationMode('dynamic')}
+                  style={{ fontSize: '10px', padding: '3px 8px', borderRadius: '10px' }}
+                >
+                  Dynamic
+                </button>
+                {boardDurationMode === 'manual' && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={240}
+                    value={boardDuration}
+                    onChange={e => setBoardDuration(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                    className="form-control"
+                    style={{ width: '68px', padding: '4px 8px', fontSize: '12px' }}
+                  />
+                )}
+                {boardDurationMode === 'manual' && <span style={{ fontSize: '11px' }}>mins</span>}
+              </div>
+              <span style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>
+                Exam Vault only • +1 / 0 marks • Excluded from Practice queue
+              </span>
             </div>
           )}
 
