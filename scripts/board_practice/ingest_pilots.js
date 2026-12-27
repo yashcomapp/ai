@@ -110,10 +110,11 @@ const sci1Ch6 = [
     solution: 'By reversibility of light, \\({}_{w}n_{a} = \\frac{1}{{}_{a}n_{w}} = \\frac{1}{4/3} = \\frac{3}{4}\\). A rarer medium relative to a denser medium always has a refractive index less than \\(1\\).'
   },
   {
-    code: 'MH-10-SCIT1-6-6.2.1-ONE-910', topicCode: 'MH-10-SCIT1-6-6.2.1', topicNumber: '6.2', subtopicNumber: '6.2.1',
-    topic: 'Refractive Index (Absolute & Relative Refractive Index)', type: 'ONE', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
+    code: 'MH-10-SCIT1-6-6.2.1-OSC-910', topicCode: 'MH-10-SCIT1-6-6.2.1', topicNumber: '6.2', subtopicNumber: '6.2.1',
+    topic: 'Refractive Index (Absolute & Relative Refractive Index)', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
     text: 'The speed of light in vacuum is \\(3 \\times 10^8\\text{ m/s}\\) and in a transparent medium is \\(1.5 \\times 10^8\\text{ m/s}\\). Find the absolute refractive index of the medium.',
-    correctAnswer: '2', numericalValue: 2, tolerance: 0.05,
+    options: ['\\(0.5\\)', '\\(1.5\\)', '\\(2.0\\)', '\\(4.5\\)'],
+    correctAnswer: 'C',
     solution: 'Using \\(n = \\frac{c}{v} = \\frac{3 \\times 10^8}{1.5 \\times 10^8} = 2\\). Refractive index is a dimensionless ratio and has no SI unit.'
   },
   {
@@ -167,10 +168,11 @@ const sci1Ch6 = [
     solution: 'Variations in intensity from individual point sources across a planet’s apparent disc cancel each other out, so the total light reaching our eye stays steady.'
   },
   {
-    code: 'MH-10-SCIT1-6-6.3.1-ONE-917', topicCode: 'MH-10-SCIT1-6-6.3.1', topicNumber: '6.3', subtopicNumber: '6.3.1',
-    topic: 'Apparent Depth & Twinkling of Stars / Atmospheric Refraction', type: 'ONE', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
+    code: 'MH-10-SCIT1-6-6.3.1-OSC-917', topicCode: 'MH-10-SCIT1-6-6.3.1', topicNumber: '6.3', subtopicNumber: '6.3.1',
+    topic: 'Apparent Depth & Twinkling of Stars / Atmospheric Refraction', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
     text: 'A coin lies at the bottom of a tank filled with water (\\(n = 1.33\\)) to a real depth of \\(2.66\\text{ m}\\). What is its apparent depth (in metres)?',
-    correctAnswer: '2', numericalValue: 2, tolerance: 0.05,
+    options: ['\\(1.33\\text{ m}\\)', '\\(2.0\\text{ m}\\)', '\\(2.66\\text{ m}\\)', '\\(3.54\\text{ m}\\)'],
+    correctAnswer: 'B',
     solution: 'Apparent depth \\(= \\frac{\\text{Real depth}}{n} = \\frac{2.66}{1.33} = 2\\text{ m}\\). That is why a water tank appears shallower than it actually is.'
   },
   {
@@ -268,10 +270,11 @@ const mth1Ch2 = [
     solution: 'Transposing all terms to the LHS so the coefficient of \\(y^2\\) is positive gives \\(y^2 + 3y - 8 = 0\\), with \\(a = 1, b = 3, c = -8\\).'
   },
   {
-    code: 'MH-10-MTH1-2-2.1.1-ONE-904', topicCode: 'MH-10-MTH1-2-2.1.1', topicNumber: '2.1', subtopicNumber: '2.1.1',
-    topic: 'Quadratic Equation Definition, Standard Form & Roots', type: 'ONE', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'easy', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.1.1-OSC-904', topicCode: 'MH-10-MTH1-2-2.1.1', topicNumber: '2.1', subtopicNumber: '2.1.1',
+    topic: 'Quadratic Equation Definition, Standard Form & Roots', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'easy', bloomLevel: 'Apply',
     text: 'When the equation \\(2x^2 - 5x = 7\\) is written in standard form \\(ax^2 + bx + c = 0\\) with \\(a > 0\\), what is the value of \\(c\\)?',
-    correctAnswer: '-7', numericalValue: -7, tolerance: 0.01,
+    options: ['\\(7\\)', '\\(-7\\)', '\\(-5\\)', '\\(2\\)'],
+    correctAnswer: 'B',
     solution: 'Moving \\(7\\) to the LHS gives \\(2x^2 - 5x - 7 = 0\\). Comparing with \\(ax^2 + bx + c = 0\\) yields \\(c = -7\\).'
   },
   {
@@ -332,19 +335,21 @@ const mth1Ch2 = [
     solution: 'Factoring out \\(2x\\) gives \\(2x(x - 3) = 0\\), so either \\(x = 0\\) or \\(x = 3\\). Dividing both sides by \\(x\\) wrongly drops the root \\(x = 0\\).'
   },
   {
-    code: 'MH-10-MTH1-2-2.2.1-ONE-912', topicCode: 'MH-10-MTH1-2-2.2.1', topicNumber: '2.2', subtopicNumber: '2.2.1',
-    topic: 'Solving Quadratic Equations by Factorisation Method', type: 'ONE', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'easy', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.2.1-OSC-912', topicCode: 'MH-10-MTH1-2-2.2.1', topicNumber: '2.2', subtopicNumber: '2.2.1',
+    topic: 'Solving Quadratic Equations by Factorisation Method', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'easy', bloomLevel: 'Apply',
     text: 'Find the positive root of the quadratic equation \\(x^2 - 5x - 6 = 0\\).',
-    correctAnswer: '6', numericalValue: 6, tolerance: 0.01,
+    options: ['\\(1\\)', '\\(3\\)', '\\(5\\)', '\\(6\\)'],
+    correctAnswer: 'D',
     solution: 'Factoring gives \\((x - 6)(x + 1) = 0\\), so the roots are \\(x = 6\\) and \\(x = -1\\). The positive root is \\(6\\).'
   },
 
   // --- 2.3 Completing the Square ---
   {
-    code: 'MH-10-MTH1-2-2.3.1-ONE-913', topicCode: 'MH-10-MTH1-2-2.3.1', topicNumber: '2.3', subtopicNumber: '2.3.1',
-    topic: 'Solving Quadratic Equations by Completing the Square Method', type: 'ONE', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'easy', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.3.1-OSC-913', topicCode: 'MH-10-MTH1-2-2.3.1', topicNumber: '2.3', subtopicNumber: '2.3.1',
+    topic: 'Solving Quadratic Equations by Completing the Square Method', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'easy', bloomLevel: 'Apply',
     text: 'What third term must be added to \\(x^2 + 8x\\) to make it a perfect square trinomial?',
-    correctAnswer: '16', numericalValue: 16, tolerance: 0.01,
+    options: ['\\(4\\)', '\\(8\\)', '\\(16\\)', '\\(64\\)'],
+    correctAnswer: 'C',
     solution: 'Third term \\(= \\left(\\frac{1}{2} \\times \\text{coeff. of } x\\right)^2 = \\left(\\frac{8}{2}\\right)^2 = 4^2 = 16\\).'
   },
   {
@@ -374,26 +379,29 @@ const mth1Ch2 = [
     solution: 'The Shreedharacharya formula is \\(x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}\\). Check both signs (\\(-b\\) outside and \\(-4ac\\) inside) and the denominator \\(2a\\).'
   },
   {
-    code: 'MH-10-MTH1-2-2.4.1-ONE-917', topicCode: 'MH-10-MTH1-2-2.4.1', topicNumber: '2.4', subtopicNumber: '2.4.1',
-    topic: 'Solving Quadratic Equations by Formula Method (Shreedharacharya)', type: 'ONE', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.4.1-OSC-917', topicCode: 'MH-10-MTH1-2-2.4.1', topicNumber: '2.4', subtopicNumber: '2.4.1',
+    topic: 'Solving Quadratic Equations by Formula Method (Shreedharacharya)', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
     text: 'For \\(2x^2 - 3x - 2 = 0\\), evaluate \\(\\sqrt{b^2 - 4ac}\\).',
-    correctAnswer: '5', numericalValue: 5, tolerance: 0.01,
+    options: ['\\(3\\)', '\\(5\\)', '\\(7\\)', '\\(25\\)'],
+    correctAnswer: 'B',
     solution: 'Here \\(a = 2, b = -3, c = -2\\). So \\(b^2 - 4ac = (-3)^2 - 4(2)(-2) = 9 + 16 = 25\\), and \\(\\sqrt{25} = 5\\).'
   },
 
   // --- 2.5 Discriminant & Nature of Roots ---
   {
-    code: 'MH-10-MTH1-2-2.5.2-ONE-918', topicCode: 'MH-10-MTH1-2-2.5.2', topicNumber: '2.5', subtopicNumber: '2.5.2',
-    topic: 'Nature of Roots & Discriminant (Δ = b² - 4ac)', type: 'ONE', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'easy', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.5.2-OSC-918', topicCode: 'MH-10-MTH1-2-2.5.2', topicNumber: '2.5', subtopicNumber: '2.5.2',
+    topic: 'Nature of Roots & Discriminant (Δ = b² - 4ac)', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'easy', bloomLevel: 'Apply',
     text: 'Find the value of the discriminant (\\(\\Delta\\)) for the equation \\(x^2 - 6x + 9 = 0\\).',
-    correctAnswer: '0', numericalValue: 0, tolerance: 0.01,
+    options: ['\\(-36\\)', '\\(0\\)', '\\(36\\)', '\\(72\\)'],
+    correctAnswer: 'B',
     solution: 'Here \\(a = 1, b = -6, c = 9\\). Thus \\(\\Delta = (-6)^2 - 4(1)(9) = 36 - 36 = 0\\), indicating real and equal roots.'
   },
   {
-    code: 'MH-10-MTH1-2-2.5.3-ONE-919', topicCode: 'MH-10-MTH1-2-2.5.3', topicNumber: '2.5', subtopicNumber: '2.5.3',
-    topic: 'Nature of Roots & Discriminant (Δ = b² - 4ac)', type: 'ONE', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.5.3-OSC-919', topicCode: 'MH-10-MTH1-2-2.5.3', topicNumber: '2.5', subtopicNumber: '2.5.3',
+    topic: 'Nature of Roots & Discriminant (Δ = b² - 4ac)', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
     text: 'Find the value of the discriminant (\\(\\Delta\\)) for \\(2x^2 - 3x + 5 = 0\\).',
-    correctAnswer: '-31', numericalValue: -31, tolerance: 0.01,
+    options: ['\\(-49\\)', '\\(-31\\)', '\\(31\\)', '\\(49\\)'],
+    correctAnswer: 'B',
     solution: 'Here \\(a = 2, b = -3, c = 5\\). So \\(\\Delta = (-3)^2 - 4(2)(5) = 9 - 40 = -31 < 0\\), meaning the roots are not real.'
   },
   {
@@ -439,10 +447,11 @@ const mth1Ch2 = [
     solution: 'Sum \\(\\alpha + \\beta = -3 + 5 = 2\\) and product \\(\\alpha\\beta = -15\\). Substituting into \\(x^2 - (\\alpha+\\beta)x + \\alpha\\beta = 0\\) gives \\(x^2 - 2x - 15 = 0\\).'
   },
   {
-    code: 'MH-10-MTH1-2-2.6.1-ONE-925', topicCode: 'MH-10-MTH1-2-2.6.1', topicNumber: '2.6', subtopicNumber: '2.6.1',
-    topic: 'Relation Between Roots and Coefficients (α + β, α * β)', type: 'ONE', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'easy', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.6.1-OSC-925', topicCode: 'MH-10-MTH1-2-2.6.1', topicNumber: '2.6', subtopicNumber: '2.6.1',
+    topic: 'Relation Between Roots and Coefficients (α + β, α * β)', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'easy', bloomLevel: 'Apply',
     text: 'Find the product of the roots of the quadratic equation \\(2x^2 - 7x - 10 = 0\\).',
-    correctAnswer: '-5', numericalValue: -5, tolerance: 0.01,
+    options: ['\\(-10\\)', '\\(-5\\)', '\\(5\\)', '\\(\\frac{7}{2}\\)'],
+    correctAnswer: 'B',
     solution: 'Here \\(a = 2, b = -7, c = -10\\). Product of roots \\(\\alpha\\beta = \\frac{c}{a} = \\frac{-10}{2} = -5\\).'
   },
   {
@@ -454,10 +463,11 @@ const mth1Ch2 = [
     solution: 'Sum of roots \\(= -\\frac{b}{a} = -\\frac{-k}{3} = \\frac{k}{3}\\). Setting \\(\\frac{k}{3} = 4\\) yields \\(k = 12\\).'
   },
   {
-    code: 'MH-10-MTH1-2-2.6.3-ONE-927', topicCode: 'MH-10-MTH1-2-2.6.3', topicNumber: '2.6', subtopicNumber: '2.6.3',
-    topic: 'Relation Between Roots and Coefficients (α + β, α * β)', type: 'ONE', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.6.3-OSC-927', topicCode: 'MH-10-MTH1-2-2.6.3', topicNumber: '2.6', subtopicNumber: '2.6.3',
+    topic: 'Relation Between Roots and Coefficients (α + β, α * β)', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
     text: 'If \\(\\alpha + \\beta = 5\\) and \\(\\alpha\\beta = 6\\), find the value of \\(\\alpha^2 + \\beta^2\\).',
-    correctAnswer: '13', numericalValue: 13, tolerance: 0.01,
+    options: ['\\(11\\)', '\\(13\\)', '\\(19\\)', '\\(37\\)'],
+    correctAnswer: 'B',
     solution: 'Using the identity \\(\\alpha^2 + \\beta^2 = (\\alpha + \\beta)^2 - 2\\alpha\\beta = 5^2 - 2(6) = 25 - 12 = 13\\).'
   },
 
@@ -478,10 +488,11 @@ const mth1Ch2 = [
     solution: 'Length \\(= x + 3\\) and breadth \\(= x\\). Area \\(= x(x + 3) = 40 \\Rightarrow x^2 + 3x - 40 = 0\\).'
   },
   {
-    code: 'MH-10-MTH1-2-2.7.1-ONE-930', topicCode: 'MH-10-MTH1-2-2.7.1', topicNumber: '2.7', subtopicNumber: '2.7.1',
-    topic: 'Applied Word Problems on Quadratic Equations', type: 'ONE', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.7.1-OSC-930', topicCode: 'MH-10-MTH1-2-2.7.1', topicNumber: '2.7', subtopicNumber: '2.7.1',
+    topic: 'Applied Word Problems on Quadratic Equations', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'numerical', difficulty: 'medium', bloomLevel: 'Apply',
     text: 'In a quadratic equation representing the speed of a car, the roots obtained are \\(x = 60\\) and \\(x = -45\\). What is the valid speed (in km/h)?',
-    correctAnswer: '60', numericalValue: 60, tolerance: 0.01,
+    options: ['\\(15\\text{ km/h}\\)', '\\(45\\text{ km/h}\\)', '\\(60\\text{ km/h}\\)', '\\(-45\\text{ km/h}\\)'],
+    correctAnswer: 'C',
     solution: 'Speed cannot be negative, so \\(x = -45\\) is rejected. The valid speed of the car is \\(60\\text{ km/h}\\).'
   },
 ];
@@ -563,11 +574,11 @@ function buildDoc(q, meta) {
   }, null, 2));
   console.log(`Snapshot saved: ${snapFile} (existing overwrites: ${existingMeta.length})`);
 
-  // Validate every question through questionGateCore before writing
+  // Validate every question through questionGateCore before writing (returns string[] of errors)
   for (const d of docs) {
-    const check = validateCoreAnswerKeyIntegrity(d, d.type, { allowShortSolution: false });
-    if (!check.valid) {
-      throw new Error(`Gate failed for ${d.questionCode}: ${(check.errors || []).join('; ')}`);
+    const errors = validateCoreAnswerKeyIntegrity(d, d.type, { allowShortSolution: false });
+    if (Array.isArray(errors) && errors.length > 0) {
+      throw new Error(`Gate failed for ${d.questionCode}: ${errors.join('; ')}`);
     }
   }
 
