@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { getQuotientTier } from '@/lib/parentLoop';
 
 // ==============================================================================
 // 1. Learning Status Bar (SSOT Single-Line Status)
@@ -314,24 +315,23 @@ LearningPracticeFilterBar.displayName = 'LearningPracticeFilterBar';
 export const SQBadgeRing: React.FC<{ score: number | null }> = React.memo(({ score }) => {
   const hasScore = score !== null && score !== undefined && !isNaN(score);
   const val = hasScore ? Math.max(0, Math.min(100, Math.round(score))) : 0;
-  const color = hasScore
-    ? (val >= 75 ? '#5fa07b' : val >= 50 ? '#c29b57' : '#c47e6e')
-    : '#7da5c4';
+  const tier = hasScore ? getQuotientTier(val, 'sq') : null;
+  const color = tier ? tier.color : '#7da5c4';
   const r = 14;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - val / 100);
 
   return (
     <span
-      title="Learning Quotient (Unified: Exam Performance + Exam-Verified Mastery + Practice Effort + Sincerity)"
+      title={tier ? `Learning Quotient: ${val}/100 — ${tier.label}` : 'Learning Quotient (Unified)'}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
-        gap: '5px',
-        padding: '2px 9px 2px 3px',
+        gap: '6px',
+        padding: '2px 10px 2px 3px',
         borderRadius: '999px',
         background: 'rgba(17, 19, 24, 0.55)',
-        border: '1px solid rgba(255, 255, 255, 0.12)',
+        border: `1px solid ${tier ? `${tier.color}44` : 'rgba(255, 255, 255, 0.12)'}`,
         verticalAlign: 'middle',
         flexShrink: 0,
       }}
@@ -354,7 +354,14 @@ export const SQBadgeRing: React.FC<{ score: number | null }> = React.memo(({ sco
           {hasScore ? val : '—'}
         </text>
       </svg>
-      <span style={{ fontSize: '11px', fontWeight: 600, color: '#d6dde8', letterSpacing: '0.2px' }}>LQ</span>
+      <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1 }}>
+        <span style={{ fontSize: '11px', fontWeight: 700, color: '#d6dde8', letterSpacing: '0.2px' }}>LQ</span>
+        {tier && (
+          <span style={{ fontSize: '9.5px', fontWeight: 600, color: tier.color, whiteSpace: 'nowrap' }}>
+            {tier.label}
+          </span>
+        )}
+      </span>
     </span>
   );
 });
