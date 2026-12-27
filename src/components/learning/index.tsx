@@ -28,61 +28,24 @@ export const LearningStatusBar: React.FC<LearningStatusBarProps> = React.memo(({
   const practicedSegs = Math.round((practicedPercent / 100) * segCount);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '12px' }}>
-      <div style={{ display: 'grid', gridTemplateColumns: practicedCount !== undefined ? '1fr 1fr' : '1fr', gap: '10px' }}>
-        <div style={{
-          background: 'var(--yc-sage-bg)',
-          border: '1px solid rgba(95, 160, 123, 0.18)',
-          borderRadius: '22px',
-          padding: '14px 16px',
-        }}>
-          <div style={{ fontSize: '26px', fontWeight: 600, color: '#cddbd2', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
-            {completionPercent}%
-          </div>
-          <div style={{ fontSize: '12px', color: '#8fa698', marginTop: '3px', fontWeight: 500 }}>
-            Exam Mastered · {masteredCount}/{totalConducted}
-          </div>
-        </div>
-
-        {practicedCount !== undefined && (
-          <div style={{
-            background: 'var(--yc-hero-bg)',
-            border: '1px solid rgba(125, 165, 196, 0.18)',
-            borderRadius: '22px',
-            padding: '14px 16px',
-          }}>
-            <div style={{ fontSize: '26px', fontWeight: 600, color: '#d2dce8', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
-              {practiceReadyCount > 0 ? readyPercent : practicedPercent}%
-            </div>
-            <div style={{ fontSize: '12px', color: '#9bb0c9', marginTop: '3px', fontWeight: 500 }}>
-              {practiceReadyCount > 0
-                ? `Ready + Mastered · ${readyOrMastered}/${totalConducted}`
-                : `Practiced · ${practicedCount}/${totalConducted}`}
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Segmented Matte Progress Track (Green=Exam Mastered, Blue=Practice Ready, Slate=Practiced) */}
-      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${segCount}, 1fr)`, gap: '5px', padding: '0 2px' }}>
-        {Array.from({ length: segCount }).map((_, idx) => (
-          <div
-            key={idx}
-            style={{
-              height: '7px',
-              borderRadius: '999px',
-              background: idx < masteredSegs
-                ? '#5fa07b'
-                : idx < readySegs
-                  ? '#4a8ec2'
-                  : idx < practicedSegs
-                    ? '#5d8aa8'
-                    : 'var(--surface-3)',
-              transition: 'background-color 0.25s ease',
-            }}
-          />
-        ))}
-      </div>
+    <div style={{ display: 'grid', gridTemplateColumns: `repeat(${segCount}, 1fr)`, gap: '5px', padding: '0 2px', marginBottom: '14px' }}>
+      {Array.from({ length: segCount }).map((_, idx) => (
+        <div
+          key={idx}
+          style={{
+            height: '7px',
+            borderRadius: '999px',
+            background: idx < masteredSegs
+              ? '#5fa07b'
+              : idx < readySegs
+                ? '#4a8ec2'
+                : idx < practicedSegs
+                  ? '#5d8aa8'
+                  : 'var(--surface-3)',
+            transition: 'background-color 0.25s ease',
+          }}
+        />
+      ))}
     </div>
   );
 });
@@ -90,7 +53,8 @@ export const LearningStatusBar: React.FC<LearningStatusBarProps> = React.memo(({
 LearningStatusBar.displayName = 'LearningStatusBar';
 
 // ==============================================================================
-// 2. Learning Tab Controls (SSOT Symmetric 2-Line Tab Layout)
+// 2. Learning Tab Controls — 4 Clean Matte 2×2 Status Cards (No Overflow Pills!)
+//    Green = Exam Mastered · Blue = Ready · Amber = Practice · Soft Red = Focus
 // ==============================================================================
 export interface LearningTabControlsProps {
   activeTab: 'all' | 'needsAttention' | 'continuePractice' | 'practiceReady' | 'mastered';
@@ -109,61 +73,122 @@ export const LearningTabControls: React.FC<LearningTabControlsProps> = React.mem
   onSelectTab,
   counts
 }) => {
-  const tabs: { key: LearningTabControlsProps['activeTab']; label: string; count?: number }[] = [
-    ...(counts.all !== undefined ? [{ key: 'all' as const, label: 'All', count: counts.all }] : []),
-    { key: 'needsAttention', label: 'Focus', count: counts.needsAttention },
-    { key: 'continuePractice', label: 'Practice', count: counts.continuePractice },
-    ...(counts.practiceReady !== undefined ? [{ key: 'practiceReady' as const, label: 'Ready', count: counts.practiceReady }] : []),
-    { key: 'mastered', label: 'Mastered', count: counts.mastered },
+  const total = counts.all && counts.all > 0
+    ? counts.all
+    : (counts.needsAttention + counts.continuePractice + (counts.practiceReady ?? 0) + counts.mastered);
+
+  const pct = (n: number) => (total > 0 ? Math.round((n / total) * 100) : 0);
+
+  const cards: Array<{
+    key: Exclude<LearningTabControlsProps['activeTab'], 'all'>;
+    label: string;
+    subtitle: string;
+    count: number;
+    bg: string;
+    activeBg: string;
+    border: string;
+    activeBorder: string;
+    text: string;
+    subText: string;
+    dot: string;
+  }> = [
+    {
+      key: 'mastered',
+      label: 'Mastered',
+      subtitle: 'Exam verified',
+      count: counts.mastered,
+      bg: 'rgba(95, 160, 123, 0.11)',
+      activeBg: 'rgba(95, 160, 123, 0.20)',
+      border: 'rgba(95, 160, 123, 0.22)',
+      activeBorder: 'rgba(116, 190, 148, 0.65)',
+      text: '#cfe2d6',
+      subText: '#8fb39c',
+      dot: '#5fa07b',
+    },
+    {
+      key: 'practiceReady',
+      label: 'Ready',
+      subtitle: 'Prove in exam',
+      count: counts.practiceReady ?? 0,
+      bg: 'rgba(74, 142, 194, 0.11)',
+      activeBg: 'rgba(74, 142, 194, 0.20)',
+      border: 'rgba(74, 142, 194, 0.22)',
+      activeBorder: 'rgba(108, 174, 224, 0.65)',
+      text: '#cfe0ee',
+      subText: '#8fb0ca',
+      dot: '#4a8ec2',
+    },
+    {
+      key: 'continuePractice',
+      label: 'Practice',
+      subtitle: 'In progress',
+      count: counts.continuePractice,
+      bg: 'rgba(194, 155, 87, 0.10)',
+      activeBg: 'rgba(194, 155, 87, 0.19)',
+      border: 'rgba(194, 155, 87, 0.22)',
+      activeBorder: 'rgba(218, 180, 112, 0.62)',
+      text: '#e6d8bd',
+      subText: '#b5a27e',
+      dot: '#c29b57',
+    },
+    {
+      key: 'needsAttention',
+      label: 'Focus',
+      subtitle: 'Needs review',
+      count: counts.needsAttention,
+      bg: 'rgba(196, 102, 92, 0.11)',
+      activeBg: 'rgba(196, 102, 92, 0.21)',
+      border: 'rgba(196, 102, 92, 0.24)',
+      activeBorder: 'rgba(220, 130, 120, 0.65)',
+      text: '#e8cbc7',
+      subText: '#b88f8a',
+      dot: '#c4665c',
+    },
   ];
 
   return (
     <div style={{
-      display: 'flex',
-      gap: '6px',
+      display: 'grid',
+      gridTemplateColumns: '1fr 1fr',
+      gap: '10px',
       marginBottom: '12px',
-      overflowX: 'auto',
-      padding: '4px',
-      borderRadius: '999px',
-      background: 'var(--surface)',
-      border: '1px solid var(--border)',
     }}>
-      {tabs.map((tab) => {
-        const isActive = activeTab === tab.key;
+      {cards.map((card) => {
+        const isActive = activeTab === card.key;
         return (
           <button
-            key={tab.key}
+            key={card.key}
             type="button"
-            onClick={() => onSelectTab(tab.key)}
+            onClick={() => onSelectTab(card.key)}
             style={{
-              flex: 1,
-              minWidth: '72px',
-              padding: '9px 10px',
-              borderRadius: '999px',
-              border: isActive ? '1px solid rgba(255,255,255,0.09)' : '1px solid transparent',
-              background: isActive ? 'var(--yc-nav-active-bg)' : 'transparent',
-              color: isActive ? 'var(--text-white)' : 'var(--text-muted)',
-              fontSize: '12.5px',
-              fontWeight: 600,
+              textAlign: 'left',
+              padding: '14px 15px',
+              borderRadius: '20px',
+              border: `1.5px solid ${isActive ? card.activeBorder : card.border}`,
+              background: isActive ? card.activeBg : card.bg,
               cursor: 'pointer',
-              whiteSpace: 'nowrap',
-              display: 'inline-flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '5px',
-              transition: 'background-color 0.15s ease, color 0.15s ease',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '4px',
+              transition: 'background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease',
+              boxShadow: isActive ? `0 0 0 1px ${card.border}` : 'none',
             }}
           >
-            <span>{tab.label}</span>
-            <span style={{
-              fontSize: '11px',
-              padding: '1px 6px',
-              borderRadius: '999px',
-              background: isActive ? 'rgba(255,255,255,0.12)' : 'var(--surface-2)',
-              color: isActive ? 'var(--text-white)' : 'var(--text-muted)',
-            }}>
-              {tab.count}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600, color: card.text }}>
+                <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: card.dot, flexShrink: 0 }} />
+                {card.label}
+              </span>
+              <span style={{ fontSize: '11.5px', fontWeight: 600, color: card.subText }}>
+                {pct(card.count)}%
+              </span>
+            </div>
+            <div style={{ fontSize: '26px', fontWeight: 600, color: card.text, lineHeight: 1.08, letterSpacing: '-0.025em' }}>
+              {card.count}
+            </div>
+            <div style={{ fontSize: '11px', fontWeight: 500, color: card.subText }}>
+              {card.subtitle}
+            </div>
           </button>
         );
       })}

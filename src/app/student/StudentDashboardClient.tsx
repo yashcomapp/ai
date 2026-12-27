@@ -657,6 +657,13 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                         )
                       )
                   );
+                  const masteredCount = Number((profile as any)?.masteredTopics || 0);
+                  const readyCount = Number((profile as any)?.practiceReadyTopics || 0);
+                  const completedTopicsCount = masteredCount + readyCount;
+                  const totalAssignedTopics = Number((profile as any)?.totalTopicsCount || 0);
+                  const completedPct = totalAssignedTopics > 0
+                    ? Math.round((completedTopicsCount / totalAssignedTopics) * 100)
+                    : effortPct;
                   const topStudyTopic = exams.studyChips?.[0]?.topics?.[0] || exams.studyChips?.[0]?.chapterName;
                   const heroTitle = topStudyTopic || 'Continue learning';
                   const chipOne = exams.studyChips?.[0]?.totalQuestions
@@ -732,10 +739,15 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                           <div
                             className="yc-bento-stat"
                             onClick={() => { triggerNavStart(); router.push('/student/learning'); }}
-                            title="Conducted topic practice completion"
+                            title="Topics completed (Practice Ready + Exam Mastered)"
+                            style={{ background: 'rgba(74, 142, 194, 0.11)', borderColor: 'rgba(74, 142, 194, 0.22)' }}
                           >
-                            <div className="yc-bento-stat-value">{effortPct}%</div>
-                            <div className="yc-bento-stat-label">Effort</div>
+                            <div className="yc-bento-stat-value" style={{ color: '#cfe0ee' }}>
+                              {totalAssignedTopics > 0 ? `${completedTopicsCount}/${totalAssignedTopics}` : `${completedPct}%`}
+                            </div>
+                            <div className="yc-bento-stat-label" style={{ color: '#8fb0ca' }}>
+                              Topics completed
+                            </div>
                           </div>
                         </div>
                       </div>
