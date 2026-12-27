@@ -980,6 +980,7 @@ ${JSON.stringify(missingList, null, 2)}`;
                 <option value="">-- All Categories --</option>
                 <option value="objective">Objective</option>
                 <option value="subjective">Subjective</option>
+                <option value="board_practice">Board Practice (Q1)</option>
               </select>
             </div>
             <div>
@@ -1119,6 +1120,9 @@ ${JSON.stringify(missingList, null, 2)}`;
                           <span className="badge" style={{ fontSize: '9.5px', padding: '1px 6px', borderRadius: '4px', background: 'var(--bg-soft)', color: 'var(--text)' }}>{q.difficulty}</span>
                           {q.vault === 'exam' && (
                             <span className="badge" style={{ fontSize: '9.5px', padding: '1px 6px', borderRadius: '4px', background: 'rgba(59, 130, 246, 0.15)', color: '#38bdf8', fontWeight: 700 }}>Exam Pool</span>
+                          )}
+                          {q.boardPractice === true && (
+                            <span className="badge" style={{ fontSize: '9.5px', padding: '1px 6px', borderRadius: '4px', background: 'rgba(245, 158, 11, 0.18)', color: '#f59e0b', fontWeight: 700 }}>Board Q1{q.paperSection ? ` · ${q.paperSection}` : ''}</span>
                           )}
                           {q.vault === 'practice' && (
                             <span className="badge" style={{ fontSize: '9.5px', padding: '1px 6px', borderRadius: '4px', background: 'rgba(16, 185, 129, 0.15)', color: '#2aa66a', fontWeight: 700 }}>Practice Pool</span>

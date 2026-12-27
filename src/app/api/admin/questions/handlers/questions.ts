@@ -338,6 +338,8 @@ export async function GET(req: NextRequest) {
         if (!isObjectiveType(qTypeVal)) return false;
       } else if (category === 'subjective') {
         if (!isSubjectiveType(qTypeVal)) return false;
+      } else if (category === 'board_practice') {
+        if (q.boardPractice !== true) return false;
       }
 
       // Usage status check
