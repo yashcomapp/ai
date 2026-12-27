@@ -203,6 +203,128 @@ export function evaluateQuestionConsistency(q: any, docId: string): ConsistencyA
     }
   }
 
+  const rawText = String(q.text || q.questionText || '');
+
+  // 4. Check: Inline <svg> <text> leaks (#NNN template IDs & direct answer leaks)
+  if (/<svg[\s\S]*?<\/svg>/i.test(rawText)) {
+    const svgTextNodes = [...rawText.matchAll(/<text[^>]*>([\s\S]*?)<\/text>/gi)]
+      .map(m => m[1].replace(/<[^>]+>/g, '').trim())
+      .filter(Boolean);
+
+    const leakedId = svgTextNodes.find(t => /#\d{2,}\b/.test(t));
+    if (leakedId) {
+      return {
+        docId,
+        qCode,
+        topicCode: q.topicCode || '',
+        type,
+        currentCorrectAnswer: cAns,
+        reason: `SVG text label leaks internal template ID: "${leakedId}".`,
+        confidence: 'HIGH',
+      };
+    }
+
+    // Check if stem asks to find a quantity AND SVG prints the exact correct answer as `<var> = <answer>`
+    const asksToFind = /\b(find|what is|calculate|determine|evaluate|compute)\b/i.test(
+      rawText.replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
+    );
+    if (asksToFind && ['A', 'B', 'C', 'D'].includes(cAns) && options.length > 0) {
+      const ansIdx = cAns.charCodeAt(0) - 65;
+      const ansText = getOptText(ansIdx)
+        .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '')
+        .replace(/\\text\{([^}]*)\}/g, '$1')
+        .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+        .trim();
+      const numMatch = ansText.match(/^(-?\d+(?:\.\d+)?)\s*(cm|m|mm|km|kg|g|s|min|hr|°|deg|π)?$/i);
+      if (numMatch) {
+        const targetVal = numMatch[1];
+        const targetUnit = (numMatch[2] || '').toLowerCase();
+        const stemWithoutSvg = rawText.replace(/<svg[\s\S]*?<\/svg>/gi, ' ');
+        // Only flag if the value does NOT already appear in the question stem text
+        const valInStem = new RegExp(`(?<!\\d)${targetVal.replace('.', '\\.')}(?!\\d)`).test(stemWithoutSvg);
+        if (!valInStem) {
+          const leakLabel = svgTextNodes.find(label => {
+            const m = label.match(/^[a-zA-Zθφ∠Δ\s]{1,12}\s*=\s*(-?\d+(?:\.\d+)?)\s*(cm|m|mm|km|kg|g|s|min|hr|°|deg|π)?$/i);
+            if (!m) return false;
+            return m[1] === targetVal && (!targetUnit || !m[2] || m[2].toLowerCase() === targetUnit);
+          });
+          if (leakLabel) {
+            return {
+              docId,
+              qCode,
+              topicCode: q.topicCode || '',
+              type,
+              currentCorrectAnswer: cAns,
+              reason: `SVG diagram leaks the answer (${leakLabel}) for correct option ${cAns} (${ansText}).`,
+              confidence: 'HIGH',
+            };
+          }
+        }
+      }
+    }
+  }
+
+  // 5. Check: Mathematically equivalent ratio distractors (e.g., 1:2 and 2:4)
+  if (options.length >= 2 && (type === 'OSC' || type === 'OMC')) {
+    const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
+    const seenRatios = new Map<string, string>();
+    for (let i = 0; i < options.length; i++) {
+      const cleaned = getOptText(i)
+        .replace(/\\\(|\\\)|\\\[|\\\]|\$/g, '')
+        .replace(/\s+/g, '');
+      const rm = cleaned.match(/^(\d+):(\d+)$/);
+      if (!rm) continue;
+      const a = parseInt(rm[1], 10);
+      const b = parseInt(rm[2], 10);
+      if (a === 0 && b === 0) continue;
+      const g = gcd(a, b);
+      const norm = `${a / g}:${b / g}`;
+      if (seenRatios.has(norm)) {
+        return {
+          docId,
+          qCode,
+          topicCode: q.topicCode || '',
+          type,
+          currentCorrectAnswer: cAns,
+          reason: `Options contain mathematically equivalent ratios (${seenRatios.get(norm)} and ${cleaned}).`,
+          confidence: 'HIGH',
+        };
+      }
+      seenRatios.set(norm, cleaned);
+    }
+  }
+
+  // 6. Check: Boilerplate **Part 1 / Part 2 / Part 3** headings in solution
+  if (/\*\*\s*Part\s+[1-3]\s*:/i.test(sol)) {
+    return {
+      docId,
+      qCode,
+      topicCode: q.topicCode || '',
+      type,
+      currentCorrectAnswer: cAns,
+      reason: `Solution contains forbidden boilerplate heading (Part 1/2/3).`,
+      confidence: 'HIGH',
+    };
+  }
+
+  // 7. Check: One-option-out "Because ..." grammatical giveaway (MEDIUM)
+  if (options.length === 4 && ['A', 'B', 'C', 'D'].includes(cAns)) {
+    const startsBecause = options.map((_: unknown, i: number) => /^because\s+/i.test(getOptText(i)));
+    const trueCount = startsBecause.filter(Boolean).length;
+    const ansIdx = cAns.charCodeAt(0) - 65;
+    if ((trueCount === 3 && !startsBecause[ansIdx]) || (trueCount === 1 && startsBecause[ansIdx])) {
+      return {
+        docId,
+        qCode,
+        topicCode: q.topicCode || '',
+        type,
+        currentCorrectAnswer: cAns,
+        reason: `Grammatical giveaway: option ${cAns} differs in leading "Because ..." phrasing from all 3 distractors.`,
+        confidence: 'MEDIUM',
+      };
+    }
+  }
+
   return null;
 }
 

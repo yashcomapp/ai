@@ -3,6 +3,7 @@ import * as admin from 'firebase-admin';
 import { adminDb } from '@/lib/firebase/admin';
 import { OBJECTIVE_QUESTION_TYPES, SUBJECTIVE_QUESTION_TYPES, toCanonicalQuestionType, CANONICAL_OBJECTIVE_TYPES, CANONICAL_SUBJECTIVE_TYPES, cleanStringForMatch, isQuestionQuarantined, getCanonicalQuestionVault, isQuestionInVault, validateQuestion } from '@/lib/questionTypes';
 import { evaluateQuestionConsistency } from '@/app/api/admin/questions/handlers/auditConsistency';
+import { areQuestionsTooSimilar } from '@/lib/questionSimilarity';
 import { verifyRole } from '@/lib/auth';
 import { ChunkedBatch } from '@/lib/firebase/batch';
 import { ExamRepository } from '@/repositories/exam.repository';
@@ -984,6 +985,21 @@ export async function POST(req: NextRequest) {
         }
         if (reasons.length > 0) {
           preflightFailures.push({ code: qCode, reasons });
+        }
+      }
+      // Intra-exam near-duplicate & template-clone guard (SSOT: questionSimilarity.ts)
+      for (let i = 0; i < questionDocs.length; i++) {
+        for (let j = i + 1; j < questionDocs.length; j++) {
+          const qi = questionDocs[i];
+          const qj = questionDocs[j];
+          const codeI = String(qi.questionCode || qi.id || '');
+          const codeJ = String(qj.questionCode || qj.id || '');
+          if (areQuestionsTooSimilar(qi, qj)) {
+            preflightFailures.push({
+              code: codeJ,
+              reasons: [`Near-duplicate or number-swapped template clone of ${codeI}`],
+            });
+          }
         }
       }
       if (preflightFailures.length > 0) {
