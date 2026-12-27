@@ -59,12 +59,9 @@ export const CANONICAL_QUESTION_TYPES = [
   'SLA', // Long Answer
   'SLN', // Numerical Long
 ] as const;
-export type CanonicalQuestionType = typeof CANONICAL_QUESTION_TYPES[number];
-
-export interface ValidationResult {
-  valid: boolean;
-  error?: string;
-}
+import type { CanonicalQuestionType } from '@/types/question.types';
+import type { ValidationResult } from '@/lib/validation';
+export type { CanonicalQuestionType, ValidationResult };
 
 /**
  * Validates studentCode format strictly (ST-YYYY-XXXXXX).

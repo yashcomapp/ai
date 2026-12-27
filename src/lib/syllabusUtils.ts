@@ -280,14 +280,6 @@ export function getCanonicalSubjectCode(board: any, classNum: any, subjectNameOr
 /**
  * SSOT Canonical Subject Official Title Standard
  */
-export function getCanonicalSubjectName(board: any, classNum: any, subjectNameOrCode: any): string {
-  const bCode = getCanonicalBoardCode(board);
-  const cls = getCanonicalClass(classNum);
-  const sCode = getCanonicalSubjectCode(board, classNum, subjectNameOrCode);
-  const entry = CURRICULUM_REGISTRY.find(e => e.boardCode === bCode && e.classNum === cls && e.subjectCode === sCode);
-  return entry?.subjectName || String(subjectNameOrCode || 'Mathematics');
-}
-
 /**
  * SSOT Canonical Syllabus Document ID Standard (e.g. 'mh_10_scit1')
  */
