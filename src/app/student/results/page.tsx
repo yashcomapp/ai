@@ -1,34 +1,27 @@
-import { cookies } from 'next/headers';
-import { adminAuth, adminDb } from '@/lib/firebase/admin';
-import { getStudentResultsData } from '@/lib/resultsDb';
-import StudentResultsClient from './StudentResultsClient';
+'use client';
 
-export const dynamic = 'force-dynamic';
+import React, { useEffect } from 'react';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
+import { getStudentMode } from '@/types/user.types';
+import ExamRegisterView from '@/components/ExamRegisterView';
 
-export default async function StudentResultsPage() {
-  const cookieStore = cookies();
-  const ycIdToken = cookieStore.get('yc_id_token')?.value || '';
+export default function StudentResultsPage() {
+  const { user } = useAuth();
+  const router = useRouter();
 
-  let initialData: any = null;
-
-  if (ycIdToken) {
-    try {
-      const decodedToken = await adminAuth.verifyIdToken(ycIdToken);
-      if (decodedToken) {
-        const userDoc = await adminDb.collection('users').doc(decodedToken.uid).get();
-        if (userDoc.exists) {
-          const userData = userDoc.data() || {};
-          if (userData.role?.toLowerCase() === 'student') {
-            const isListAutonomous = userData.autonomous === true;
-            const studentBatches = userData.batchIds || [];
-            initialData = await getStudentResultsData(userData.studentCode || '', isListAutonomous, studentBatches);
-          }
-        }
-      }
-    } catch (err) {
-      console.warn('Failed to pre-fetch student results data server-side:', err);
+  // Redirect Mode 3 / Limited students away from performance results
+  useEffect(() => {
+    if (getStudentMode(user) === 'limited') {
+      router.replace('/student');
     }
-  }
+  }, [user, router]);
 
-  return <StudentResultsClient initialData={initialData ? JSON.parse(JSON.stringify(initialData)) : null} />;
+  return (
+    <ExamRegisterView
+      title="Results"
+      maxWidth="1000px"
+      padding="10px 12px 30px"
+    />
+  );
 }
