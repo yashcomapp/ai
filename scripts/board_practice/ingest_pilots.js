@@ -62,10 +62,11 @@ const sci1Ch6 = [
     solution: 'This is the first law of refraction. All three—incident ray, refracted ray, and the normal drawn at the point of incidence—are coplanar.'
   },
   {
-    code: 'MH-10-SCIT1-6-6.1.1-OFB-904', topicCode: 'MH-10-SCIT1-6-6.1.1', topicNumber: '6.1', subtopicNumber: '6.1.1',
-    topic: 'Refraction of Light & Laws of Refraction', type: 'OFB', paperSection: 'Q1(B)', pyqSubtype: 'one_liner', difficulty: 'easy', bloomLevel: 'Understand',
+    code: 'MH-10-SCIT1-6-6.1.1-OSC-904', topicCode: 'MH-10-SCIT1-6-6.1.1', topicNumber: '6.1', subtopicNumber: '6.1.1',
+    topic: 'Refraction of Light & Laws of Refraction', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'one_liner', difficulty: 'easy', bloomLevel: 'Understand',
     text: 'When a ray of light passes through a rectangular glass slab, the emergent ray is always ________ to the incident ray.',
-    correctAnswer: 'parallel',
+    options: ['perpendicular', 'parallel', 'inclined at \\(45^\\circ\\)', 'antiparallel'],
+    correctAnswer: 'B',
     solution: 'Opposite faces of a rectangular glass slab are parallel, so the ray bends toward the normal on entering and away from it by the same angle on emerging (\\(\\angle i = \\angle e\\)), producing only lateral displacement.'
   },
   {
@@ -87,10 +88,11 @@ const sci1Ch6 = [
     solution: 'Diamond has an absolute refractive index of \\(2.42\\), far higher than glass (\\(\\approx 1.50\\)), water (\\(1.33\\)), or air (\\(\\approx 1.0003\\)).'
   },
   {
-    code: 'MH-10-SCIT1-6-6.2.1-OFB-907', topicCode: 'MH-10-SCIT1-6-6.2.1', topicNumber: '6.2', subtopicNumber: '6.2.1',
-    topic: 'Refractive Index (Absolute & Relative Refractive Index)', type: 'OFB', paperSection: 'Q1(B)', pyqSubtype: 'correlation', difficulty: 'easy', bloomLevel: 'Remember',
+    code: 'MH-10-SCIT1-6-6.2.1-OSC-907', topicCode: 'MH-10-SCIT1-6-6.2.1', topicNumber: '6.2', subtopicNumber: '6.2.1',
+    topic: 'Refractive Index (Absolute & Relative Refractive Index)', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'correlation', difficulty: 'easy', bloomLevel: 'Remember',
     text: 'Complete the correlation: Diamond : 2.42 :: Water : ________',
-    correctAnswer: '1.33',
+    options: ['1.31', '1.33', '1.36', '1.52'],
+    correctAnswer: 'B',
     solution: 'The absolute refractive index of diamond is \\(2.42\\), while that of water is \\(1.33\\). Do not confuse water (\\(1.33\\)) with ice (\\(1.31\\)) or alcohol (\\(1.36\\)).'
   },
   {
@@ -236,10 +238,11 @@ const sci1Ch6 = [
     solution: 'Total internal reflection happens ONLY when light travels from an optically **denser** medium to a **rarer** medium (like water to air) with \\(i > i_c\\).'
   },
   {
-    code: 'MH-10-SCIT1-6-6.5.3-OFB-925', topicCode: 'MH-10-SCIT1-6-6.5.3', topicNumber: '6.5', subtopicNumber: '6.5.3',
-    topic: 'Total Internal Reflection & Critical Angle (i_c)', type: 'OFB', paperSection: 'Q1(B)', pyqSubtype: 'one_liner', difficulty: 'easy', bloomLevel: 'Remember',
+    code: 'MH-10-SCIT1-6-6.5.3-OSC-925', topicCode: 'MH-10-SCIT1-6-6.5.3', topicNumber: '6.5', subtopicNumber: '6.5.3',
+    topic: 'Total Internal Reflection & Critical Angle (i_c)', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'one_liner', difficulty: 'easy', bloomLevel: 'Remember',
     text: 'Optical fibres transmit light signals over long distances based on the principle of ________.',
-    correctAnswer: 'total internal reflection',
+    options: ['dispersion of light', 'total internal reflection', 'regular absorption', 'polarisation of light'],
+    correctAnswer: 'B',
     solution: 'Inside an optical fibre, light repeatedly strikes the inner wall at angles greater than the critical angle, undergoing total internal reflection with minimal energy loss.'
   },
 ];
@@ -263,10 +266,11 @@ const mth1Ch2 = [
     solution: 'Expanding \\(x(x - 4) = 12\\) gives \\(x^2 - 4x - 12 = 0\\), a single-variable equation of degree 2. Option (A) becomes cubic after multiplying by \\(x\\), and (C) cancels to a linear equation.'
   },
   {
-    code: 'MH-10-MTH1-2-2.1.1-OFB-903', topicCode: 'MH-10-MTH1-2-2.1.1', topicNumber: '2.1', subtopicNumber: '2.1.1',
-    topic: 'Quadratic Equation Definition, Standard Form & Roots', type: 'OFB', paperSection: 'Q1(B)', pyqSubtype: 'one_liner', difficulty: 'easy', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.1.1-OSC-903', topicCode: 'MH-10-MTH1-2-2.1.1', topicNumber: '2.1', subtopicNumber: '2.1.1',
+    topic: 'Quadratic Equation Definition, Standard Form & Roots', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'one_liner', difficulty: 'easy', bloomLevel: 'Apply',
     text: 'Write the quadratic equation \\(3y = 8 - y^2\\) in standard form \\(ay^2 + by + c = 0\\).',
-    correctAnswer: 'y^2 + 3y - 8 = 0',
+    options: ['\\(y^2 + 3y - 8 = 0\\)', '\\(y^2 - 3y + 8 = 0\\)', '\\(y^2 + 3y + 8 = 0\\)', '\\(-y^2 + 3y + 8 = 0\\)'],
+    correctAnswer: 'A',
     solution: 'Transposing all terms to the LHS so the coefficient of \\(y^2\\) is positive gives \\(y^2 + 3y - 8 = 0\\), with \\(a = 1, b = 3, c = -8\\).'
   },
   {
@@ -312,10 +316,11 @@ const mth1Ch2 = [
 
   // --- 2.2 Factorisation Method ---
   {
-    code: 'MH-10-MTH1-2-2.2.1-OFB-909', topicCode: 'MH-10-MTH1-2-2.2.1', topicNumber: '2.2', subtopicNumber: '2.2.1',
-    topic: 'Solving Quadratic Equations by Factorisation Method', type: 'OFB', paperSection: 'Q1(B)', pyqSubtype: 'one_liner', difficulty: 'easy', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.2.1-OSC-909', topicCode: 'MH-10-MTH1-2-2.2.1', topicNumber: '2.2', subtopicNumber: '2.2.1',
+    topic: 'Solving Quadratic Equations by Factorisation Method', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'one_liner', difficulty: 'easy', bloomLevel: 'Apply',
     text: 'Find the roots of the quadratic equation \\((x - 7)(x + 2) = 0\\).',
-    correctAnswer: '7, -2',
+    options: ['\\(-7, 2\\)', '\\(7, -2\\)', '\\(7, 2\\)', '\\(-7, -2\\)'],
+    correctAnswer: 'B',
     solution: 'By the zero-product property, either \\(x - 7 = 0 \\Rightarrow x = 7\\) or \\(x + 2 = 0 \\Rightarrow x = -2\\).'
   },
   {
@@ -473,10 +478,11 @@ const mth1Ch2 = [
 
   // --- 2.7 Applied Word Problems ---
   {
-    code: 'MH-10-MTH1-2-2.7.3-OFB-928', topicCode: 'MH-10-MTH1-2-2.7.3', topicNumber: '2.7', subtopicNumber: '2.7.3',
-    topic: 'Applied Word Problems on Quadratic Equations', type: 'OFB', paperSection: 'Q1(B)', pyqSubtype: 'one_liner', difficulty: 'easy', bloomLevel: 'Apply',
+    code: 'MH-10-MTH1-2-2.7.3-OSC-928', topicCode: 'MH-10-MTH1-2-2.7.3', topicNumber: '2.7', subtopicNumber: '2.7.3',
+    topic: 'Applied Word Problems on Quadratic Equations', type: 'OSC', paperSection: 'Q1(B)', pyqSubtype: 'one_liner', difficulty: 'easy', bloomLevel: 'Apply',
     text: 'The product of two consecutive natural numbers is 30. Taking the smaller number as \\(x\\), form the quadratic equation in standard form.',
-    correctAnswer: 'x^2 + x - 30 = 0',
+    options: ['\\(x^2 + x - 30 = 0\\)', '\\(x^2 - x - 30 = 0\\)', '\\(x^2 + x + 30 = 0\\)', '\\(2x + 1 = 30\\)'],
+    correctAnswer: 'A',
     solution: 'The consecutive numbers are \\(x\\) and \\(x + 1\\). Their product gives \\(x(x + 1) = 30 \\Rightarrow x^2 + x - 30 = 0\\).'
   },
   {
