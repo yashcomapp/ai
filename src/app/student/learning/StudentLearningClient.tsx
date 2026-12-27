@@ -23,6 +23,7 @@ import {
   LearningPracticeFilterBar,
   SQBadgeRing,
   ConcentricRings,
+  SUBJECT_BENTO_PALETTES,
   computePracticeBreakdown,
   getPracticeSubFilterBucket,
 } from '@/components/learning';
@@ -725,15 +726,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                 const subjReadyPct = allSubjTopics.length > 0 ? Math.round((subjReadyOrMastCount / allSubjTopics.length) * 100) : 0;
                 const subjectMastery = allSubjTopics.reduce((acc, t) => acc + t.mastery, 0) / allSubjTopics.length;
                 const isSubjExpanded = expandedSubjects.has(subjName);
-                const palette = [
-                  { bg: 'var(--yc-sage-bg)', fg: '#5fa07b', tr: '#2b3d34', bd: 'rgba(95,160,123,0.18)', tx: '#cddbd2', sub: '#8fa698' },
-                  { bg: 'var(--yc-plum-bg)', fg: '#9a86ba', tr: '#342f44', bd: 'rgba(154,134,186,0.18)', tx: '#d2cde0', sub: '#9f96b3' },
-                  { bg: 'var(--yc-terra-bg)', fg: '#c47e6e', tr: '#40302b', bd: 'rgba(196,126,110,0.18)', tx: '#dfd0cb', sub: '#a8918a' },
-                  { bg: 'var(--yc-hero-bg)', fg: '#7da5c4', tr: '#283d59', bd: 'rgba(125,165,196,0.18)', tx: '#d2dce8', sub: '#9bb0c9' },
-                ][subjIdx % 4];
-                const ringR = 27;
-                const ringC = 2 * Math.PI * ringR;
-                const ringOffset = ringC * (1 - Math.max(0, Math.min(100, subjectMastery)) / 100);
+                const palette = SUBJECT_BENTO_PALETTES[subjIdx % SUBJECT_BENTO_PALETTES.length];
 
                 // Helper to compute chapter average mastery
                 const getChapterMastery = (topics: StudentLearningTopicItem[]) => {

@@ -445,7 +445,7 @@ ConcentricRings.displayName = 'ConcentricRings';
 // ==============================================================================
 // 5. Shared Subject Bento Progress Ring Card (SSOT — Student & Parent Learn)
 // ==============================================================================
-const SUBJECT_BENTO_PALETTES = [
+export const SUBJECT_BENTO_PALETTES = [
   { bg: 'var(--yc-sage-bg)', fg: '#5fa07b', tr: '#2b3d34', bd: 'rgba(95,160,123,0.18)', tx: '#cddbd2', sub: '#8fa698' },
   { bg: 'var(--yc-plum-bg)', fg: '#9a86ba', tr: '#342f44', bd: 'rgba(154,134,186,0.18)', tx: '#d2cde0', sub: '#9f96b3' },
   { bg: 'var(--yc-terra-bg)', fg: '#c47e6e', tr: '#40302b', bd: 'rgba(196,126,110,0.18)', tx: '#dfd0cb', sub: '#a8918a' },
