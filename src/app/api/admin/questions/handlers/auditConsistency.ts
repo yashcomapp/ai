@@ -265,7 +265,10 @@ export function evaluateQuestionConsistency(q: any, docId: string): ConsistencyA
   }
 
   // 5. Check: Mathematically equivalent ratio distractors (e.g., 1:2 and 2:4)
-  if (options.length >= 2 && (type === 'OSC' || type === 'OMC')) {
+  // Skip clock times (b === 0) and questions explicitly asking for simplest form / equivalent ratios.
+  const stemNoSvgForRatio = rawText.replace(/<svg[\s\S]*?<\/svg>/gi, ' ');
+  const isSimplestOrEquivQ = /\b(simplest\s+form|lowest\s+terms|equivalent|proportional\s+to|reduced\s+form|simplified\s+ratio|clock|mirror\s+reflection|arrival\s+time)\b/i.test(stemNoSvgForRatio);
+  if (options.length >= 2 && (type === 'OSC' || type === 'OMC') && !isSimplestOrEquivQ) {
     const gcd = (a: number, b: number): number => (b === 0 ? a : gcd(b, a % b));
     const seenRatios = new Map<string, string>();
     for (let i = 0; i < options.length; i++) {
@@ -276,7 +279,7 @@ export function evaluateQuestionConsistency(q: any, docId: string): ConsistencyA
       if (!rm) continue;
       const a = parseInt(rm[1], 10);
       const b = parseInt(rm[2], 10);
-      if (a === 0 && b === 0) continue;
+      if (a === 0 || b === 0) continue;
       const g = gcd(a, b);
       const norm = `${a / g}:${b / g}`;
       if (seenRatios.has(norm)) {
