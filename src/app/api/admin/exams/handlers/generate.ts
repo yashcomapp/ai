@@ -190,7 +190,7 @@ export async function GET(req: NextRequest) {
       const pool = questionsDocs.map(doc => ({ id: doc.id, ...doc.data() as any }))
         .filter(q => {
           if (isQuestionQuarantined(q)) return false;
-          if (verifiedOnly && q.verified !== true) return false;
+          if (verifiedOnly && q.verified !== true && q.isVerified !== true) return false;
           // Pre-publish SSOT integrity gate: never pull a question with answer-key/option/LaTeX defects into an exam
           if (validateQuestion(q, questionType === 'subjective' ? 'subjective' : 'objective').length > 0) return false;
           const consistencyAnomaly = evaluateQuestionConsistency(q, q.id);
@@ -971,7 +971,7 @@ export async function POST(req: NextRequest) {
       for (const q of questionDocs) {
         const qCode = String(q.questionCode || q.id || '');
         const reasons: string[] = [];
-        if (q.verified === true) verifiedInExam++;
+        if (q.verified === true || q.isVerified === true) verifiedInExam++;
         if (isQuestionQuarantined(q)) {
           reasons.push('Question is quarantined/archived');
         }
