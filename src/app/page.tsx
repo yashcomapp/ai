@@ -384,7 +384,7 @@ export default function LoginPage() {
           <div className="landing-card card-purple">
             <div className="landing-card-header">
               <div className="landing-card-icon-box">⚡</div>
-              <h3 className="landing-card-title">Learning Quotient (LQ)</h3>
+              <h3 className="landing-card-title">Student Quotient (SQ)</h3>
             </div>
             <p className="landing-card-desc">
               Real-time multi-dimensional scoring that measures mastery, consistency, effort, and integrity instead of raw marks.

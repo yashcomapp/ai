@@ -124,7 +124,7 @@ export interface StudentLqCardExportParams {
 }
 
 /**
- * Generates an Ultra HD lossless WhatsApp image card for a student's Learning Quotient (LQ) report,
+ * Generates an Ultra HD lossless WhatsApp image card for a student's Student Quotient (SQ) report,
  * copies it to the clipboard (for instant Ctrl+V in WhatsApp Web/Desktop), triggers a download,
  * and launches WhatsApp or native Mobile Share.
  */
@@ -233,7 +233,7 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
             YASHCOM FOUNDATION, SHEGAON
           </div>
           <div style="color: #0f172a; font-size: 24px; font-weight: 900; margin: 4px 0 6px; letter-spacing: -0.3px;">
-            📊 Learning Quotient (LQ) Academic Dossier
+            📊 Student Quotient (SQ) Academic Dossier
           </div>
           <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
             <span style="color: #0369a1; font-size: 20px; font-weight: 900; display: inline-flex; align-items: center;">${studentName}${getReportStudentModeBadge(student)}</span>
@@ -269,7 +269,7 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
             ${getScoreChip(overallQuotient, true)}
           </div>
           <div style="font-size: 12px; color: #334155; font-weight: 800; margin-top: 10px;">
-            Learning Quotient (LQ) • ${tierLabel}
+            Student Quotient (SQ) • ${tierLabel}
           </div>
         </div>
         ` : ''}
@@ -510,8 +510,8 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
       try {
         await navigator.share({
           files: [pngFile],
-          title: `Learning Quotient (LQ) Report - ${studentName}`,
-          text: `Dear Parent, please find the Learning Quotient (LQ) Academic Dossier for ${studentName} from Yashcom Foundation, Shegaon.`
+          title: `Student Quotient (SQ) Report - ${studentName}`,
+          text: `Dear Parent, please find the Student Quotient (SQ) Academic Dossier for ${studentName} from Yashcom Foundation, Shegaon.`
         });
         sharedViaNative = true;
       } catch (shareErr) {
@@ -527,7 +527,7 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
 
       const captionText = encodeURIComponent(
         `🙏 *यशकॉम फाउंडेशन, शेगाव (Yashcom Foundation, Shegaon)*\n\n` +
-        `प्रिय पालक, *${studentName}* यांचा मासिक शैक्षणिक Learning Quotient (LQ) रिपोर्ट कार्ड सोबत जोडला आहे.\n\n` +
+        `प्रिय पालक, *${studentName}* यांचा मासिक शैक्षणिक Student Quotient (SQ) रिपोर्ट कार्ड सोबत जोडला आहे.\n\n` +
         `📊 *एकूण LQ स्कोअर:* *${overallQuotient}%*\n` +
         `🎯 *परीक्षा सरासरी:* *${examScore}%*\n` +
         `🧠 *संकल्पना प्रभुत्व (Topic Mastery):* *${masteryScore}%*\n` +
@@ -774,7 +774,7 @@ export async function exportBatchLqCardImage(params: BatchLqCardExportParams): P
             YASHCOM FOUNDATION, SHEGAON
           </div>
           <div style="color: #0f172a; font-size: 24px; font-weight: 900; margin: 3px 0 5px; letter-spacing: -0.3px;">
-            🏆 Learning Quotient (LQ) Academic Report
+            🏆 Student Quotient (SQ) Academic Report
           </div>
           <div style="color: #0369a1; font-size: 16px; font-weight: 800;">
             ${batchName}

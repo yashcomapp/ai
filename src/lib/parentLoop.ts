@@ -11,9 +11,6 @@ import { getISTTimeComponents } from '@/lib/dateUtils';
 
 export const PARENT_LOOP_LAUNCH_DATE_IST = '2026-12-23';
 export const SQ_EXAM_ATTENDANCE_EFFECTIVE_DATE_IST = '2026-12-01';
-export const SQ_SYSTEM_MAX = 40;
-export const SQ_EXAM_ATTENDANCE_MAX = 10;
-export const SQ_TEACHER_MAX = 60;
 
 export const PARENT_CHECKIN_WINDOW = {
   startHour: 21,
@@ -385,78 +382,8 @@ export function computeWeightedExamAttendance(
   };
 }
 
-/**
- * Combines 40% System (30% core academic/practice + 10% weighted exam attendance since 2026-12-01 IST)
- * and 60% Teacher personal observation into the 40/60 Student Quotient (0-100).
- * Existing teacher 0-70 notes/overrides are proportionally scaled to 0-60 so no data is lost.
- */
-export function computeStudentQuotient4060(params: {
-  systemScore100: number;
-  teacherScore70: number | null;
-  conductedExamsCount: number;
-  attemptedExamsCount: number;
-  weightedAttendanceRatio?: number;
-  detailLine?: string;
-}): DualQuotientResult {
-  const safeSys100 = clamp(Math.round(Number(params.systemScore100 || 0)), 0, 100);
-  const conducted = Math.max(0, Math.round(params.conductedExamsCount || 0));
-  const attempted = clamp(Math.round(params.attemptedExamsCount || 0), 0, conducted);
-  const missed = Math.max(0, conducted - attempted);
-
-  // Use recency-weighted monthly ratio when provided; otherwise direct ratio (100% if 0 conducted)
-  const effectiveRatio = conducted > 0
-    ? clamp(
-        typeof params.weightedAttendanceRatio === 'number'
-          ? params.weightedAttendanceRatio
-          : attempted / conducted,
-        0,
-        1
-      )
-    : 1;
-  const examAttendancePct = Math.round(effectiveRatio * 100);
-  const examAttendance10 = clamp(Math.round(effectiveRatio * SQ_EXAM_ATTENDANCE_MAX), 0, SQ_EXAM_ATTENDANCE_MAX);
-  const baseSystem30 = clamp(Math.round(safeSys100 * 0.30), 0, 30);
-  const system40 = clamp(baseSystem30 + examAttendance10, 0, SQ_SYSTEM_MAX);
-
-  if (params.teacherScore70 === null || params.teacherScore70 === undefined) {
-    const scaledTotal = clamp(Math.round((system40 / SQ_SYSTEM_MAX) * 100), 0, 100);
-    const tier = getQuotientTier(scaledTotal, 'sq');
-    return {
-      total: scaledTotal,
-      system30: system40,
-      teacher70: null,
-      teacherPending: true,
-      tierLabel: tier.label,
-      tierColor: tier.color,
-      detailLine: params.detailLine,
-      systemWeightMax: SQ_SYSTEM_MAX,
-      teacherWeightMax: SQ_TEACHER_MAX,
-      examAttendance10,
-      examAttendancePct,
-      missedExamsCount: missed,
-      conductedExamsCount: conducted,
-    };
-  }
-
-  const safeTeacher60 = clamp(Math.round((Number(params.teacherScore70) / QUOTIENT_TEACHER_MAX) * SQ_TEACHER_MAX), 0, SQ_TEACHER_MAX);
-  const total = clamp(system40 + safeTeacher60, 0, 100);
-  const tier = getQuotientTier(total, 'sq');
-  return {
-    total,
-    system30: system40,
-    teacher70: safeTeacher60,
-    teacherPending: false,
-    tierLabel: tier.label,
-    tierColor: tier.color,
-    detailLine: params.detailLine,
-    systemWeightMax: SQ_SYSTEM_MAX,
-    teacherWeightMax: SQ_TEACHER_MAX,
-    examAttendance10,
-    examAttendancePct,
-    missedExamsCount: missed,
-    conductedExamsCount: conducted,
-  };
-}
+// Note: Legacy duplicate `computeStudentQuotient4060` removed.
+// Canonical Student Quotient (SQ) is computed exclusively by `QuotientService` (SSOT).
 
 /**
  * Computes the 30/70 Parent Quotient (PQ) over a rolling window.
