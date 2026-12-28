@@ -5,6 +5,7 @@ import { StatsSkeleton, TableSkeleton } from '@/components/common/Skeletons';
 import { useAuth } from '@/context/AuthContext';
 import { useRouter } from 'next/navigation';
 import StudentActivityTable from '@/components/StudentActivityTable';
+import { ArrowUpRight, Users, BookOpen, MessageSquare, CreditCard } from 'lucide-react';
 
 import useSWR from 'swr';
 import { fetchWithToken } from '@/lib/swrFetcher';
@@ -109,6 +110,79 @@ export default function AdminDashboard() {
   return (
     <div style={{ background: 'var(--bg)', flex: 1 }}>
       <style>{`
+        .admin-kpi-strip {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          gap: 10px;
+          margin-bottom: 12px;
+        }
+        .admin-kpi-card {
+          display: flex;
+          flex-direction: column;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 14px 16px;
+          border-radius: var(--radius-md);
+          border: 1px solid var(--border-light);
+          cursor: pointer;
+          transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+          text-align: left;
+          min-width: 0;
+        }
+        .admin-kpi-card:hover {
+          transform: translateY(-1px);
+          border-color: var(--border-popover);
+        }
+        .admin-qa-panel {
+          background: var(--surface);
+          border: 1px solid var(--border-light);
+          border-radius: var(--radius-md);
+          padding: 12px 14px;
+          margin-bottom: 12px;
+        }
+        .admin-qa-grid {
+          display: grid;
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+          gap: 8px;
+        }
+        .admin-qa-btn {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 100%;
+          padding: 7px 10px;
+          border-radius: 999px;
+          border: 1px solid var(--border-light);
+          background: var(--surface-2);
+          color: var(--text);
+          font-size: 11.5px;
+          font-weight: 500;
+          white-space: nowrap;
+          cursor: pointer;
+          transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+        }
+        .admin-qa-btn:hover {
+          background: var(--surface-3);
+          border-color: var(--border-popover);
+          color: var(--text-white);
+        }
+        @media (max-width: 1023px) {
+          .admin-qa-grid {
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+          }
+        }
+        @media (max-width: 768px) {
+          .admin-kpi-strip {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+          }
+          .admin-kpi-card {
+            padding: 12px 13px;
+          }
+          .admin-qa-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+          }
+        }
         @media (max-width: 580px) {
           .hide-mobile {
             display: none !important;
@@ -123,7 +197,7 @@ export default function AdminDashboard() {
           animation: skeleton-blink 1.5s infinite ease-in-out;
         }
       `}</style>
-      <div className="dashboard-container" style={{ maxWidth: '1300px', margin: '0 auto', padding: '10px 8px 30px 8px' }}>
+      <div className="dashboard-container" style={{ maxWidth: '1360px', margin: '0 auto', padding: '14px 16px 32px' }}>
 
         {loading ? (
           <>
@@ -133,131 +207,119 @@ export default function AdminDashboard() {
           </>
         ) : (
           <>
-            {/* Bento-style Statistics Cards */}
-            <div style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-              gap: '8px',
-              marginBottom: '10px'
-            }}>
-              {/* Card 1: Academic & Attendance Stats */}
-              <div className="card card-purple" style={{
-                padding: '8px 10px',
-                borderRadius: 'var(--radius)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '6px',
-                justifyContent: 'center'
-              }}>
-                {/* Chip 1: Batches (Students) */}
-                <div
-                  className="liquid-glass-pill"
-                  onClick={() => router.push('/admin/batches')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '6px 12px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    Batches (Students)
+            {/* Matte Obsidian Horizontal KPI Strip */}
+            <div className="admin-kpi-strip">
+              <button
+                type="button"
+                className="admin-kpi-card"
+                onClick={() => router.push('/admin/batches')}
+                style={{ background: 'var(--yc-plum-bg)' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                    <Users size={13} style={{ color: 'var(--purple)' }} />
+                    Batches
                   </span>
-                  <span style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--purple)' }}>
-                    {stats.totalBatches} ({stats.totalStudents})
+                  <ArrowUpRight size={13} style={{ color: 'var(--text-faint)' }} />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                  <span className="stat-value" style={{ fontSize: '26px', fontWeight: 600, color: 'var(--text-white)', lineHeight: 1.1 }}>
+                    {stats.totalBatches}
+                  </span>
+                  <span style={{ fontSize: '12px', color: 'var(--purple)', fontWeight: 500 }}>
+                    {stats.totalStudents} students
                   </span>
                 </div>
+              </button>
 
-                {/* Chip 2: Exams - Practice */}
-                <div
-                  className="liquid-glass-pill"
-                  onClick={() => router.push('/admin/exams')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '6px 12px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    Exams - Practice
+              <button
+                type="button"
+                className="admin-kpi-card"
+                onClick={() => router.push('/admin/exams')}
+                style={{ background: 'var(--yc-sage-bg)' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                    <BookOpen size={13} style={{ color: 'var(--success)' }} />
+                    Active Exams
                   </span>
-                  <span style={{ fontSize: '12.5px', fontWeight: 800, color: 'var(--success)' }}>
-                    {stats.activeExams} - {stats.cumulativePractice}
+                  <ArrowUpRight size={13} style={{ color: 'var(--text-faint)' }} />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                  <span className="stat-value" style={{ fontSize: '26px', fontWeight: 600, color: 'var(--text-white)', lineHeight: 1.1 }}>
+                    {stats.activeExams}
+                  </span>
+                  <span style={{ fontSize: '12px', color: 'var(--success)', fontWeight: 500 }}>
+                    {stats.cumulativePractice} practice sets
                   </span>
                 </div>
+              </button>
 
-              </div>
-
-              {/* Card 2: Communication & Accounts Stats */}
-              <div className="card card-rose" style={{
-                padding: '8px 10px',
-                borderRadius: 'var(--radius)',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '6px',
-                justifyContent: 'center'
-              }}>
-                {/* Chip 1: Chat */}
-                <div
-                  className="liquid-glass-pill"
-                  onClick={() => router.push('/admin/chat')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '6px 12px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                    Chat
+              <button
+                type="button"
+                className="admin-kpi-card"
+                onClick={() => router.push('/admin/chat')}
+                style={{ background: stats.unreadChatsCount > 0 ? 'var(--yc-terra-bg)' : 'var(--surface)' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                    <MessageSquare size={13} style={{ color: stats.unreadChatsCount > 0 ? 'var(--danger)' : 'var(--text-muted)' }} />
+                    Unread Chat
                   </span>
-                  <span style={{ fontSize: '12.5px', fontWeight: 800, color: stats.unreadChatsCount > 0 ? 'var(--danger)' : 'var(--text-muted)' }}>
-                    {stats.unreadChatsCount} Rooms
+                  <ArrowUpRight size={13} style={{ color: 'var(--text-faint)' }} />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                  <span className="stat-value" style={{ fontSize: '26px', fontWeight: 600, color: stats.unreadChatsCount > 0 ? 'var(--danger)' : 'var(--text-white)', lineHeight: 1.1 }}>
+                    {stats.unreadChatsCount}
+                  </span>
+                  <span style={{ fontSize: '12px', color: 'var(--text-muted)', fontWeight: 500 }}>
+                    {stats.unreadChatsCount === 1 ? 'room' : 'rooms'}
                   </span>
                 </div>
+              </button>
 
-                {/* Chip 2: Fees Pending */}
-                <div
-                  className="liquid-glass-pill"
-                  onClick={() => router.push('/admin/fees')}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    padding: '6px 12px',
-                    cursor: 'pointer',
-                  }}
-                >
-                  <span style={{ fontSize: '11.5px', fontWeight: 600, color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <button
+                type="button"
+                className="admin-kpi-card"
+                onClick={() => router.push('/admin/fees')}
+                style={{ background: stats.overdueFeesCount > 0 ? 'var(--yc-terra-bg)' : 'var(--yc-sage-bg)' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', fontWeight: 500, color: 'var(--text-secondary)' }}>
+                    <CreditCard size={13} style={{ color: stats.overdueFeesCount > 0 ? 'var(--danger)' : 'var(--success)' }} />
                     Fees Pending
                   </span>
-                  <span style={{ fontSize: '12.5px', fontWeight: 800, color: stats.overdueFeesCount > 0 ? 'var(--danger)' : 'var(--success)' }}>
-                    {stats.overdueFeesCount} Accounts
+                  <ArrowUpRight size={13} style={{ color: 'var(--text-faint)' }} />
+                </div>
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: '6px' }}>
+                  <span className="stat-value" style={{ fontSize: '26px', fontWeight: 600, color: stats.overdueFeesCount > 0 ? 'var(--danger)' : 'var(--text-white)', lineHeight: 1.1 }}>
+                    {stats.overdueFeesCount}
+                  </span>
+                  <span style={{ fontSize: '12px', color: stats.overdueFeesCount > 0 ? 'var(--danger)' : 'var(--success)', fontWeight: 500 }}>
+                    {stats.overdueFeesCount === 1 ? 'account' : 'accounts'}
                   </span>
                 </div>
-              </div>
+              </button>
             </div>
 
-            {/* Quick Actions Panel */}
-            <div className="card card-amber" style={{ padding: '10px 12px', borderRadius: 'var(--radius)', marginBottom: '10px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginBottom: '8px' }}>
-                <h3 style={{ fontSize: '14px', fontWeight: 800, margin: 0, color: 'var(--text)' }}>Quick Actions</h3>
+            {/* Quick Actions Panel (all 10 actions intact, calm Matte Obsidian pills) */}
+            <div className="admin-qa-panel">
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '9px' }}>
+                <h3 style={{ fontSize: '12px', fontWeight: 600, letterSpacing: '0.04em', textTransform: 'uppercase', margin: 0, color: 'var(--text-muted)' }}>
+                  Quick Actions
+                </h3>
               </div>
-              <div className="admin-quick-actions-grid">
-                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/exams')}>Exams Scheduler</button>
-                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/exam-generator')}>Exam Generator</button>
-                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/question-bank')}>Question Bank</button>
-                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/syllabus')}>Syllabus Manager</button>
-                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/live-exam-monitor')}>Live Monitor</button>
-                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/notices')}>Notices Manager</button>
-                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/attendance')}>Attendance Sheet</button>
-                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/fault-register')}>📋 Fault Register</button>
-                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/fees')}>Fees Manager</button>
-                <button className="btn btn-secondary liquid-glass-pill" style={{ width: '100%', fontSize: '11.5px', fontWeight: 600, padding: '7px 10px', whiteSpace: 'nowrap', color: 'var(--text)' }} onClick={() => router.push('/admin/class-feedback')}>📣 Live Feedback</button>
+              <div className="admin-qa-grid">
+                <button type="button" className="admin-qa-btn" onClick={() => router.push('/admin/exams')}>Exams Scheduler</button>
+                <button type="button" className="admin-qa-btn" onClick={() => router.push('/admin/exam-generator')}>Exam Generator</button>
+                <button type="button" className="admin-qa-btn" onClick={() => router.push('/admin/question-bank')}>Question Bank</button>
+                <button type="button" className="admin-qa-btn" onClick={() => router.push('/admin/syllabus')}>Syllabus Manager</button>
+                <button type="button" className="admin-qa-btn" onClick={() => router.push('/admin/live-exam-monitor')}>Live Monitor</button>
+                <button type="button" className="admin-qa-btn" onClick={() => router.push('/admin/notices')}>Notices Manager</button>
+                <button type="button" className="admin-qa-btn" onClick={() => router.push('/admin/attendance')}>Attendance Sheet</button>
+                <button type="button" className="admin-qa-btn" onClick={() => router.push('/admin/fault-register')}>Fault Register</button>
+                <button type="button" className="admin-qa-btn" onClick={() => router.push('/admin/fees')}>Fees Manager</button>
+                <button type="button" className="admin-qa-btn" onClick={() => router.push('/admin/class-feedback')}>Live Feedback</button>
               </div>
             </div>
 
