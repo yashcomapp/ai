@@ -1515,12 +1515,12 @@ function ExamReportContent() {
                 fontSize: '12px', 
                 fontWeight: 700, 
                 padding: '5px 14px',
-                background: 'linear-gradient(135deg, #2aa66a 0%, #258c5b 100%)',
-                color: '#ffffff',
-                border: 'none',
-                borderRadius: 'var(--radius-sm, 6px)',
+                background: 'var(--yc-sage-bg)',
+                color: 'var(--success)',
+                border: '1px solid rgba(95, 160, 123, 0.35)',
+                borderRadius: '999px',
                 cursor: exportingImage ? 'wait' : 'pointer',
-                boxShadow: '0 2px 8px rgba(16, 185, 129, 0.3)'
+                boxShadow: 'none'
               }}
               title="Export lossless card optimized for WhatsApp"
             >
@@ -1685,22 +1685,22 @@ function ExamReportContent() {
                           }}
                           style={{ 
                             borderBottom: isRedRemark
-                              ? '1px solid rgba(220, 38, 38, 0.45)'
+                              ? '1px solid var(--danger-border)'
                               : isBelowAvg
-                                ? '1px solid rgba(248, 113, 113, 0.30)'
+                                ? '1px solid rgba(196, 126, 110, 0.18)'
                                 : '1px solid var(--border-light)', 
                             borderLeft: isRedRemark
-                              ? '4px solid #dc2626'
+                              ? '3px solid var(--danger)'
                               : isBelowAvg
-                                ? '4px solid #f87171'
+                                ? '3px solid rgba(196, 126, 110, 0.55)'
                                 : 'none',
                             background: isRedRemark 
-                              ? 'rgba(220, 38, 38, 0.22)' 
+                              ? 'var(--danger-bg)' 
                               : isBelowAvg
-                                ? 'rgba(248, 113, 113, 0.11)'
+                                ? 'rgba(196, 126, 110, 0.06)'
                                 : 'transparent',
                             cursor: 'pointer', 
-                            height: '34px' 
+                            height: '36px' 
                           }}
                         >
                           <td style={{ padding: '5px 8px', fontWeight: 600, whiteSpace: 'nowrap' }}>
