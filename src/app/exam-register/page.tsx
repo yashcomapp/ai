@@ -14,15 +14,20 @@ function ExamRegisterContent() {
   const studentCodeParam = searchParams.get('studentCode');
 
   useEffect(() => {
-    if (!authLoading && !user) {
+    if (authLoading) return;
+    if (!user) {
       router.push('/register');
+      return;
+    }
+    if (user.role === 'student' && getStudentMode(user) !== 'limited') {
+      router.replace('/student/results');
     }
   }, [user, authLoading, router]);
 
-  if (authLoading || !user) {
+  if (authLoading || !user || (user.role === 'student' && getStudentMode(user) !== 'limited')) {
     return (
       <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: 'var(--bg)', color: 'var(--text-muted)' }}>
-        <span>Verifying credentials...</span>
+        <span>Redirecting...</span>
       </div>
     );
   }
