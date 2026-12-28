@@ -362,7 +362,7 @@ export async function GET(req: NextRequest) {
         openMode: assignment.openMode || 'immediate',
         startAt: startAtDate ? startAtDate.toISOString() : null,
         endAt: endAtDate ? endAtDate.toISOString() : null,
-        lateEntryRestriction: assignment.lateEntryRestriction === true
+        lateEntryRestriction: assignment.openMode === 'scheduled' && assignment.lateEntryRestriction === true
       } : null
     });
   } catch (error: any) {

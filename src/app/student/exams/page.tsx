@@ -117,7 +117,9 @@ export default function StudentExamsPage() {
     }
   }, [user, isLimited, examTab]);
 
-  // Live countdown ticker (ticks every 1s only when within 60s of start or late-entry lock)
+  // Live countdown ticker: ticks every 1s inside the final 60s, and schedules exact
+  // wake-up timeouts for upcoming startAt / late-entry cutoff boundaries so students
+  // who open this page early unlock at the exact millisecond of 06:00:00 AM.
   useEffect(() => {
     const all = [
       ...(exams.scheduledObjectiveExams || []),
@@ -128,17 +130,34 @@ export default function StudentExamsPage() {
     ];
     const currentNow = Date.now();
     let near = false;
+    const timeouts: ReturnType<typeof setTimeout>[] = [];
+
+    const scheduleBoundary = (targetMs: number) => {
+      const delay = targetMs - currentNow;
+      if (delay > 0 && delay <= 60 * 60 * 1000) {
+        timeouts.push(setTimeout(() => setNowMs(Date.now()), delay + 50));
+        // Also wake up at T-60s so countdown switches to 1s ticks automatically
+        if (delay > 60000) {
+          timeouts.push(setTimeout(() => setNowMs(Date.now()), delay - 60000));
+        }
+      }
+      if (delay > 0 && delay <= 60000) near = true;
+    };
+
     for (const exam of all) {
       const startMs = exam.startAt ? new Date(exam.startAt).getTime() : 0;
-      if (startMs > currentNow && startMs - currentNow <= 60000) near = true;
+      if (startMs > 0) scheduleBoundary(startMs);
       if (exam.openMode === 'scheduled' && exam.lateEntryRestriction === true && startMs > 0) {
-        const lim = startMs + 5 * 60 * 1000;
-        if (lim > currentNow && lim - currentNow <= 60000) near = true;
+        scheduleBoundary(startMs + 5 * 60 * 1000);
       }
     }
+
     const timer = setInterval(() => setNowMs(Date.now()), near ? 1000 : 30000);
-    return () => clearInterval(timer);
-  }, [data]);
+    return () => {
+      clearInterval(timer);
+      timeouts.forEach(clearTimeout);
+    };
+  }, [data, nowMs > 0 ? Math.floor(nowMs / 60000) : 0]);
 
   const handleStartExam = (examId: string, isSubjective: boolean) => {
     triggerNavStart();
