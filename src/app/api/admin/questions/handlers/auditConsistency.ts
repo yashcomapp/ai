@@ -262,6 +262,25 @@ export function evaluateQuestionConsistency(q: any, docId: string): ConsistencyA
         }
       }
     }
+
+    // 4b. Check: SVG unit mismatch vs stem (e.g., stem in `m`, SVG labels in `cm` or vice versa)
+    const stemNoSvgUnits = rawText.replace(/<svg[\s\S]*?<\/svg>/gi, ' ').replace(/<[^>]+>/g, ' ');
+    const stemHasCm = /\b\d+(?:\.\d+)?\s*(?:\\text\{\s*)?cm\b/i.test(stemNoSvgUnits);
+    const stemHasM = /\b\d+(?:\.\d+)?\s*(?:\\text\{\s*)?m(?:\^\{?2|3\}?|²|³)?\s*(?:\}|(?![a-zA-Z]))/i.test(stemNoSvgUnits)
+      && !/\b\d+(?:\.\d+)?\s*(?:\\text\{\s*)?(?:cm|mm|km|min|ms)\b/i.test(stemNoSvgUnits);
+    const svgHasCm = svgTextNodes.some(t => /=\s*\d+(?:\.\d+)?\s*cm\b/i.test(t) || /^\d+(?:\.\d+)?\s*cm\b/i.test(t));
+    const svgHasM = svgTextNodes.some(t => /=\s*\d+(?:\.\d+)?\s*m\b/i.test(t) || /^\d+(?:\.\d+)?\s*m\b/i.test(t));
+    if ((stemHasM && !stemHasCm && svgHasCm && !svgHasM) || (stemHasCm && !stemHasM && svgHasM && !svgHasCm)) {
+      return {
+        docId,
+        qCode,
+        topicCode: q.topicCode || '',
+        type,
+        currentCorrectAnswer: cAns,
+        reason: `SVG diagram unit mismatch: stem uses ${stemHasM ? 'm' : 'cm'}, but SVG labels use ${svgHasCm ? 'cm' : 'm'}.`,
+        confidence: 'HIGH',
+      };
+    }
   }
 
   // 5. Check: Mathematically equivalent ratio distractors (e.g., 1:2 and 2:4)

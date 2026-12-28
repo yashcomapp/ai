@@ -305,3 +305,22 @@
   - `numericalValue`: omitted on non-type-in questions (all 4-option `ONE`/`OFB` convert to `OSC`).
   - `solution`: single canonical solution text; `explanation` is omitted after KaTeX-preserving reconciliation.
 - **Mandatory Verification**: After ANY Question Bank mutation or batch upload, run `node scripts/audit-bank.js` (0 Firestore reads, checks all ~117k mirror docs). Never report a batch or cleanup as done unless `totalCritical === 0`, and always report advisory counts honestly.
+
+### AD. SVG-to-Stem Consistency, Mirror-First Patching & Intra-Exam Dedup Guardrails
+- **Rule**: Every question containing inline `<svg>` diagrams, ratios, or multi-part solutions must pass both automated gates (`src/app/api/admin/questions/handlers/auditConsistency.ts` + `scripts/audit-questions-mirror.js`) AND pre-exam visual/coordinate inspection:
+  1. **Zero SVG Leaks & Mismatches**:
+     - `<text>` labels inside `<svg>` must NEVER contain internal `#\d{2,}` template IDs (HTML numeric entities `&#...;` are allowed).
+     - `<text>` labels must NEVER leak the exact or intermediate answer when the stem asks to solve for it (use `?` on the unknown segment/angle).
+     - SVG measurement units (`cm`, `m`, etc.) MUST strictly match the stem's measurement units (`svg_unit_mismatch` blocked as `HIGH`).
+     - Named vertices/angles in the stem (e.g., `tangent XPY`, `∠RPX`) must match the actual `<text>` labels and coordinates in the SVG.
+  2. **Clean Solutions & Balanced Distractors**:
+     - Forbidden boilerplate headings: `**Part 1/2/3:**` and `Step 1/2/3:`.
+     - Ratio options must not contain mathematically equivalent pairs (`1:2` vs `2:4`) unless the question explicitly asks for `simplest form` / `lowest terms` / `equivalent` (clock times `HH:00` are exempt).
+     - Avoid one-option-out grammatical giveaways (e.g., 3 distractors starting with `"Because ..."` while the correct answer does not).
+     - When casting whole spheres/balls, solutions must show the decimal quotient before discarding the fractional remainder and must match the stem noun (`beads`/`pellets`/`ball-bearings`/`spheres`).
+  3. **Intra-Exam Clone Blocking**:
+     - `src/app/api/admin/exams/handlers/generate.ts` MUST run `areQuestionsTooSimilar` across all selected questions in the Pre-Flight Exam Boundary Guard so number-swapped template clones cannot enter the same exam.
+  4. **Mirror-First Patching**:
+     - Always apply targeted question patches via `node scripts/questions-mirror.js apply patches.json` (format: `[{ id, updates }]`) so targeted backups, Firestore writes, and `backups/questions_mirror.ndjson` stay in lockstep.
+  5. **Honest Hand-Check Reporting**:
+     - Never claim a bulk regex scan was a manual word-by-word read. Distinguish automated zero-read mirror checks from per-question manual checks of scheduled exams.
