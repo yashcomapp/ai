@@ -41,7 +41,7 @@ const sci1Ch6 = [
     code: 'MH-10-SCIT1-6-6.1.1-OSC-901', topicCode: 'MH-10-SCIT1-6-6.1.1', topicNumber: '6.1', subtopicNumber: '6.1.1',
     topic: 'Refraction of Light & Laws of Refraction', type: 'OSC', paperSection: 'Q1(A)', pyqSubtype: 'mcq', difficulty: 'easy', bloomLevel: 'Remember',
     text: 'The change in the direction of propagation of light when it passes obliquely from one transparent medium into another is called _______.',
-    options: ['reflection of light', 'refraction of light', 'dispersion of light', 'scattering of light'],
+    options: ['reflection (bouncing back)', 'refraction (bending)', 'dispersion (splitting)', 'scattering (spreading)'],
     correctAnswer: 'B',
     solution: 'Light bends at the interface of two transparent media because its speed changes between them; this bending is called refraction. It occurs only for oblique incidence (\\(i \\ne 0^\\circ\\)).'
   },
@@ -149,7 +149,7 @@ const sci1Ch6 = [
     code: 'MH-10-SCIT1-6-6.3.4-OSC-914', topicCode: 'MH-10-SCIT1-6-6.3.4', topicNumber: '6.3', subtopicNumber: '6.3.4',
     topic: 'Apparent Depth & Twinkling of Stars / Atmospheric Refraction', type: 'OSC', paperSection: 'Q1(A)', pyqSubtype: 'mcq', difficulty: 'easy', bloomLevel: 'Remember',
     text: 'We can see the Sun even when it is slightly below the horizon because of _______.',
-    options: ['reflection of light', 'refraction of light', 'dispersion of light', 'absorption of light'],
+    options: ['regular reflection in air', 'atmospheric refraction', 'splitting into rainbow colours', 'absorption by dust particles'],
     correctAnswer: 'B',
     solution: 'Atmospheric refraction bends sunlight toward the normal as it passes through denser lower layers of air, making the Sun appear slightly higher than its actual position (advanced sunrise and delayed sunset).'
   },
@@ -199,7 +199,7 @@ const sci1Ch6 = [
     code: 'MH-10-SCIT1-6-6.4.2-OSC-920', topicCode: 'MH-10-SCIT1-6-6.4.2', topicNumber: '6.4', subtopicNumber: '6.4.2',
     topic: 'Dispersion of Light & Rainbow Formation', type: 'OSC', paperSection: 'Q1(A)', pyqSubtype: 'mcq', difficulty: 'medium', bloomLevel: 'Understand',
     text: 'Inside a glass prism, violet light bends the most because it has the _______.',
-    options: ['greatest speed and greatest wavelength', 'greatest speed and smallest wavelength', 'smallest speed and smallest wavelength', 'smallest speed and greatest wavelength'],
+    options: ['highest speed; longest wavelength', 'rapid travel; brief wave', 'lowest speed; shortest wavelength', 'slow motion; wide span'],
     correctAnswer: 'C',
     solution: 'Violet has the shortest wavelength (\\(\\approx 400\\text{ nm}\\)) in the visible spectrum and slows down the most in glass, causing the largest deviation.'
   },
@@ -413,7 +413,7 @@ const mth1Ch2 = [
     code: 'MH-10-MTH1-2-2.5.2-OSC-920', topicCode: 'MH-10-MTH1-2-2.5.2', topicNumber: '2.5', subtopicNumber: '2.5.2',
     topic: 'Nature of Roots & Discriminant (Δ = b² - 4ac)', type: 'OSC', paperSection: 'Q1(A)', pyqSubtype: 'mcq', difficulty: 'easy', bloomLevel: 'Remember',
     text: 'For a quadratic equation \\(ax^2 + bx + c = 0\\), if \\(b^2 - 4ac = 0\\), then the roots are _______.',
-    options: ['real and unequal', 'real and equal', 'not real', 'always zero'],
+    options: ['distinct real values', 'identical real values', 'non-real (complex)', 'always equal to zero'],
     correctAnswer: 'B',
     solution: 'When \\(\\Delta = 0\\), both roots equal \\(\\frac{-b}{2a}\\), so they are real and equal (not necessarily zero unless \\(b = 0\\)).'
   },
@@ -421,7 +421,7 @@ const mth1Ch2 = [
     code: 'MH-10-MTH1-2-2.5.1-OSC-921', topicCode: 'MH-10-MTH1-2-2.5.1', topicNumber: '2.5', subtopicNumber: '2.5.1',
     topic: 'Nature of Roots & Discriminant (Δ = b² - 4ac)', type: 'OSC', paperSection: 'Q1(A)', pyqSubtype: 'mcq', difficulty: 'medium', bloomLevel: 'Understand',
     text: 'What is the nature of the roots of the equation \\(x^2 + 5x + 6 = 0\\)?',
-    options: ['Real and equal', 'Real and unequal', 'Not real', 'Zero and negative'],
+    options: ['Identical real roots', 'Two distinct real roots', 'No real solution', 'Zero and negative'],
     correctAnswer: 'B',
     solution: 'Here \\(\\Delta = 5^2 - 4(1)(6) = 25 - 24 = 1 > 0\\). Because \\(\\Delta > 0\\), the roots are real and unequal.'
   },
