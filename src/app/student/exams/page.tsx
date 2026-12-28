@@ -74,15 +74,28 @@ export default function StudentExamsPage() {
     return undefined;
   });
 
+  const hasScheduledSoonOrElapsed = (() => {
+    const scheduled = [
+      ...(localCache?.exams?.scheduledObjectiveExams || []),
+      ...(localCache?.exams?.scheduledSubjectiveExams || []),
+      ...(localCache?.exams?.scheduledEntranceExams || []),
+    ];
+    const now = Date.now();
+    return scheduled.some((e) => {
+      const startMs = e.startAt ? new Date(e.startAt).getTime() : 0;
+      return startMs > 0 && startMs <= now + 10 * 60 * 1000;
+    });
+  })();
+
   const { data, isLoading } = useSWR<DashboardExamsPayload>(
     firebaseUser ? '/api/student/dashboard' : null,
     fetcher,
     {
       fallbackData: localCache,
-      revalidateOnFocus: false,
-      revalidateOnMount: !localCache,
-      revalidateIfStale: false,
-      dedupingInterval: 120000,
+      revalidateOnFocus: true,
+      revalidateOnMount: !localCache || hasScheduledSoonOrElapsed,
+      revalidateIfStale: hasScheduledSoonOrElapsed,
+      dedupingInterval: 15000,
     }
   );
 
@@ -137,10 +150,13 @@ export default function StudentExamsPage() {
 
   const renderExamRow = (exam: ExamItem, kind: 'live' | 'scheduled', isSubjective: boolean, isMock = false) => {
     const startMs = exam.startAt ? new Date(exam.startAt).getTime() : 0;
-    const lateLimitMs = kind === 'live' && startMs > 0 && exam.lateEntryRestriction === true ? startMs + 5 * 60 * 1000 : 0;
+    // Auto-transition scheduled -> live the instant startAt passes (even with cached data)
+    const effectiveKind: 'live' | 'scheduled' =
+      kind === 'scheduled' && startMs > 0 && nowMs >= startMs ? 'live' : kind;
+    const lateLimitMs = effectiveKind === 'live' && startMs > 0 && exam.lateEntryRestriction === true ? startMs + 5 * 60 * 1000 : 0;
     const isLateLocked = lateLimitMs > 0 && nowMs > lateLimitMs;
     const secondsLeftToJoin = lateLimitMs > 0 ? Math.max(0, Math.floor((lateLimitMs - nowMs) / 1000)) : 0;
-    const secondsUntilStart = kind === 'scheduled' && startMs > 0 ? Math.max(0, Math.floor((startMs - nowMs) / 1000)) : 0;
+    const secondsUntilStart = effectiveKind === 'scheduled' && startMs > 0 ? Math.max(0, Math.floor((startMs - nowMs) / 1000)) : 0;
     const durationVal = isSubjective ? exam.totalTime : exam.duration;
 
     return (
@@ -155,7 +171,7 @@ export default function StudentExamsPage() {
           background: 'var(--surface)',
           borderRadius: '20px',
           border: isLateLocked ? '1px solid rgba(196, 126, 110, 0.35)' : '1px solid var(--border)',
-          opacity: kind === 'scheduled' ? 0.88 : 1,
+          opacity: effectiveKind === 'scheduled' ? 0.88 : 1,
         }}
       >
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -166,17 +182,17 @@ export default function StudentExamsPage() {
             {exam.subject} · {exam.questionsCount} Qs · {durationVal} mins · {exam.totalMarks} Marks
             {isSubjective && exam.mode ? ` · ${exam.mode}` : ''}
           </div>
-          {kind === 'live' && isLateLocked && (
+          {effectiveKind === 'live' && isLateLocked && (
             <div style={{ marginTop: '5px', color: 'var(--danger)', fontWeight: 600, fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '4px' }}>
               <AlertTriangle size={12} /> Entry closed (5 min late-entry limit)
             </div>
           )}
-          {kind === 'live' && !isLateLocked && lateLimitMs > 0 && (
+          {effectiveKind === 'live' && !isLateLocked && lateLimitMs > 0 && (
             <div style={{ marginTop: '5px', color: 'var(--success)', fontWeight: 600, fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '4px' }}>
               <Clock size={12} /> LIVE · Entry closes in {Math.floor(secondsLeftToJoin / 60)}m {String(secondsLeftToJoin % 60).padStart(2, '0')}s
             </div>
           )}
-          {kind === 'scheduled' && (
+          {effectiveKind === 'scheduled' && (
             <div style={{ marginTop: '5px', color: 'var(--warning)', fontWeight: 600, fontSize: '11.5px', display: 'flex', alignItems: 'center', gap: '4px' }}>
               <Clock size={12} />
               Starts: {exam.startAt ? new Date(exam.startAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—'}
@@ -185,7 +201,7 @@ export default function StudentExamsPage() {
           )}
         </div>
 
-        {kind === 'scheduled' ? (
+        {effectiveKind === 'scheduled' ? (
           <button
             type="button"
             disabled
