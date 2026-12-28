@@ -3,8 +3,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import Image from 'next/image';
+import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { Bell, MessageSquare, Settings, LogOut } from 'lucide-react';
+import { Bell, Settings, LogOut, Home } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import TopBarTimeTracker from '@/components/TopBarTimeTracker';
 import TopBarChatButton from '@/components/chat/TopBarChatButton';
@@ -230,10 +231,84 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   ];
 
   return (
-    <div className="page-wrapper" style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh', transform: 'none' }}>
-      {/* Injecting Legacy styling exact layout */}
+    <div className="page-wrapper admin-shell-layout" style={{ display: 'flex', minHeight: '100vh', background: 'var(--bg)', transform: 'none' }}>
       <style>{`
-        /* Floating Hamburger */
+        /* Laptop-first Permanent Left Sidebar (≥ 1024px) */
+        .admin-sidebar {
+          width: 232px;
+          flex-shrink: 0;
+          background: #151820;
+          border-right: 1px solid var(--border);
+          display: flex;
+          flex-direction: column;
+          position: sticky;
+          top: 0;
+          height: 100vh;
+          overflow-y: auto;
+          padding: 14px 10px 24px;
+          gap: 2px;
+          z-index: 60;
+        }
+        .admin-sidebar-section {
+          font-size: 10.5px;
+          font-weight: 700;
+          letter-spacing: 0.6px;
+          text-transform: uppercase;
+          color: var(--text-faint);
+          padding: 12px 10px 4px;
+        }
+        .admin-sidebar-link {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+          padding: 7px 10px;
+          border-radius: 999px;
+          font-size: 12.5px;
+          font-weight: 500;
+          color: var(--text-2);
+          text-decoration: none;
+          border: 1px solid transparent;
+          transition: background-color 0.14s ease, color 0.14s ease;
+          white-space: nowrap;
+        }
+        .admin-sidebar-link:hover {
+          background: rgba(255, 255, 255, 0.04);
+          color: var(--text-white);
+        }
+        .admin-sidebar-link.active {
+          background: var(--yc-nav-active-bg);
+          color: var(--text-white);
+          font-weight: 600;
+          border-color: rgba(255, 255, 255, 0.08);
+        }
+        .admin-main-col {
+          flex: 1;
+          min-width: 0;
+          display: flex;
+          flex-direction: column;
+          min-height: 100vh;
+        }
+        .admin-mobile-only {
+          display: none;
+        }
+        @media (max-width: 1023px) {
+          .admin-sidebar {
+            display: none !important;
+          }
+          .admin-mobile-only {
+            display: inline-flex;
+          }
+        }
+        @media (min-width: 1024px) {
+          .nav-hamburger-btn,
+          .nav-chip-panel,
+          .dropdown-menu-flyout {
+            display: none !important;
+          }
+        }
+
+        /* Floating Hamburger (Mobile < 1024px) */
         .nav-hamburger-btn {
           position: fixed;
           bottom: 16px;
@@ -364,26 +439,111 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
       `}</style>
 
-      {/* Universal Top Header Bar for all Admin Pages */}
-      <header className="page-header glass" style={{ 
-        padding: '10px 16px', 
+      {/* Laptop-First Matte Obsidian Left Sidebar (all 5 real groups, 1 click to any page) */}
+      <aside className="admin-sidebar" aria-label="Admin navigation">
+        <Link
+          href="/admin"
+          onClick={() => triggerNavStart()}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '9px',
+            padding: '4px 10px 14px',
+            textDecoration: 'none',
+            borderBottom: '1px solid var(--border-light)',
+            marginBottom: '6px',
+          }}
+        >
+          <Image
+            src="/logo.png"
+            alt="YASHCOM Logo"
+            width={28}
+            height={28}
+            style={{ borderRadius: '50%', objectFit: 'cover', flexShrink: 0 }}
+            priority
+          />
+          <span style={{ fontWeight: 600, fontSize: '1.05rem', letterSpacing: '0.4px', color: 'var(--text-white)' }}>
+            YASHCOM
+          </span>
+        </Link>
+
+        <Link
+          href="/admin"
+          onClick={() => triggerNavStart()}
+          className={`admin-sidebar-link ${pathname === '/admin' ? 'active' : ''}`}
+        >
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+            <Home size={14} />
+            <span>Dashboard</span>
+          </span>
+        </Link>
+
+        {([
+          ['exams', 'Exams'],
+          ['qb', 'Question Bank'],
+          ['manage', 'Manage'],
+          ['reports', 'Reports'],
+          ['settings', 'Settings'],
+        ] as const).map(([groupId, groupTitle]) => (
+          <React.Fragment key={groupId}>
+            <div className="admin-sidebar-section">{groupTitle}</div>
+            {ADMIN_SUBMENUS[groupId]?.map((item) => {
+              const isActive = item.url !== '#' && (pathname === item.url || (item.url !== '/admin/reports' && pathname.startsWith(item.url + '/')));
+              return (
+                <Link
+                  key={item.url}
+                  href={item.url}
+                  onClick={() => triggerNavStart()}
+                  className={`admin-sidebar-link ${isActive ? 'active' : ''}`}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <span style={{ fontSize: '13px', flexShrink: 0 }}>{item.icon}</span>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.en}</span>
+                  </span>
+                  {item.url === '/admin/chat' && unreadChatCount > 0 && (
+                    <span style={{
+                      background: '#c47e6e',
+                      color: '#111318',
+                      fontSize: '10px',
+                      fontWeight: 700,
+                      padding: '1px 6px',
+                      borderRadius: '999px',
+                      lineHeight: 1.2,
+                      flexShrink: 0,
+                    }}>
+                      {unreadChatCount > 99 ? '99+' : unreadChatCount}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
+          </React.Fragment>
+        ))}
+      </aside>
+
+      {/* Main Column (Slim Top Header + Workspace) */}
+      <div className="admin-main-col">
+      {/* Slim Universal Top Header Bar for all Admin Pages */}
+      <header className="page-header" style={{ 
+        padding: '10px 18px', 
         display: 'flex', 
         justifyContent: 'space-between', 
         alignItems: 'center', 
         borderRadius: '0',
-        borderBottom: '1px solid var(--border)',
-        background: 'var(--surface-glass)',
-        backdropFilter: 'blur(16px)',
-        WebkitBackdropFilter: 'blur(16px)',
+        borderBottom: '1px solid var(--border-light)',
+        background: 'rgba(17, 19, 24, 0.94)',
+        backdropFilter: 'blur(10px)',
+        WebkitBackdropFilter: 'blur(10px)',
         position: 'sticky',
         top: 0,
-        zIndex: 100
+        zIndex: 50
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexShrink: 0, minWidth: 0 }}>
           <div 
+            className="admin-mobile-only"
             onClick={() => { triggerNavStart(); router.push('/admin'); }}
             onMouseEnter={() => router.prefetch('/admin')}
-            style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', flexShrink: 0 }}
+            style={{ alignItems: 'center', gap: '8px', cursor: 'pointer', flexShrink: 0 }}
           >
             <Image 
               src="/logo.png" 
@@ -393,29 +553,25 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
               style={{ borderRadius: '50%', objectFit: 'cover' }} 
               priority
             />
-            <span className="page-header-logo-text" style={{ fontWeight: 900, fontSize: '1.15rem', letterSpacing: '0.5px', color: 'var(--text)' }}>
+            <span style={{ fontWeight: 600, fontSize: '1.05rem', letterSpacing: '0.3px', color: 'var(--text-white)' }}>
               YASHCOM
             </span>
           </div>
 
-          {pathname !== '/admin' && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: 0 }}>
-              <span style={{ color: 'var(--border-popover)', fontSize: '14px', flexShrink: 0 }}>/</span>
-              <span 
-                className="hide-mobile"
-                style={{ 
-                  fontWeight: 700, 
-                  fontSize: '0.95rem', 
-                  color: 'var(--text)', 
-                  whiteSpace: 'nowrap', 
-                  overflow: 'hidden', 
-                  textOverflow: 'ellipsis' 
-                }}
-              >
-                {getAdminPageTitle(pathname)}
-              </span>
-            </div>
-          )}
+          <span 
+            className="hide-mobile"
+            style={{ 
+              fontWeight: 600, 
+              fontSize: '0.98rem', 
+              color: 'var(--text-white)', 
+              whiteSpace: 'nowrap', 
+              overflow: 'hidden', 
+              textOverflow: 'ellipsis',
+              letterSpacing: '-0.01em'
+            }}
+          >
+            {getAdminPageTitle(pathname)}
+          </span>
 
           <span
             className="hide-mobile"
@@ -519,10 +675,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         flex: 1,
         display: 'flex',
         flexDirection: 'column',
-        paddingBottom: pathname === '/admin/chat' ? '0' : '80px',
+        paddingBottom: pathname === '/admin/chat' ? '0' : '40px',
         overflow: pathname === '/admin/chat' ? 'hidden' : undefined
       }}>
         {children}
+      </div>
       </div>
 
       {/* Floating Hamburger Menu & Overlay Panels (Rendered directly in document.body via Portal) */}
