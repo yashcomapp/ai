@@ -1,12 +1,14 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { createTokenFetcher } from '@/lib/swrFetcher';
 import useSWR from 'swr';
 import dynamic from 'next/dynamic';
 import { Check, AlertCircle, MessageSquare } from 'lucide-react';
 import { useScorecard } from '@/hooks/useScorecard';
+import { getCanonicalSubjectName } from '@/lib/questionTypes';
+import { SubjectBentoCard } from '@/components/learning';
 
 const ScorecardModal = dynamic(() => import('@/components/ScorecardModal'), { ssr: false });
 
@@ -20,6 +22,7 @@ export interface ExamRegisterRecord {
   status: 'present' | 'absent';
   chapterName?: string;
   topicName?: string;
+  subjectName?: string;
   absenceReason?: string;
 }
 
@@ -43,6 +46,17 @@ interface ExamRegisterViewProps {
   padding?: string;
 }
 
+function resolveExamSubject(record: ExamRegisterRecord): string {
+  if (record.subjectName && record.subjectName.trim() && record.subjectName !== 'General') {
+    return record.subjectName.trim();
+  }
+  const inferred = getCanonicalSubjectName('', '', `${record.chapterName || ''} ${record.name || ''}`);
+  if (inferred && inferred.trim() && inferred !== 'General') {
+    return inferred.trim();
+  }
+  return record.subjectName?.trim() || 'General';
+}
+
 export default function ExamRegisterView({
   studentCodeParam,
   title = 'Exam Register',
@@ -52,6 +66,7 @@ export default function ExamRegisterView({
   const { user, firebaseUser } = useAuth();
   const { scorecard, loading: scorecardLoading, loadScorecard, setScorecard } = useScorecard();
   const [filter, setFilter] = useState<'all' | 'present' | 'absent'>('all');
+  const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(new Set());
 
   const fetcher = createTokenFetcher(firebaseUser);
   const targetCode = studentCodeParam || (user?.role === 'student' ? user?.studentCode : '');
@@ -91,13 +106,55 @@ export default function ExamRegisterView({
     }
   };
 
-  const sortedExams = [...(data?.exams || [])].sort((a, b) => {
-    const dateA = a.date ? new Date(a.date).getTime() : 0;
-    const dateB = b.date ? new Date(b.date).getTime() : 0;
-    return dateB - dateA;
-  });
+  const toggleSubject = (subj: string) => {
+    setExpandedSubjects((prev) => {
+      const next = new Set(prev);
+      if (next.has(subj)) next.delete(subj);
+      else next.add(subj);
+      return next;
+    });
+  };
 
-  const filteredExams = sortedExams.filter((r) => (filter === 'all' ? true : r.status === filter));
+  const sortedExams = useMemo(() => {
+    return [...(data?.exams || [])].sort((a, b) => {
+      const dateA = a.date ? new Date(a.date).getTime() : 0;
+      const dateB = b.date ? new Date(b.date).getTime() : 0;
+      return dateB - dateA;
+    });
+  }, [data?.exams]);
+
+  const filteredExams = useMemo(
+    () => sortedExams.filter((r) => (filter === 'all' ? true : r.status === filter)),
+    [sortedExams, filter]
+  );
+
+  // Group exams by canonical subject for the 2×2 Matte Obsidian bento ring grid
+  const subjectGroups = useMemo(() => {
+    const map = new Map<string, ExamRegisterRecord[]>();
+    for (const exam of filteredExams) {
+      const subj = resolveExamSubject(exam);
+      const list = map.get(subj) || [];
+      list.push(exam);
+      map.set(subj, list);
+    }
+    return Array.from(map.entries())
+      .map(([name, records]) => {
+        const presentRecords = records.filter((r) => r.status === 'present');
+        const absentCount = records.length - presentRecords.length;
+        const avgPct = presentRecords.length > 0
+          ? Math.round(presentRecords.reduce((sum, r) => sum + Number(r.percentage || 0), 0) / presentRecords.length)
+          : 0;
+        return {
+          name,
+          records,
+          presentCount: presentRecords.length,
+          absentCount,
+          totalCount: records.length,
+          avgPct,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [filteredExams]);
 
   return (
     <div style={{ maxWidth, width: '100%', margin: '0 auto', padding, display: 'flex', flexDirection: 'column', gap: '12px' }}>
@@ -105,16 +162,18 @@ export default function ExamRegisterView({
       <div className="yc-page-banner yc-page-banner--navy">
         <h1>{title}</h1>
         {data?.batchName && (
-          <span style={{
-            fontSize: '11.5px',
-            fontWeight: 600,
-            padding: '5px 12px',
-            borderRadius: '999px',
-            background: 'rgba(17, 19, 24, 0.55)',
-            border: '1px solid rgba(255, 255, 255, 0.10)',
-            color: '#d2dce8',
-            whiteSpace: 'nowrap',
-          }}>
+          <span
+            style={{
+              fontSize: '11.5px',
+              fontWeight: 600,
+              padding: '5px 12px',
+              borderRadius: '999px',
+              background: 'rgba(17, 19, 24, 0.55)',
+              border: '1px solid rgba(255, 255, 255, 0.10)',
+              color: '#d2dce8',
+              whiteSpace: 'nowrap',
+            }}
+          >
             {data.batchName}
           </span>
         )}
@@ -122,13 +181,13 @@ export default function ExamRegisterView({
 
       {isLoading && (
         <div style={{ padding: '40px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-          Retrieving exam register...
+          Retrieving exam results...
         </div>
       )}
 
       {error && (
         <div className="alert-box alert-box-danger" style={{ borderRadius: '18px' }}>
-          Error loading exam register records. Please try again.
+          Error loading exam records. Please try again.
         </div>
       )}
 
@@ -166,14 +225,16 @@ export default function ExamRegisterView({
           </div>
 
           {/* Filter Pill Bar */}
-          <div style={{
-            display: 'flex',
-            gap: '6px',
-            padding: '4px',
-            borderRadius: '999px',
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-          }}>
+          <div
+            style={{
+              display: 'flex',
+              gap: '6px',
+              padding: '4px',
+              borderRadius: '999px',
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+            }}
+          >
             {([
               ['all', 'All', data.summary.total],
               ['present', 'Present', data.summary.present],
@@ -202,13 +263,15 @@ export default function ExamRegisterView({
                   }}
                 >
                   <span>{label}</span>
-                  <span style={{
-                    fontSize: '11px',
-                    padding: '1px 6px',
-                    borderRadius: '999px',
-                    background: on ? 'rgba(255,255,255,0.12)' : 'var(--surface-2)',
-                    color: 'inherit',
-                  }}>
+                  <span
+                    style={{
+                      fontSize: '11px',
+                      padding: '1px 6px',
+                      borderRadius: '999px',
+                      background: on ? 'rgba(255,255,255,0.12)' : 'var(--surface-2)',
+                      color: 'inherit',
+                    }}
+                  >
                     {count}
                   </span>
                 </button>
@@ -216,123 +279,147 @@ export default function ExamRegisterView({
             })}
           </div>
 
-          {/* Clean Mobile-First Exam List */}
-          <div className="card" style={{ padding: '6px 14px', borderRadius: '24px' }}>
-            {filteredExams.length === 0 ? (
-              <div style={{ padding: '28px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-                No exams in this filter.
-              </div>
-            ) : (
-              filteredExams.map((record, idx) => {
-                const isAbsent = record.status === 'absent';
-                const displayName = record.name && record.name !== '—'
-                  ? record.name
-                  : (record.chapterName && record.topicName
-                      ? `${record.chapterName} — ${record.topicName}`
-                      : record.chapterName || 'Exam');
-                const scoreColor = isAbsent
-                  ? '#c47e6e'
-                  : record.percentage >= 75
-                    ? '#5fa07b'
-                    : record.percentage >= 50
-                      ? '#c29b57'
-                      : '#c47e6e';
+          {/* Subject-Wise 2×2 Matte Obsidian Bento Progress Ring Grid */}
+          {subjectGroups.length === 0 ? (
+            <div className="card" style={{ padding: '28px 12px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px', borderRadius: '24px' }}>
+              No exams in this filter.
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+              {subjectGroups.map((group, idx) => {
+                const isExpanded = expandedSubjects.has(group.name);
+                const subText = `${group.totalCount} exam${group.totalCount === 1 ? '' : 's'} · ${group.presentCount} present${group.absentCount > 0 ? ` · ${group.absentCount} absent` : ''}`;
 
                 return (
-                  <div
-                    key={record.examId}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '12px',
-                      padding: '13px 2px',
-                      borderBottom: idx < filteredExams.length - 1 ? '1px solid var(--border-light)' : 'none',
-                    }}
+                  <SubjectBentoCard
+                    key={group.name}
+                    name={group.name}
+                    mastery={group.avgPct}
+                    subtitle={subText}
+                    index={idx}
+                    expanded={isExpanded}
+                    onToggle={() => toggleSubject(group.name)}
                   >
-                    <span style={{
-                      width: '36px',
-                      height: '36px',
-                      borderRadius: '50%',
-                      flexShrink: 0,
-                      display: 'grid',
-                      placeItems: 'center',
-                      background: isAbsent ? 'var(--yc-terra-bg)' : 'var(--yc-sage-bg)',
-                      color: isAbsent ? '#c47e6e' : '#5fa07b',
-                    }}>
-                      {isAbsent ? <AlertCircle size={16} /> : <Check size={16} />}
-                    </span>
+                    <div style={{ padding: '4px 14px 8px' }}>
+                      {group.records.map((record, rIdx) => {
+                        const isAbsent = record.status === 'absent';
+                        const displayName =
+                          record.name && record.name !== '—'
+                            ? record.name
+                            : record.chapterName && record.topicName
+                              ? `${record.chapterName} — ${record.topicName}`
+                              : record.chapterName || 'Exam';
+                        const scoreColor = isAbsent
+                          ? '#c47e6e'
+                          : record.percentage >= 75
+                            ? '#5fa07b'
+                            : record.percentage >= 50
+                              ? '#c29b57'
+                              : '#c47e6e';
 
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div
-                        onClick={() => {
-                          if (isAbsent) {
-                            alert(`No Scorecard: The student was absent for "${displayName}".`);
-                            return;
-                          }
-                          if (record.examId) {
-                            loadScorecard(record.examId, targetCode);
-                          }
-                        }}
-                        style={{
-                          fontSize: '14px',
-                          fontWeight: 600,
-                          color: isAbsent ? 'var(--text-white)' : '#96b8d2',
-                          cursor: !isAbsent && record.examId ? 'pointer' : 'default',
-                          whiteSpace: 'nowrap',
-                          overflow: 'hidden',
-                          textOverflow: 'ellipsis',
-                        }}
-                        title={displayName}
-                      >
-                        {displayName}
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '3px' }}>
-                        <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
-                          {record.date || '—'}
-                        </span>
-                        {isAbsent && (
-                          <button
-                            type="button"
-                            onClick={() => handleUpdateAbsenceReason(record)}
+                        return (
+                          <div
+                            key={record.examId}
                             style={{
-                              display: 'inline-flex',
+                              display: 'flex',
                               alignItems: 'center',
-                              gap: '4px',
-                              fontSize: '11px',
-                              fontWeight: 600,
-                              padding: '2px 8px',
-                              borderRadius: '999px',
-                              background: 'var(--surface-2)',
-                              border: `1px solid ${record.absenceReason ? 'var(--border)' : 'rgba(196,126,110,0.32)'}`,
-                              color: record.absenceReason ? 'var(--text-2)' : '#c47e6e',
-                              cursor: 'pointer',
+                              gap: '12px',
+                              padding: '12px 2px',
+                              borderBottom: rIdx < group.records.length - 1 ? '1px solid var(--border-light)' : 'none',
                             }}
                           >
-                            <MessageSquare size={10} />
-                            {record.absenceReason || 'Add reason'}
-                          </button>
-                        )}
-                      </div>
-                    </div>
+                            <span
+                              style={{
+                                width: '36px',
+                                height: '36px',
+                                borderRadius: '50%',
+                                flexShrink: 0,
+                                display: 'grid',
+                                placeItems: 'center',
+                                background: isAbsent ? 'var(--yc-terra-bg)' : 'var(--yc-sage-bg)',
+                                color: isAbsent ? '#c47e6e' : '#5fa07b',
+                              }}
+                            >
+                              {isAbsent ? <AlertCircle size={16} /> : <Check size={16} />}
+                            </span>
 
-                    <span style={{
-                      fontSize: '12.5px',
-                      fontWeight: 600,
-                      padding: '5px 11px',
-                      borderRadius: '999px',
-                      background: 'var(--surface-2)',
-                      color: scoreColor,
-                      border: '1px solid var(--border-light)',
-                      whiteSpace: 'nowrap',
-                      flexShrink: 0,
-                    }}>
-                      {isAbsent ? 'Absent' : `${record.percentage}%`}
-                    </span>
-                  </div>
+                            <div style={{ flex: 1, minWidth: 0 }}>
+                              <div
+                                onClick={() => {
+                                  if (isAbsent) {
+                                    alert(`No Scorecard: The student was absent for "${displayName}".`);
+                                    return;
+                                  }
+                                  if (record.examId) {
+                                    loadScorecard(record.examId, targetCode);
+                                  }
+                                }}
+                                style={{
+                                  fontSize: '14px',
+                                  fontWeight: 600,
+                                  color: isAbsent ? 'var(--text-white)' : '#96b8d2',
+                                  cursor: !isAbsent && record.examId ? 'pointer' : 'default',
+                                  whiteSpace: 'nowrap',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                }}
+                                title={displayName}
+                              >
+                                {displayName}
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', marginTop: '3px' }}>
+                                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>
+                                  {record.date || '—'}
+                                </span>
+                                {isAbsent && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleUpdateAbsenceReason(record)}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '4px',
+                                      fontSize: '11px',
+                                      fontWeight: 600,
+                                      padding: '2px 8px',
+                                      borderRadius: '999px',
+                                      background: 'var(--surface-2)',
+                                      border: `1px solid ${record.absenceReason ? 'var(--border)' : 'rgba(196,126,110,0.32)'}`,
+                                      color: record.absenceReason ? 'var(--text-2)' : '#c47e6e',
+                                      cursor: 'pointer',
+                                    }}
+                                  >
+                                    <MessageSquare size={10} />
+                                    {record.absenceReason || 'Add reason'}
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <span
+                              style={{
+                                fontSize: '12.5px',
+                                fontWeight: 600,
+                                padding: '5px 11px',
+                                borderRadius: '999px',
+                                background: 'var(--surface-2)',
+                                color: scoreColor,
+                                border: '1px solid var(--border-light)',
+                                whiteSpace: 'nowrap',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {isAbsent ? 'Absent' : `${record.percentage}%`}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </SubjectBentoCard>
                 );
-              })
-            )}
-          </div>
+              })}
+            </div>
+          )}
         </>
       )}
 

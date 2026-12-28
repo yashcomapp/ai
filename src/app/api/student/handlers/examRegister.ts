@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase/admin';
-import { deriveTopicCodeFromQuestionCode } from '@/lib/questionTypes';
+import { deriveTopicCodeFromQuestionCode, getCanonicalSubjectName } from '@/lib/questionTypes';
 import { verifyAnyRole, isStudentLimited } from '@/lib/auth';
 import { getStudentMode } from '@/types/user.types';
 import { getDateKeyIST, formatDateIST as formatDate } from '@/lib/dateUtils';
@@ -442,7 +442,7 @@ export async function GET(req: NextRequest) {
     const uniqueTopicCodes = Array.from(new Set(
       Array.from(processedExams.values()).map(e => e.topicCode).filter(Boolean)
     ));
-    const topicMetadata = new Map<string, { chapterName: string; topicName: string }>();
+    const topicMetadata = new Map<string, { chapterName: string; topicName: string; subjectName: string; subjectCode: string }>();
     if (uniqueTopicCodes.length > 0) {
       const refs = uniqueTopicCodes.map(code => adminDb.collection('syllabusTopicIndex').doc(code));
       const snaps = await adminDb.getAll(...refs).catch(() => []);
@@ -451,7 +451,9 @@ export async function GET(req: NextRequest) {
           const data = snap.data()!;
           topicMetadata.set(snap.id, {
             chapterName: data.chapterName || '',
-            topicName: data.topicName || ''
+            topicName: data.topicName || '',
+            subjectName: data.subjectName || data.subject || '',
+            subjectCode: data.subjectCode || ''
           });
         }
       });
@@ -464,6 +466,13 @@ export async function GET(req: NextRequest) {
       const chapterName = resolved?.chapterName || examMeta?.chapter || examMeta?.chapterName || '';
       const topicName = resolved?.topicName || examMeta?.topicName || '';
       const canonicalName = examMeta?.name || examMeta?.examName || (e.name && e.name !== 'Objective Test' ? e.name : '') || (chapterName ? `${chapterName} — ${topicName || 'Test'}` : 'Objective Test');
+      const rawSubjectCode = resolved?.subjectCode || examMeta?.subjectCode || '';
+      const rawSubjectName = resolved?.subjectName || examMeta?.subjectName || examMeta?.subject || '';
+      const subjectName = getCanonicalSubjectName(
+        rawSubjectCode,
+        e.topicCode || '',
+        rawSubjectName || chapterName || canonicalName
+      ) || rawSubjectName || 'General';
 
       const { topicCode, ...rest } = e;
       const absenceReason = e.status === 'absent' ? (absenceReasonMap.get(e.examId) || '') : '';
@@ -473,6 +482,7 @@ export async function GET(req: NextRequest) {
         name: canonicalName,
         chapterName,
         topicName,
+        subjectName,
         absenceReason
       };
     });

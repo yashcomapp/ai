@@ -455,8 +455,9 @@ export const SUBJECT_BENTO_PALETTES = [
 export interface SubjectBentoCardProps {
   name: string;
   mastery: number;
-  chaptersCount: number;
-  topicsCount: number;
+  chaptersCount?: number;
+  topicsCount?: number;
+  subtitle?: string;
   index: number;
   expanded: boolean;
   onToggle: () => void;
@@ -466,8 +467,9 @@ export interface SubjectBentoCardProps {
 export const SubjectBentoCard: React.FC<SubjectBentoCardProps> = React.memo(({
   name,
   mastery,
-  chaptersCount,
-  topicsCount,
+  chaptersCount = 0,
+  topicsCount = 0,
+  subtitle,
   index,
   expanded,
   onToggle,
@@ -525,7 +527,7 @@ export const SubjectBentoCard: React.FC<SubjectBentoCardProps> = React.memo(({
             {name}
           </div>
           <div style={{ fontSize: '12px', color: expanded ? 'var(--text-muted)' : palette.sub, marginTop: '3px' }}>
-            {chaptersCount} ch · {topicsCount} topics
+            {subtitle || `${chaptersCount} ch · ${topicsCount} topics`}
           </div>
         </div>
         {expanded && (
