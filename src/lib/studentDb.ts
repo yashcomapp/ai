@@ -859,7 +859,8 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
             topicCode: examData.topicCode || '',
             startAt: sAt ? sAt.toISOString() : null,
             endAt: eAt ? eAt.toISOString() : null,
-            lateEntryRestriction: assignment.lateEntryRestriction === true
+            openMode: assignment.openMode || null,
+            lateEntryRestriction: assignment.openMode === 'scheduled' && assignment.lateEntryRestriction === true
           });
         }
       }
@@ -883,7 +884,8 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
           topicCode: examData.topicCode || '',
           startAt: sAt ? (sAt.toISOString ? sAt.toISOString() : new Date(sAt).toISOString()) : null,
           endAt: eAt ? eAt.toISOString() : null,
-          lateEntryRestriction: assignment.lateEntryRestriction === true
+          openMode: assignment.openMode || null,
+          lateEntryRestriction: assignment.openMode === 'scheduled' && assignment.lateEntryRestriction === true
         });
       }
     }

@@ -19,6 +19,7 @@ interface ExamItem {
   totalMarks: number;
   mode?: string;
   startAt?: string | null;
+  openMode?: string | null;
   lateEntryRestriction?: boolean;
 }
 
@@ -130,7 +131,7 @@ export default function StudentExamsPage() {
     for (const exam of all) {
       const startMs = exam.startAt ? new Date(exam.startAt).getTime() : 0;
       if (startMs > currentNow && startMs - currentNow <= 60000) near = true;
-      if (exam.lateEntryRestriction === true && startMs > 0) {
+      if (exam.openMode === 'scheduled' && exam.lateEntryRestriction === true && startMs > 0) {
         const lim = startMs + 5 * 60 * 1000;
         if (lim > currentNow && lim - currentNow <= 60000) near = true;
       }
@@ -153,7 +154,13 @@ export default function StudentExamsPage() {
     // Auto-transition scheduled -> live the instant startAt passes (even with cached data)
     const effectiveKind: 'live' | 'scheduled' =
       kind === 'scheduled' && startMs > 0 && nowMs >= startMs ? 'live' : kind;
-    const lateLimitMs = effectiveKind === 'live' && startMs > 0 && exam.lateEntryRestriction === true ? startMs + 5 * 60 * 1000 : 0;
+    const lateLimitMs =
+      effectiveKind === 'live' &&
+      exam.openMode === 'scheduled' &&
+      startMs > 0 &&
+      exam.lateEntryRestriction === true
+        ? startMs + 5 * 60 * 1000
+        : 0;
     const isLateLocked = lateLimitMs > 0 && nowMs > lateLimitMs;
     const secondsLeftToJoin = lateLimitMs > 0 ? Math.max(0, Math.floor((lateLimitMs - nowMs) / 1000)) : 0;
     const secondsUntilStart = effectiveKind === 'scheduled' && startMs > 0 ? Math.max(0, Math.floor((startMs - nowMs) / 1000)) : 0;
