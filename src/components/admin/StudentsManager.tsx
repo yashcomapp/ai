@@ -491,6 +491,16 @@ export default function StudentsManager() {
                               </button>
                             );
                           })()}
+                          {s.studentCode && (
+                            <button
+                              className="btn btn-secondary btn-sm"
+                              style={{ padding: '3px 8px', fontSize: '11px' }}
+                              onClick={() => router.push(`/exam-register?studentCode=${encodeURIComponent(s.studentCode)}`)}
+                              title="View Exam History, Subject-wise Scores & Absenteeism"
+                            >
+                              Exams
+                            </button>
+                          )}
                           <button className="btn btn-secondary btn-sm" style={{ padding: '3px 8px', fontSize: '11px' }} onClick={() => handleOpenViewModal(s)} title="View Student Info">View</button>
                           <button className="btn btn-secondary btn-sm" style={{ padding: '3px 8px', fontSize: '11px' }} onClick={() => handleOpenEditModal(s)} title="Edit Student Profile">Edit</button>
                           <button className="btn btn-secondary btn-sm" style={{ padding: '3px 8px', fontSize: '11px' }} onClick={() => handleOpenResetModal(s)} title="Send Password Reset Link">Reset Key</button>

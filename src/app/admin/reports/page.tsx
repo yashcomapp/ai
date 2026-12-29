@@ -568,31 +568,54 @@ export default function AdminReportsHubPage() {
                         <span>{copiedId === item.id ? 'Copied' : 'Copy Note'}</span>
                       </button>
 
-                      {/* Dossier button (for student items or first student in topic group) */}
+                      {/* Dossier & Exams buttons (for student items or first student in topic group) */}
                       {(item.studentCode || (item.students && item.students[0]?.studentCode)) && (
-                        <button
-                          onClick={() => {
-                            const sCode = item.studentCode || item.students![0].studentCode;
-                            router.push(`/admin/reports/learning-quotient?studentCode=${encodeURIComponent(sCode)}`);
-                          }}
-                          style={{
-                            background: 'var(--accent-soft, rgba(217, 123, 56, 0.12))',
-                            color: 'var(--accent)',
-                            border: '1px solid var(--accent)',
-                            borderRadius: '6px',
-                            padding: '4px 10px',
-                            fontSize: '11.5px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '4px'
-                          }}
-                          title="View Student 4-Pillar Learning Profile"
-                        >
-                          <span>📊</span>
-                          <span>Dossier</span>
-                        </button>
+                        <>
+                          <button
+                            onClick={() => {
+                              const sCode = item.studentCode || item.students![0].studentCode;
+                              router.push(`/exam-register?studentCode=${encodeURIComponent(sCode)}`);
+                            }}
+                            style={{
+                              background: 'var(--surface-2)',
+                              color: 'var(--text-white)',
+                              border: '1px solid var(--border)',
+                              borderRadius: '6px',
+                              padding: '4px 10px',
+                              fontSize: '11.5px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                            title="View Exam History, Subject-wise Scores & Absenteeism"
+                          >
+                            <span>Exams</span>
+                          </button>
+                          <button
+                            onClick={() => {
+                              const sCode = item.studentCode || item.students![0].studentCode;
+                              router.push(`/admin/reports/learning-quotient?studentCode=${encodeURIComponent(sCode)}`);
+                            }}
+                            style={{
+                              background: 'var(--accent-soft, rgba(217, 123, 56, 0.12))',
+                              color: 'var(--accent)',
+                              border: '1px solid var(--accent)',
+                              borderRadius: '6px',
+                              padding: '4px 10px',
+                              fontSize: '11.5px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: '4px'
+                            }}
+                            title="View Student 4-Pillar Learning Profile"
+                          >
+                            <span>Dossier</span>
+                          </button>
+                        </>
                       )}
                     </div>
                   </div>
