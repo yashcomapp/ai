@@ -454,7 +454,7 @@ function calculateTopicPriority(mastery: number, confidence: number, reqConf: nu
  * 2. Unifies parent/child resolution: only leaf topics are counted (never parent + child double-counted).
  * 3. Enforces confidence requirements strictly from syllabus metadata (reqConf).
  * 4. Places all unattempted topics in needsAttention (Red) with 0% mastery.
- * 5. Invariant: masteredCount + practicingCount + needsAttentionCount === totalAssignedCount.
+ * 5. Invariant: masteredCount + practiceReadyCount + practicingCount + needsAttentionCount === totalAssignedCount.
  */
 export function classifyAssignedTopics(input: ClassifyAssignedTopicsInput): ClassifyAssignedTopicsResult {
   const {

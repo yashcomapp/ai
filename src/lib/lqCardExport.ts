@@ -1587,9 +1587,10 @@ export async function exportStudentPracticeCardImage(params: StudentPracticeCard
   };
 
   const masteredCount = topicDetails?.mastered.length ?? mStat.mastered;
+  const practiceReadyCount = (topicDetails as any)?.practiceReady?.length ?? (mStat as any).practiceReady ?? 0;
   const practicingCount = topicDetails?.practicing.length ?? mStat.practicing;
   const needsAttentionCount = topicDetails?.needsAttention.length ?? mStat.needsAttention;
-  const totalAssigned = (mStat as any).totalAssigned ?? (masteredCount + practicingCount + needsAttentionCount);
+  const totalAssigned = (mStat as any).totalAssigned ?? (masteredCount + practiceReadyCount + practicingCount + needsAttentionCount);
 
   const masteredPct = totalAssigned > 0 ? Math.round((masteredCount / totalAssigned) * 100) : 0;
   const practicingPct = totalAssigned > 0 ? Math.round((practicingCount / totalAssigned) * 100) : 0;
