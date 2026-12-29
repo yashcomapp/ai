@@ -1,7 +1,7 @@
 /**
- * High-Resolution Bilingual WhatsApp Card Exporter for Student 360° Report.
+ * High-Resolution Bilingual Light-Theme WhatsApp Card Exporter for Student 360° Report.
  * Uses `loadHtml2Canvas` (same engine as Exam Report & SQ Dossier cards)
- * for crisp SVG bento rings and Devanagari/Marathi typography.
+ * for crisp SVG bento rings, clean print-ready contrast, and Devanagari/Marathi typography.
  */
 import { loadHtml2Canvas } from '@/lib/lqCardExport';
 
@@ -14,6 +14,7 @@ export interface Student360CardInput {
   practiceEffort?: {
     effortsPercent: number;
     rushedCount: number;
+    tier?: 'selfStarter' | 'needsPush' | 'careless';
     label: string;
     color: string;
     parentHint: string;
@@ -59,7 +60,7 @@ export interface Student360CardInput {
   latestFeedbackNote: string;
 }
 
-function buildRingSvg(pct: number, fg: string, track: string, textColor: string, size = 56): string {
+function buildRingSvg(pct: number, fg: string, track: string, textColor: string, size = 54): string {
   const safe = Math.max(0, Math.min(100, Math.round(pct)));
   const r = 22;
   const c = 2 * Math.PI * r;
@@ -76,11 +77,12 @@ function buildRingSvg(pct: number, fg: string, track: string, textColor: string,
   `;
 }
 
+// Clean light-mode pastel bento palettes (high contrast, WhatsApp & print friendly)
 const PALETTES = [
-  { bg: '#13221b', fg: '#5fa07b', tr: '#233a30', bd: 'rgba(95,160,123,0.32)', tx: '#cddbd2', sub: '#8fa698' },
-  { bg: '#1c1829', fg: '#9a86ba', tr: '#312b44', bd: 'rgba(154,134,186,0.32)', tx: '#d2cde0', sub: '#9f96b3' },
-  { bg: '#261b18', fg: '#c47e6e', tr: '#3f2c27', bd: 'rgba(196,126,110,0.32)', tx: '#dfd0cb', sub: '#a8918a' },
-  { bg: '#152232', fg: '#7da5c4', tr: '#243a54', bd: 'rgba(125,165,196,0.32)', tx: '#d2dce8', sub: '#9bb0c9' },
+  { bg: '#ecfdf5', fg: '#059669', tr: '#d1fae5', bd: '#a7f3d0', tx: '#064e3b', sub: '#047857' },
+  { bg: '#f5f3ff', fg: '#7c3aed', tr: '#ede9fe', bd: '#ddd6fe', tx: '#4c1d95', sub: '#6d28d9' },
+  { bg: '#fff1f2', fg: '#e11d48', tr: '#ffe4e6', bd: '#fecdd3', tx: '#881337', sub: '#be123c' },
+  { bg: '#eff6ff', fg: '#2563eb', tr: '#dbeafe', bd: '#bfdbfe', tx: '#1e3a8a', sub: '#1d4ed8' },
 ];
 
 export async function exportStudent360WhatsAppCard(input: Student360CardInput): Promise<{ copied: boolean; fileName: string }> {
@@ -99,20 +101,21 @@ export async function exportStudent360WhatsAppCard(input: Student360CardInput): 
       .replace(/"/g, '&quot;');
 
   const sqBadge = input.sq
-    ? `<span style="display:inline-flex;align-items:center;padding:6px 16px;border-radius:999px;background:rgba(14,17,22,0.7);border:2px solid ${input.sq.tierColor || '#7da5c4'};color:${input.sq.tierColor || '#d2dce8'};font-size:18px;font-weight:800;">SQ: ${Math.round(input.sq.total)}%</span>`
+    ? `<span style="display:inline-flex;align-items:center;padding:7px 16px;border-radius:999px;background:#ffffff;border:2px solid #2563eb;color:#1e3a8a;font-size:18px;font-weight:800;box-shadow:0 2px 6px rgba(15,23,42,0.08);">SQ: ${Math.round(input.sq.total)}%</span>`
     : '';
   const pqBadge = input.pq
-    ? `<span style="display:inline-flex;align-items:center;padding:6px 16px;border-radius:999px;background:rgba(14,17,22,0.7);border:2px solid ${input.pq.tierColor || '#9a86ba'};color:${input.pq.tierColor || '#d2cde0'};font-size:18px;font-weight:800;">PQ: ${Math.round(input.pq.total)}%</span>`
+    ? `<span style="display:inline-flex;align-items:center;padding:7px 16px;border-radius:999px;background:#ffffff;border:2px solid #7c3aed;color:#4c1d95;font-size:18px;font-weight:800;box-shadow:0 2px 6px rgba(15,23,42,0.08);">PQ: ${Math.round(input.pq.total)}%</span>`
     : '';
 
   const absentPct = input.exams.absentPercentage;
   const hasAbsences = input.exams.absent > 0;
-  const absentBannerBg = hasAbsences ? 'linear-gradient(135deg,#3d1a1a 0%,#2b1315 100%)' : 'linear-gradient(135deg,#13291f 0%,#10221a 100%)';
-  const absentBannerBorder = hasAbsences ? '#e06c6c' : '#5fa07b';
-  const absentBannerColor = hasAbsences ? '#ffcccc' : '#c6ebd5';
+  const absentBannerBg = hasAbsences ? '#fef2f2' : '#ecfdf5';
+  const absentBannerBorder = hasAbsences ? '#dc2626' : '#059669';
+  const absentBannerText = hasAbsences ? '#991b1b' : '#065f46';
+  const absentBannerSub = hasAbsences ? '#b91c1c' : '#047857';
   const absentBannerLabel = hasAbsences
-    ? `EXAM ABSENTEEISM / परीक्षा गैरहजेरी`
-    : `PERFECT EXAM ATTENDANCE / उत्कृष्ट परीक्षा उपस्थिती`;
+    ? 'EXAM ABSENTEEISM / परीक्षा गैरहजेरी'
+    : 'PERFECT EXAM ATTENDANCE / उत्कृष्ट परीक्षा उपस्थिती';
 
   // Section 1: Subject-wise exam cards in 1 horizontal row
   const examSubjHtml = input.exams.subjects.length > 0
@@ -121,7 +124,7 @@ export async function exportStudent360WhatsAppCard(input: Student360CardInput): 
         ${input.exams.subjects.map((s, i) => {
           const p = PALETTES[i % PALETTES.length];
           const absTag = s.absent > 0
-            ? `<span style="color:#f28b82;font-weight:800;"> · ${pct(s.absent, s.total)}% absent</span>`
+            ? `<span style="color:#dc2626;font-weight:800;"> · ${pct(s.absent, s.total)}% absent</span>`
             : '';
           return `
             <div style="background:${p.bg};border:1.5px solid ${p.bd};border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;">
@@ -160,13 +163,19 @@ export async function exportStudent360WhatsAppCard(input: Student360CardInput): 
   const effort = input.practiceEffort;
   const effortVal = effort ? `${effort.effortsPercent}%` : '—';
   const effortSub = effort ? `${effort.label}${effort.rushedCount > 0 ? ` · ${effort.rushedCount} rushed` : ''}` : 'No data';
-  const effortColor = effort?.color || '#d2dce8';
+  const effortTone = !effort
+    ? { bg: '#f8fafc', bd: '#cbd5e1', tx: '#334155', sub: '#475569' }
+    : effort.tier === 'selfStarter'
+      ? { bg: '#ecfdf5', bd: '#6ee7b7', tx: '#065f46', sub: '#047857' }
+      : effort.tier === 'careless'
+        ? { bg: '#fef2f2', bd: '#fca5a5', tx: '#991b1b', sub: '#b91c1c' }
+        : { bg: '#fffbeb', bd: '#fcd34d', tx: '#92400e', sub: '#b45309' };
 
   const latestNoteBlock = input.latestFeedbackNote
     ? `
-      <div style="margin-top:10px;padding:12px 14px;border-radius:12px;background:#141923;border:1px solid rgba(255,255,255,0.09);color:#e2e8f0;font-size:13.5px;line-height:1.45;">
-        <span style="color:#9bb0c9;font-weight:800;font-size:11.5px;text-transform:uppercase;letter-spacing:0.5px;">Latest Teacher Note / नवीनतम शिक्षक अभिप्राय:</span>
-        <div style="margin-top:4px;font-weight:600;">${escapeHtml(input.latestFeedbackNote.slice(0, 220))}${input.latestFeedbackNote.length > 220 ? '…' : ''}</div>
+      <div style="margin-top:10px;padding:12px 14px;border-radius:12px;background:#f8fafc;border:1.5px solid #e2e8f0;border-left:4px solid #2563eb;color:#0f172a;font-size:13.5px;line-height:1.45;">
+        <span style="color:#1e3a8a;font-weight:800;font-size:11.5px;text-transform:uppercase;letter-spacing:0.5px;">Latest Teacher Note / नवीनतम शिक्षक अभिप्राय:</span>
+        <div style="margin-top:4px;font-weight:600;color:#1e293b;">${escapeHtml(input.latestFeedbackNote.slice(0, 220))}${input.latestFeedbackNote.length > 220 ? '…' : ''}</div>
       </div>
     `
     : '';
@@ -175,15 +184,14 @@ export async function exportStudent360WhatsAppCard(input: Student360CardInput): 
     <div style="
       width:${W}px;
       padding:28px 30px 24px;
-      background:#0e1116;
-      color:#f1f5f9;
+      background:#f1f5f9;
+      color:#0f172a;
       font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,'Noto Sans Devanagari','Mangal',sans-serif;
       box-sizing:border-box;
     ">
       <!-- Header Banner -->
       <div style="
-        background:linear-gradient(135deg,#1d2d47 0%,#152032 100%);
-        border:1.5px solid rgba(125,165,196,0.32);
+        background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%);
         border-radius:20px;
         padding:20px 24px;
         display:flex;
@@ -191,15 +199,16 @@ export async function exportStudent360WhatsAppCard(input: Student360CardInput): 
         align-items:center;
         gap:16px;
         margin-bottom:14px;
+        box-shadow:0 6px 18px rgba(30,58,138,0.18);
       ">
         <div>
-          <div style="font-size:12px;font-weight:800;color:#9bb0c9;letter-spacing:1px;text-transform:uppercase;">
+          <div style="font-size:12px;font-weight:800;color:#bfdbfe;letter-spacing:1px;text-transform:uppercase;">
             YASHCOM LEARNING OS  •  STUDENT 360° REPORT / समग्र प्रगती अहवाल
           </div>
           <div style="font-size:32px;font-weight:800;color:#ffffff;margin-top:4px;line-height:1.15;">
             ${escapeHtml(input.studentName)}
           </div>
-          <div style="font-size:14px;font-weight:600;color:#9bb0c9;margin-top:4px;">
+          <div style="font-size:14px;font-weight:600;color:#dbeafe;margin-top:4px;">
             ${escapeHtml(input.batchName)}  •  ${escapeHtml(input.generatedAtIST)}
           </div>
         </div>
@@ -211,166 +220,166 @@ export async function exportStudent360WhatsAppCard(input: Student360CardInput): 
 
       <!-- Top Overall 4-KPI Strip (1 Line) -->
       <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:14px;">
-        <div style="background:#152232;border:1.5px solid rgba(125,165,196,0.28);border-radius:16px;padding:14px 16px;">
-          <div style="font-size:11.5px;font-weight:800;color:#9bb0c9;text-transform:uppercase;letter-spacing:0.5px;">Exams / परीक्षा</div>
-          <div style="font-size:34px;font-weight:800;color:#d2dce8;line-height:1.1;margin-top:4px;">${input.exams.present > 0 ? `${input.exams.averagePercentage}%` : '—'}</div>
-          <div style="font-size:12px;font-weight:600;color:#9bb0c9;margin-top:4px;">${input.exams.present}P / ${input.exams.absent}A (${input.exams.total} total)</div>
+        <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:16px;padding:14px 16px;">
+          <div style="font-size:11.5px;font-weight:800;color:#1d4ed8;text-transform:uppercase;letter-spacing:0.5px;">Exams / परीक्षा</div>
+          <div style="font-size:34px;font-weight:800;color:#1e3a8a;line-height:1.1;margin-top:4px;">${input.exams.present > 0 ? `${input.exams.averagePercentage}%` : '—'}</div>
+          <div style="font-size:12px;font-weight:600;color:#1d4ed8;margin-top:4px;">${input.exams.present}P / ${input.exams.absent}A (${input.exams.total} total)</div>
         </div>
-        <div style="background:#1c1829;border:1.5px solid rgba(154,134,186,0.28);border-radius:16px;padding:14px 16px;">
-          <div style="font-size:11.5px;font-weight:800;color:#9f96b3;text-transform:uppercase;letter-spacing:0.5px;">Topic Mastery / प्रभुत्व</div>
-          <div style="font-size:34px;font-weight:800;color:#d2cde0;line-height:1.1;margin-top:4px;">${input.mastery.totalTopics > 0 ? `${input.mastery.lqScore}%` : '—'}</div>
-          <div style="font-size:12px;font-weight:600;color:#9f96b3;margin-top:4px;">${input.mastery.masteredCount + input.mastery.readyCount}/${input.mastery.totalTopics} ready/mastered</div>
+        <div style="background:#f5f3ff;border:1.5px solid #ddd6fe;border-radius:16px;padding:14px 16px;">
+          <div style="font-size:11.5px;font-weight:800;color:#6d28d9;text-transform:uppercase;letter-spacing:0.5px;">Topic Mastery / प्रभुत्व</div>
+          <div style="font-size:34px;font-weight:800;color:#4c1d95;line-height:1.1;margin-top:4px;">${input.mastery.totalTopics > 0 ? `${input.mastery.lqScore}%` : '—'}</div>
+          <div style="font-size:12px;font-weight:600;color:#6d28d9;margin-top:4px;">${input.mastery.masteredCount + input.mastery.readyCount}/${input.mastery.totalTopics} ready/mastered</div>
         </div>
-        <div style="background:#1a1b22;border:1.5px solid ${effortColor}55;border-radius:16px;padding:14px 16px;">
-          <div style="font-size:11.5px;font-weight:800;color:${effortColor};text-transform:uppercase;letter-spacing:0.5px;">Practice Effort / प्रयत्न</div>
-          <div style="font-size:34px;font-weight:800;color:${effortColor};line-height:1.1;margin-top:4px;">${effortVal}</div>
-          <div style="font-size:12px;font-weight:700;color:${effortColor};margin-top:4px;">${escapeHtml(effortSub)}</div>
+        <div style="background:${effortTone.bg};border:1.5px solid ${effortTone.bd};border-radius:16px;padding:14px 16px;">
+          <div style="font-size:11.5px;font-weight:800;color:${effortTone.sub};text-transform:uppercase;letter-spacing:0.5px;">Practice Effort / प्रयत्न</div>
+          <div style="font-size:34px;font-weight:800;color:${effortTone.tx};line-height:1.1;margin-top:4px;">${effortVal}</div>
+          <div style="font-size:12px;font-weight:700;color:${effortTone.sub};margin-top:4px;">${escapeHtml(effortSub)}</div>
         </div>
-        <div style="background:#13221b;border:1.5px solid rgba(95,160,123,0.28);border-radius:16px;padding:14px 16px;">
-          <div style="font-size:11.5px;font-weight:800;color:#8fa698;text-transform:uppercase;letter-spacing:0.5px;">Attendance / उपस्थिती</div>
-          <div style="font-size:34px;font-weight:800;color:#cddbd2;line-height:1.1;margin-top:4px;">${input.attendance.totalDays > 0 ? `${input.attendance.attendancePercentage}%` : '—'}</div>
-          <div style="font-size:12px;font-weight:600;color:#8fa698;margin-top:4px;">${input.attendance.presentDays}P / ${input.attendance.absentDays}A / ${input.attendance.leaveDays}L</div>
+        <div style="background:#ecfdf5;border:1.5px solid #a7f3d0;border-radius:16px;padding:14px 16px;">
+          <div style="font-size:11.5px;font-weight:800;color:#047857;text-transform:uppercase;letter-spacing:0.5px;">Attendance / उपस्थिती</div>
+          <div style="font-size:34px;font-weight:800;color:#064e3b;line-height:1.1;margin-top:4px;">${input.attendance.totalDays > 0 ? `${input.attendance.attendancePercentage}%` : '—'}</div>
+          <div style="font-size:12px;font-weight:600;color:#047857;margin-top:4px;">${input.attendance.presentDays}P / ${input.attendance.absentDays}A / ${input.attendance.leaveDays}L</div>
         </div>
       </div>
 
       <!-- PROMINENT EXAM ABSENTEEISM PERCENTAGE BANNER (NO LISTING) -->
       <div style="
         background:${absentBannerBg};
-        border:2px solid ${absentBannerBorder};
+        border:2.5px solid ${absentBannerBorder};
         border-radius:16px;
         padding:14px 20px;
         display:flex;
         justify-content:space-between;
         align-items:center;
-        margin-bottom:16px;
+        margin-bottom:14px;
       ">
         <div>
-          <div style="font-size:13px;font-weight:900;color:${absentBannerColor};letter-spacing:0.6px;text-transform:uppercase;">
+          <div style="font-size:13.5px;font-weight:900;color:${absentBannerText};letter-spacing:0.6px;text-transform:uppercase;">
             ${hasAbsences ? '🚨 ' : '✅ '}${absentBannerLabel}
           </div>
-          <div style="font-size:12.5px;font-weight:600;color:${absentBannerColor};opacity:0.9;margin-top:3px;">
+          <div style="font-size:12.5px;font-weight:600;color:${absentBannerSub};margin-top:3px;">
             ${hasAbsences
               ? `${input.exams.absent} out of ${input.exams.total} exams missed  •  नियमित परीक्षा देणे आवश्यक आहे`
               : `All ${input.exams.total} conducted exams attempted  •  सर्व परीक्षा वेळेवर दिल्या`}
           </div>
         </div>
         <div style="text-align:right;">
-          <div style="font-size:38px;font-weight:900;color:${hasAbsences ? '#ff8080' : '#6dd19b'};line-height:1;">
+          <div style="font-size:40px;font-weight:900;color:${hasAbsences ? '#dc2626' : '#059669'};line-height:1;">
             ${absentPct}%
           </div>
-          <div style="font-size:11px;font-weight:800;color:${absentBannerColor};text-transform:uppercase;letter-spacing:0.5px;">
+          <div style="font-size:11px;font-weight:800;color:${absentBannerSub};text-transform:uppercase;letter-spacing:0.5px;">
             Absent / गैरहजेरी
           </div>
         </div>
       </div>
 
       <!-- SECTION 1: EXAM REGISTER BENTO CARDS (1 LINE) -->
-      <div style="background:#12161f;border:1px solid rgba(255,255,255,0.08);border-radius:18px;padding:14px 16px;margin-bottom:14px;">
-        <div style="font-size:12px;font-weight:800;color:#9bb0c9;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">
+      <div style="background:#ffffff;border:1.5px solid #e2e8f0;border-radius:18px;padding:14px 16px;margin-bottom:14px;box-shadow:0 2px 6px rgba(15,23,42,0.04);">
+        <div style="font-size:12px;font-weight:800;color:#1e3a8a;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">
           📝 EXAM REGISTER SUMMARY / परीक्षा सारांश
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;">
-          <div style="background:#13221b;border:1.5px solid rgba(95,160,123,0.28);border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
+          <div style="background:#ecfdf5;border:1.5px solid #a7f3d0;border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
             <div>
-              <div style="font-size:11.5px;font-weight:700;color:#8fa698;">Present / हजर</div>
-              <div style="font-size:26px;font-weight:800;color:#cddbd2;line-height:1.1;margin-top:2px;">${input.exams.present}</div>
+              <div style="font-size:11.5px;font-weight:700;color:#047857;">Present / हजर</div>
+              <div style="font-size:26px;font-weight:800;color:#064e3b;line-height:1.1;margin-top:2px;">${input.exams.present}</div>
             </div>
-            <div style="font-size:18px;font-weight:800;color:#5fa07b;">${pct(input.exams.present, input.exams.total)}%</div>
+            <div style="font-size:19px;font-weight:800;color:#059669;">${pct(input.exams.present, input.exams.total)}%</div>
           </div>
-          <div style="background:${hasAbsences ? '#2e1616' : '#161b24'};border:1.5px solid ${hasAbsences ? 'rgba(224,108,108,0.5)' : 'rgba(255,255,255,0.08)'};border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
+          <div style="background:${hasAbsences ? '#fef2f2' : '#f8fafc'};border:1.5px solid ${hasAbsences ? '#fca5a5' : '#e2e8f0'};border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
             <div>
-              <div style="font-size:11.5px;font-weight:700;color:${hasAbsences ? '#f2a1a1' : '#94a3b8'};">Absent / गैरहजर</div>
-              <div style="font-size:26px;font-weight:800;color:${hasAbsences ? '#ffcccc' : '#e2e8f0'};line-height:1.1;margin-top:2px;">${input.exams.absent}</div>
+              <div style="font-size:11.5px;font-weight:700;color:${hasAbsences ? '#b91c1c' : '#64748b'};">Absent / गैरहजर</div>
+              <div style="font-size:26px;font-weight:800;color:${hasAbsences ? '#991b1b' : '#334155'};line-height:1.1;margin-top:2px;">${input.exams.absent}</div>
             </div>
-            <div style="font-size:18px;font-weight:800;color:${hasAbsences ? '#ff8080' : '#94a3b8'};">${absentPct}%</div>
+            <div style="font-size:19px;font-weight:800;color:${hasAbsences ? '#dc2626' : '#64748b'};">${absentPct}%</div>
           </div>
-          <div style="background:#152232;border:1.5px solid rgba(125,165,196,0.28);border-radius:14px;padding:11px 14px;">
-            <div style="font-size:11.5px;font-weight:700;color:#9bb0c9;">Total Exams / एकूण</div>
-            <div style="font-size:26px;font-weight:800;color:#d2dce8;line-height:1.1;margin-top:2px;">${input.exams.total}</div>
+          <div style="background:#eff6ff;border:1.5px solid #bfdbfe;border-radius:14px;padding:11px 14px;">
+            <div style="font-size:11.5px;font-weight:700;color:#1d4ed8;">Total Exams / एकूण</div>
+            <div style="font-size:26px;font-weight:800;color:#1e3a8a;line-height:1.1;margin-top:2px;">${input.exams.total}</div>
           </div>
-          <div style="background:#1c1829;border:1.5px solid rgba(154,134,186,0.28);border-radius:14px;padding:11px 14px;">
-            <div style="font-size:11.5px;font-weight:700;color:#9f96b3;">Average / सरासरी</div>
-            <div style="font-size:26px;font-weight:800;color:#d2cde0;line-height:1.1;margin-top:2px;">${input.exams.present > 0 ? `${input.exams.averagePercentage}%` : '—'}</div>
+          <div style="background:#f5f3ff;border:1.5px solid #ddd6fe;border-radius:14px;padding:11px 14px;">
+            <div style="font-size:11.5px;font-weight:700;color:#6d28d9;">Average / सरासरी</div>
+            <div style="font-size:26px;font-weight:800;color:#4c1d95;line-height:1.1;margin-top:2px;">${input.exams.present > 0 ? `${input.exams.averagePercentage}%` : '—'}</div>
           </div>
         </div>
         ${examSubjHtml}
       </div>
 
       <!-- SECTION 2: LEARNING / TOPIC MASTERY BENTO CARDS (1 LINE) -->
-      <div style="background:#12161f;border:1px solid rgba(255,255,255,0.08);border-radius:18px;padding:14px 16px;margin-bottom:14px;">
-        <div style="font-size:12px;font-weight:800;color:#9f96b3;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">
+      <div style="background:#ffffff;border:1.5px solid #e2e8f0;border-radius:18px;padding:14px 16px;margin-bottom:14px;box-shadow:0 2px 6px rgba(15,23,42,0.04);">
+        <div style="font-size:12px;font-weight:800;color:#4c1d95;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">
           📚 TOPIC MASTERY BREAKDOWN / घटकनिहाय प्रभुत्व (${input.mastery.totalTopics} Topics)
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;">
-          <div style="background:#13221b;border:1.5px solid rgba(95,160,123,0.32);border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
+          <div style="background:#ecfdf5;border:1.5px solid #6ee7b7;border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
             <div>
-              <div style="font-size:12px;font-weight:700;color:#cddbd2;">🟢 Mastered</div>
-              <div style="font-size:26px;font-weight:800;color:#cddbd2;line-height:1.1;margin-top:2px;">${input.mastery.masteredCount}</div>
-              <div style="font-size:10.5px;color:#8fa698;">Exam verified</div>
+              <div style="font-size:12px;font-weight:700;color:#065f46;">🟢 Mastered</div>
+              <div style="font-size:26px;font-weight:800;color:#064e3b;line-height:1.1;margin-top:2px;">${input.mastery.masteredCount}</div>
+              <div style="font-size:10.5px;color:#047857;">Exam verified</div>
             </div>
-            <div style="font-size:20px;font-weight:800;color:#5fa07b;">${pct(input.mastery.masteredCount, input.mastery.totalTopics)}%</div>
+            <div style="font-size:21px;font-weight:800;color:#059669;">${pct(input.mastery.masteredCount, input.mastery.totalTopics)}%</div>
           </div>
-          <div style="background:#152232;border:1.5px solid rgba(74,142,194,0.35);border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
+          <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
             <div>
-              <div style="font-size:12px;font-weight:700;color:#cfe0ee;">🔵 Ready</div>
-              <div style="font-size:26px;font-weight:800;color:#cfe0ee;line-height:1.1;margin-top:2px;">${input.mastery.readyCount}</div>
-              <div style="font-size:10.5px;color:#8fb0ca;">Prove in exam</div>
+              <div style="font-size:12px;font-weight:700;color:#1e3a8a;">🔵 Ready</div>
+              <div style="font-size:26px;font-weight:800;color:#1e3a8a;line-height:1.1;margin-top:2px;">${input.mastery.readyCount}</div>
+              <div style="font-size:10.5px;color:#1d4ed8;">Prove in exam</div>
             </div>
-            <div style="font-size:20px;font-weight:800;color:#4a8ec2;">${pct(input.mastery.readyCount, input.mastery.totalTopics)}%</div>
+            <div style="font-size:21px;font-weight:800;color:#2563eb;">${pct(input.mastery.readyCount, input.mastery.totalTopics)}%</div>
           </div>
-          <div style="background:#262013;border:1.5px solid rgba(194,155,87,0.35);border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
+          <div style="background:#fffbeb;border:1.5px solid #fcd34d;border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
             <div>
-              <div style="font-size:12px;font-weight:700;color:#e6d8bd;">🟡 Practice</div>
-              <div style="font-size:26px;font-weight:800;color:#e6d8bd;line-height:1.1;margin-top:2px;">${input.mastery.practicingCount}</div>
-              <div style="font-size:10.5px;color:#b8a378;">In progress</div>
+              <div style="font-size:12px;font-weight:700;color:#92400e;">🟡 Practice</div>
+              <div style="font-size:26px;font-weight:800;color:#78350f;line-height:1.1;margin-top:2px;">${input.mastery.practicingCount}</div>
+              <div style="font-size:10.5px;color:#b45309;">In progress</div>
             </div>
-            <div style="font-size:20px;font-weight:800;color:#c29b57;">${pct(input.mastery.practicingCount, input.mastery.totalTopics)}%</div>
+            <div style="font-size:21px;font-weight:800;color:#d97706;">${pct(input.mastery.practicingCount, input.mastery.totalTopics)}%</div>
           </div>
-          <div style="background:#261b18;border:1.5px solid rgba(196,126,110,0.35);border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
+          <div style="background:#fef2f2;border:1.5px solid #fca5a5;border-radius:14px;padding:11px 14px;display:flex;justify-content:space-between;align-items:center;">
             <div>
-              <div style="font-size:12px;font-weight:700;color:#dfd0cb;">🔴 Focus</div>
-              <div style="font-size:26px;font-weight:800;color:#dfd0cb;line-height:1.1;margin-top:2px;">${input.mastery.needsAttentionCount}</div>
-              <div style="font-size:10.5px;color:#a8918a;">Needs review</div>
+              <div style="font-size:12px;font-weight:700;color:#991b1b;">🔴 Focus</div>
+              <div style="font-size:26px;font-weight:800;color:#7f1d1d;line-height:1.1;margin-top:2px;">${input.mastery.needsAttentionCount}</div>
+              <div style="font-size:10.5px;color:#b91c1c;">Needs review</div>
             </div>
-            <div style="font-size:20px;font-weight:800;color:#c47e6e;">${pct(input.mastery.needsAttentionCount, input.mastery.totalTopics)}%</div>
+            <div style="font-size:21px;font-weight:800;color:#dc2626;">${pct(input.mastery.needsAttentionCount, input.mastery.totalTopics)}%</div>
           </div>
         </div>
         ${masterySubjHtml}
       </div>
 
       <!-- SECTION 3: CLASS ATTENDANCE & FEEDBACK -->
-      <div style="background:#12161f;border:1px solid rgba(255,255,255,0.08);border-radius:18px;padding:14px 16px;margin-bottom:14px;">
-        <div style="font-size:12px;font-weight:800;color:#8fa698;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">
+      <div style="background:#ffffff;border:1.5px solid #e2e8f0;border-radius:18px;padding:14px 16px;margin-bottom:14px;box-shadow:0 2px 6px rgba(15,23,42,0.04);">
+        <div style="font-size:12px;font-weight:800;color:#065f46;text-transform:uppercase;letter-spacing:0.8px;margin-bottom:10px;">
           🗓️ CLASS ATTENDANCE & FEEDBACK / वर्ग उपस्थिती आणि अभिप्राय
         </div>
         <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;">
-          <div style="background:#13221b;border:1px solid rgba(95,160,123,0.28);border-radius:12px;padding:9px 12px;text-align:center;">
-            <div style="font-size:22px;font-weight:800;color:#5fa07b;">${input.attendance.presentDays}</div>
-            <div style="font-size:11px;font-weight:600;color:#8fa698;">Present / हजर</div>
+          <div style="background:#ecfdf5;border:1px solid #a7f3d0;border-radius:12px;padding:9px 12px;text-align:center;">
+            <div style="font-size:22px;font-weight:800;color:#059669;">${input.attendance.presentDays}</div>
+            <div style="font-size:11px;font-weight:600;color:#047857;">Present / हजर</div>
           </div>
-          <div style="background:#261b18;border:1px solid rgba(196,126,110,0.28);border-radius:12px;padding:9px 12px;text-align:center;">
-            <div style="font-size:22px;font-weight:800;color:#c47e6e;">${input.attendance.absentDays}</div>
-            <div style="font-size:11px;font-weight:600;color:#a8918a;">Absent / गैरहजर</div>
+          <div style="background:#fef2f2;border:1px solid #fecaca;border-radius:12px;padding:9px 12px;text-align:center;">
+            <div style="font-size:22px;font-weight:800;color:#dc2626;">${input.attendance.absentDays}</div>
+            <div style="font-size:11px;font-weight:600;color:#b91c1c;">Absent / गैरहजर</div>
           </div>
-          <div style="background:#262013;border:1px solid rgba(194,155,87,0.28);border-radius:12px;padding:9px 12px;text-align:center;">
-            <div style="font-size:22px;font-weight:800;color:#c29b57;">${input.attendance.leaveDays}</div>
-            <div style="font-size:11px;font-weight:600;color:#b8a378;">Leaves / रजा</div>
+          <div style="background:#fffbeb;border:1px solid #fde68a;border-radius:12px;padding:9px 12px;text-align:center;">
+            <div style="font-size:22px;font-weight:800;color:#d97706;">${input.attendance.leaveDays}</div>
+            <div style="font-size:11px;font-weight:600;color:#b45309;">Leaves / रजा</div>
           </div>
-          <div style="background:#152232;border:1px solid rgba(125,165,196,0.28);border-radius:12px;padding:9px 12px;text-align:center;">
-            <div style="font-size:22px;font-weight:800;color:#9bb0c9;">${input.attendance.lateDays}</div>
-            <div style="font-size:11px;font-weight:600;color:#9bb0c9;">Late / उशीर</div>
+          <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:12px;padding:9px 12px;text-align:center;">
+            <div style="font-size:22px;font-weight:800;color:#2563eb;">${input.attendance.lateDays}</div>
+            <div style="font-size:11px;font-weight:600;color:#1d4ed8;">Late / उशीर</div>
           </div>
-          <div style="background:#1a1e28;border:1px solid rgba(255,255,255,0.12);border-radius:12px;padding:9px 12px;text-align:center;">
-            <div style="font-size:22px;font-weight:800;color:#e2e8f0;">${input.feedbackCount}</div>
-            <div style="font-size:11px;font-weight:600;color:#94a3b8;">Notes / अभिप्राय</div>
+          <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:12px;padding:9px 12px;text-align:center;">
+            <div style="font-size:22px;font-weight:800;color:#0f172a;">${input.feedbackCount}</div>
+            <div style="font-size:11px;font-weight:600;color:#475569;">Notes / अभिप्राय</div>
           </div>
         </div>
         ${latestNoteBlock}
       </div>
 
       <!-- Bilingual Footer -->
-      <div style="border-top:1.5px solid rgba(255,255,255,0.08);padding-top:12px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#94a3b8;font-weight:600;">
-        <span><strong style="color:#d2dce8;">YASHCOM FOUNDATION, SHEGAON</strong> • Student 360° Parent Report</span>
+      <div style="border-top:1.5px solid #cbd5e1;padding-top:12px;display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#475569;font-weight:600;">
+        <span><strong style="color:#0f172a;">YASHCOM FOUNDATION, SHEGAON</strong> • Student 360° Parent Report</span>
         <span>विद्यार्थ्याचा समग्र प्रगती अहवाल • Confidential</span>
       </div>
     </div>
@@ -388,7 +397,7 @@ export async function exportStudent360WhatsAppCard(input: Student360CardInput): 
     const target = container.firstElementChild as HTMLElement;
     const canvas = await html2canvas(target, {
       scale: 2,
-      backgroundColor: '#0e1116',
+      backgroundColor: '#f1f5f9',
       useCORS: true,
       logging: false,
     });
