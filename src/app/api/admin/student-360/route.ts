@@ -3,7 +3,11 @@ import { adminDb } from '@/lib/firebase/admin';
 import { verifyRole } from '@/lib/auth';
 import { calculateAttendanceSummary } from '@/lib/attendanceUtils';
 import { getDateKeyIST } from '@/lib/dateUtils';
-import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
+import {
+  MASTERY_THRESHOLDS,
+  PRACTICE_REVIEW_SSOT_FIELDS,
+  getPracticeEffortProfile,
+} from '@/lib/dashboardMetrics';
 import { buildDailyLoopPayload } from '@/lib/dailyLoopServer';
 
 export async function GET(req: NextRequest) {
@@ -37,8 +41,8 @@ export async function GET(req: NextRequest) {
       : (u.batchId ? [u.batchId] : []);
     const sCodeUpper = studentCode.toUpperCase();
 
-    // Fetch batches, attendance (bounded), topic mastery, and SSOT SQ/PQ (cached) in parallel
-    const [batchSnaps, attendanceSnap, masterySnap, dailyLoop] = await Promise.all([
+    // Fetch batches, attendance (bounded), topic mastery, practice reviews (for effort/rushing), and SSOT SQ/PQ (cached) in parallel
+    const [batchSnaps, attendanceSnap, masterySnap, practiceReviewsSnap, dailyLoop] = await Promise.all([
       batchIds.length > 0
         ? adminDb.getAll(...batchIds.map((id) => adminDb.collection('batches').doc(id))).catch(() => [])
         : Promise.resolve([]),
@@ -46,6 +50,11 @@ export async function GET(req: NextRequest) {
         ? adminDb.collection('attendance').where('batchId', 'in', batchIds.slice(0, 10)).limit(200).get()
         : Promise.resolve({ docs: [] } as any),
       adminDb.collection('studentTopicMastery').where('studentCode', '==', studentCode).limit(300).get(),
+      adminDb.collection('parentReviews')
+        .where('studentCode', '==', studentCode)
+        .select(...PRACTICE_REVIEW_SSOT_FIELDS)
+        .limit(300)
+        .get(),
       buildDailyLoopPayload({
         studentCode,
         name: String(u.name || u.displayName || 'Student'),
@@ -92,14 +101,17 @@ export async function GET(req: NextRequest) {
     }> = [];
 
     let masteredCount = 0;
+    let readyCount = 0;
     let practicingCount = 0;
     let needsAttentionCount = 0;
+    let practicedTopicsCount = 0;
     let masterySum = 0;
 
     masterySnap.docs.forEach((doc: any) => {
       const m = doc.data() || {};
       const mastery = Math.round(Number(m.mastery ?? m.accuracy ?? m.masteryPercentage ?? 0));
       const attempts = Number(m.attempts ?? m.totalAttempts ?? 0);
+      const practiceCount = Number(m.practiceCount ?? 0);
       const requiredConfidence = Number(m.requiredConfidence ?? 12);
       const derivedState = mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && attempts >= requiredConfidence
         ? 'mastered'
@@ -109,16 +121,20 @@ export async function GET(req: NextRequest) {
       const rawState = m.state || derivedState;
       const state = rawState === 'mastered'
         ? 'mastered'
-        : (rawState === 'practicing' || rawState === 'continuePractice' || rawState === 'revision')
-          ? 'practicing'
-          : (rawState === 'needsAttention' || rawState === 'needs_attention' || mastery < 50)
-            ? 'needsAttention'
-            : 'unknown';
+        : rawState === 'practiceReady'
+          ? 'practiceReady'
+          : (rawState === 'practicing' || rawState === 'continuePractice' || rawState === 'revision')
+            ? 'practicing'
+            : (rawState === 'needsAttention' || rawState === 'needs_attention' || mastery < 50)
+              ? 'needsAttention'
+              : 'unknown';
 
       if (state === 'mastered') masteredCount++;
+      else if (state === 'practiceReady') readyCount++;
       else if (state === 'practicing') practicingCount++;
       else if (state === 'needsAttention') needsAttentionCount++;
 
+      if (practiceCount > 0 || attempts > 0) practicedTopicsCount++;
       masterySum += mastery;
       topics.push({
         topicCode: String(m.topicCode || doc.id),
@@ -134,6 +150,33 @@ export async function GET(req: NextRequest) {
 
     topics.sort((a, b) => a.mastery - b.mastery);
     const averageMastery = topics.length > 0 ? Math.round(masterySum / topics.length) : 0;
+    const masteryReadyCount = masteredCount + readyCount;
+    const masteryReadyPct = topics.length > 0 ? Math.round((masteryReadyCount / topics.length) * 100) : 0;
+
+    // SSOT Practice Effort & Sincerity Profile (shared across all portals)
+    let rushedCount = 0;
+    let accSum = 0;
+    let accCount = 0;
+    practiceReviewsSnap.docs.forEach((doc: any) => {
+      const pr = doc.data() || {};
+      if (pr.isSolvedTooFast === true || pr.pacing === 'rushed') {
+        rushedCount++;
+      }
+      const pct = pr.scorePercent ?? pr.percentage;
+      if (typeof pct === 'number' && !Number.isNaN(pct)) {
+        accSum += pct;
+        accCount++;
+      }
+    });
+    const avgPracticeAccuracy = accCount > 0 ? Math.round(accSum / accCount) : null;
+    const effortsPercent = topics.length > 0
+      ? Math.min(100, Math.round((practicedTopicsCount / topics.length) * 100))
+      : 0;
+    const practiceEffort = getPracticeEffortProfile({
+      effortsPercent,
+      rushedCount,
+      avgAccuracy: avgPracticeAccuracy,
+    });
 
     return NextResponse.json({
       generatedAtIST: getDateKeyIST(new Date()),
@@ -145,6 +188,7 @@ export async function GET(req: NextRequest) {
       },
       sq: dailyLoop?.sq || null,
       pq: dailyLoop?.pq || null,
+      practiceEffort,
       attendance: {
         summary: attendanceSummary,
         logs: dailyLogs.slice(0, 90),
@@ -152,7 +196,10 @@ export async function GET(req: NextRequest) {
       mastery: {
         totalTopics: topics.length,
         averageMastery,
+        masteryReadyCount,
+        masteryReadyPct,
         masteredCount,
+        readyCount,
         practicingCount,
         needsAttentionCount,
         topics,

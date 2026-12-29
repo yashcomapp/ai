@@ -280,7 +280,7 @@ export default function LearningQuotientReportPage() {
       `1. Examination Performance: ${examText}`,
       `2. Study & Reading Habits: ${readingText}`,
       `3. Practice & Concept Mastery: ${practiceText}`,
-      `4. Practice Quality & Precision: ${qualityText}\n\n   👉 *Overall Student Quotient (SQ): ${lq}/100*`,
+      `4. Practice Quality & Precision: ${qualityText}\n\n   👉 *Overall Student Quotient (SQ): ${lq}%*`,
       `5. Educator's Guidance for Parents: ${adviceText}`
     ];
 

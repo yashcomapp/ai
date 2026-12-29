@@ -70,6 +70,77 @@ export function isTopicSprintEligible(params: {
   );
 }
 
+/**
+ * Single Source of Truth (SSOT) Practice Effort & Sincerity Profile.
+ * Shared across Admin Student 360°, Batch Reports, Student Dashboard, Parent Dashboard,
+ * and WhatsApp Cards so every screen agrees on Self-Starter / Needs Push / Careless.
+ */
+export interface PracticeEffortProfile {
+  effortsPercent: number;
+  rushedCount: number;
+  avgAccuracy: number | null;
+  tier: 'selfStarter' | 'needsPush' | 'careless';
+  label: 'Self-Starter' | 'Needs Push' | 'Careless';
+  studentLabel: 'Self-Starter' | 'Keep Building' | 'Slow Down';
+  color: string;
+  parentHint: string;
+  studentHint: string;
+}
+
+export function getPracticeEffortProfile(params: {
+  effortsPercent: number;
+  rushedCount?: number;
+  avgAccuracy?: number | null;
+}): PracticeEffortProfile {
+  const effortsPercent = Math.max(0, Math.min(100, Math.round(Number(params.effortsPercent) || 0)));
+  const rushedCount = Math.max(0, Math.round(Number(params.rushedCount) || 0));
+  const avgAccuracy = params.avgAccuracy === null || params.avgAccuracy === undefined
+    ? null
+    : Math.max(0, Math.min(100, Math.round(Number(params.avgAccuracy))));
+
+  if (rushedCount >= 2 || (effortsPercent >= 50 && avgAccuracy !== null && avgAccuracy < 50)) {
+    return {
+      effortsPercent,
+      rushedCount,
+      avgAccuracy,
+      tier: 'careless',
+      label: 'Careless',
+      studentLabel: 'Slow Down',
+      color: '#c47e6e',
+      parentHint: rushedCount >= 2
+        ? `${rushedCount} rushed sets spotted — remind them to read carefully before answering.`
+        : 'Low practice accuracy — slow down and revise the concept before retrying.',
+      studentHint: 'Slow down and double-check each question before submitting.',
+    };
+  }
+
+  if (effortsPercent >= 75) {
+    return {
+      effortsPercent,
+      rushedCount,
+      avgAccuracy,
+      tier: 'selfStarter',
+      label: 'Self-Starter',
+      studentLabel: 'Self-Starter',
+      color: '#5fa07b',
+      parentHint: 'Consistent and sincere practice habit. Keep encouraging this rhythm.',
+      studentHint: 'Consistent and sincere practice. Great habit!',
+    };
+  }
+
+  return {
+    effortsPercent,
+    rushedCount,
+    avgAccuracy,
+    tier: 'needsPush',
+    label: 'Needs Push',
+    studentLabel: 'Keep Building',
+    color: '#c29b57',
+    parentHint: 'Good sincerity when practicing — a daily reminder helps clear remaining topics.',
+    studentHint: 'Complete 1 sincere practice set daily to move closer to Self-Starter.',
+  };
+}
+
 export interface ExtractConductedTopicCodesInput {
   masteryList?: Array<{ topicCode?: string; [key: string]: any }>;
   classroomExams?: Array<{ topicCode?: string; resolvedTopicCode?: string; topicCodes?: string[]; topics?: string[]; questionIds?: string[]; questionCodes?: string[]; [key: string]: any }>;

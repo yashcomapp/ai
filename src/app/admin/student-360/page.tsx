@@ -27,6 +27,17 @@ interface Student360Payload {
     tierLabel?: string;
     tierColor?: string;
   } | null;
+  practiceEffort?: {
+    effortsPercent: number;
+    rushedCount: number;
+    avgAccuracy: number | null;
+    tier: 'selfStarter' | 'needsPush' | 'careless';
+    label: 'Self-Starter' | 'Needs Push' | 'Careless';
+    studentLabel: string;
+    color: string;
+    parentHint: string;
+    studentHint: string;
+  };
   attendance: {
     summary: {
       totalDays: number;
@@ -48,7 +59,10 @@ interface Student360Payload {
   mastery: {
     totalTopics: number;
     averageMastery: number;
+    masteryReadyCount?: number;
+    masteryReadyPct?: number;
     masteredCount: number;
+    readyCount?: number;
     practicingCount: number;
     needsAttentionCount: number;
     topics: Array<{
@@ -209,8 +223,8 @@ function Student360Content() {
 
       ctx.fillStyle = '#f1f5f9';
       ctx.font = '700 36px system-ui, -apple-system, sans-serif';
-      const sqText = s360.sq ? `SQ: ${Math.round(s360.sq.total)}` : '';
-      const pqText = s360.pq ? `PQ: ${Math.round(s360.pq.total)}` : '';
+      const sqText = s360.sq ? `SQ: ${Math.round(s360.sq.total)}%` : '';
+      const pqText = s360.pq ? `PQ: ${Math.round(s360.pq.total)}%` : '';
       const badgeSuffix = [sqText, pqText].filter(Boolean).join('  •  ');
       ctx.fillText(badgeSuffix ? `${s360.student.name}   (${badgeSuffix})` : s360.student.name, 68, 114);
 
@@ -218,21 +232,25 @@ function Student360Content() {
       ctx.font = '600 18px system-ui, -apple-system, sans-serif';
       ctx.fillText(`${s360.student.batchName}  •  ${s360.generatedAtIST}`, 68, 142);
 
-      // 4 KPI Cards
+      // 4 KPI Cards (standardized % scale everywhere)
       const examAvg = examData?.summary?.present ? `${examData.summary.averagePercentage}%` : '—';
       const examSub = examData ? `${examData.summary.present}/${examData.summary.total} present • ${examData.summary.absent} absent` : '—';
-      const lqVal = s360.mastery.totalTopics > 0 ? `${s360.mastery.averageMastery}%` : '—';
-      const lqSub = `${s360.mastery.masteredCount} mastered • ${s360.mastery.needsAttentionCount} attention`;
+      const readyMastered = s360.mastery.masteryReadyCount ?? s360.mastery.masteredCount;
+      const readyPct = s360.mastery.masteryReadyPct ?? s360.mastery.averageMastery;
+      const masteryVal = s360.mastery.totalTopics > 0 ? `${readyPct}%` : '—';
+      const masterySub = `${readyMastered}/${s360.mastery.totalTopics} Ready/Mastered`;
+      const effortVal = s360.practiceEffort ? `${s360.practiceEffort.effortsPercent}%` : '—';
+      const effortSub = s360.practiceEffort
+        ? `${s360.practiceEffort.label}${s360.practiceEffort.rushedCount > 0 ? ` • ${s360.practiceEffort.rushedCount} rushed` : ''}`
+        : '—';
       const attVal = s360.attendance.summary.totalDays > 0 ? `${s360.attendance.summary.attendancePercentage}%` : '—';
       const attSub = `${s360.attendance.summary.presentDays}P • ${s360.attendance.summary.absentDays}A • ${s360.attendance.summary.leaveDays}L`;
-      const fbVal = `${totalFeedbackCount}`;
-      const fbSub = `${feedbackNotes.length} notes • ${checkIns.length} check-ins`;
 
       const kpis = [
         { label: 'EXAM AVG', value: examAvg, sub: examSub, bg: '#162536', border: 'rgba(125,165,196,0.3)', color: '#d2dce8' },
-        { label: 'LQ / MASTERY', value: lqVal, sub: lqSub, bg: '#1f1c2e', border: 'rgba(154,134,186,0.3)', color: '#d2cde0' },
+        { label: 'TOPIC MASTERY', value: masteryVal, sub: masterySub, bg: '#1f1c2e', border: 'rgba(154,134,186,0.3)', color: '#d2cde0' },
+        { label: 'PRACTICE EFFORT', value: effortVal, sub: effortSub, bg: '#2b201c', border: 'rgba(196,126,110,0.3)', color: s360.practiceEffort?.color || '#dfd0cb' },
         { label: 'ATTENDANCE', value: attVal, sub: attSub, bg: '#14261e', border: 'rgba(95,160,123,0.3)', color: '#cddbd2' },
-        { label: 'CLASS FEEDBACK', value: fbVal, sub: fbSub, bg: '#2b201c', border: 'rgba(196,126,110,0.3)', color: '#dfd0cb' },
       ];
 
       const cardW = (W - 72 - 3 * 16) / 4;
@@ -398,7 +416,7 @@ function Student360Content() {
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  SQ: {Math.round(s360.sq.total)}
+                  SQ: {Math.round(s360.sq.total)}%
                 </span>
               )}
               {s360?.pq && (
@@ -415,7 +433,7 @@ function Student360Content() {
                     whiteSpace: 'nowrap',
                   }}
                 >
-                  PQ: {Math.round(s360.pq.total)}
+                  PQ: {Math.round(s360.pq.total)}%
                 </span>
               )}
             </div>
@@ -476,23 +494,37 @@ function Student360Content() {
 
         {studentCode && s360 && (
           <>
-            {/* 4-KPI Summary Strip */}
+            {/* 5-Pillar Standardized % Summary Strip */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
               <div style={{ background: 'var(--yc-hero-bg)', border: '1px solid rgba(125,165,196,0.18)', borderRadius: '20px', padding: '14px 16px' }}>
                 <div style={{ fontSize: '26px', fontWeight: 600, color: '#d2dce8', lineHeight: 1.05 }}>
                   {examData?.summary?.present ? `${examData.summary.averagePercentage}%` : '—'}
                 </div>
                 <div style={{ fontSize: '11.5px', color: '#9bb0c9', marginTop: '4px' }}>
-                  Exam Avg · {examData ? `${examData.summary.absent} absent` : '—'}
+                  Exams · {examData ? `${examData.summary.present}P / ${examData.summary.absent}A` : '—'}
                 </div>
               </div>
 
               <div style={{ background: 'var(--yc-plum-bg)', border: '1px solid rgba(154,134,186,0.18)', borderRadius: '20px', padding: '14px 16px' }}>
                 <div style={{ fontSize: '26px', fontWeight: 600, color: '#d2cde0', lineHeight: 1.05 }}>
-                  {s360.mastery.totalTopics > 0 ? `${s360.mastery.averageMastery}%` : '—'}
+                  {s360.mastery.totalTopics > 0 ? `${s360.mastery.masteryReadyPct ?? s360.mastery.averageMastery}%` : '—'}
                 </div>
                 <div style={{ fontSize: '11.5px', color: '#9f96b3', marginTop: '4px' }}>
-                  LQ · {s360.mastery.masteredCount}/{s360.mastery.totalTopics} mastered
+                  Mastery · {s360.mastery.masteryReadyCount ?? s360.mastery.masteredCount}/{s360.mastery.totalTopics} ready
+                </div>
+              </div>
+
+              <div
+                title={s360.practiceEffort?.parentHint || ''}
+                style={{ background: 'var(--surface)', border: `1px solid ${s360.practiceEffort ? `${s360.practiceEffort.color}44` : 'var(--border)'}`, borderRadius: '20px', padding: '14px 16px' }}
+              >
+                <div style={{ fontSize: '26px', fontWeight: 600, color: s360.practiceEffort?.color || 'var(--text-white)', lineHeight: 1.05 }}>
+                  {s360.practiceEffort ? `${s360.practiceEffort.effortsPercent}%` : '—'}
+                </div>
+                <div style={{ fontSize: '11.5px', color: s360.practiceEffort?.color || 'var(--text-muted)', marginTop: '4px', fontWeight: 600 }}>
+                  {s360.practiceEffort
+                    ? `${s360.practiceEffort.label}${s360.practiceEffort.rushedCount > 0 ? ` · ${s360.practiceEffort.rushedCount} rushed` : ''}`
+                    : 'Practice Effort'}
                 </div>
               </div>
 
@@ -510,7 +542,7 @@ function Student360Content() {
                   {totalFeedbackCount}
                 </div>
                 <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '4px' }}>
-                  Class Feedback ({feedbackNotes.length} notes)
+                  Feedback ({feedbackNotes.length} notes)
                 </div>
               </div>
             </div>
@@ -527,7 +559,7 @@ function Student360Content() {
             }}>
               {([
                 ['exams', 'Exams'],
-                ['mastery', 'LQ & Mastery'],
+                ['mastery', 'Topic Mastery'],
                 ['feedback', 'Class Feedback'],
                 ['attendance', 'Attendance'],
               ] as const).map(([key, label]) => {
