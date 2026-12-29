@@ -171,7 +171,7 @@ export const PRACTICE_REVIEW_SSOT_FIELDS = [
   'studentCode', 'topicCode', 'topicName', 'totalQuestions', 'questionsCount',
   'correctCount', 'score', 'scorePercent', 'percentage', 'status', 'type',
   'pacingScore', 'sincerityPacingScore',
-  'isSolvedTooFast', 'isFastFluency', 'durationSpent', 'pacing',
+  'isSolvedTooFast', 'isRushedDisqualified', 'isFastFluency', 'durationSpent', 'pacing',
   'startedAt', 'timestamp', 'createdAt', 'submittedAt'
 ] as const;
 
@@ -1052,7 +1052,7 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
     : 0;
 
   const rushedCount = practiceReviews.reduce((count, pr: any) => {
-    if (pr && (pr.isSolvedTooFast === true || pr.pacing === 'rushed')) {
+    if (pr && (pr.isSolvedTooFast === true || pr.isRushedDisqualified === true || pr.pacing === 'rushed')) {
       return count + 1;
     }
     return count;

@@ -757,11 +757,38 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                             </div>
                             <div className="yc-bento-stat-label" style={{ color: '#8fb0ca' }}>
                               {totalAssignedTopics > 0 ? `Ready (${completedTopicsCount}/${totalAssignedTopics})` : 'Topics ready'}
-                              {(profile as any)?.practiceEffort?.studentLabel ? ` · ${(profile as any).practiceEffort.studentLabel}` : ''}
                             </div>
                           </div>
                         </div>
                       </div>
+
+                      {/* Standalone Practice Effort & Sincerity Pill (SSOT from calculateUnifiedMetrics) */}
+                      {(profile as any)?.practiceEffort && (
+                        <div
+                          onClick={() => { triggerNavStart(); router.push('/student/learning'); }}
+                          style={{
+                            background: 'var(--surface)',
+                            border: `1px solid ${(profile as any).practiceEffort.color}44`,
+                            borderRadius: '18px',
+                            padding: '10px 14px',
+                            marginBottom: '10px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '10px',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div style={{ fontSize: '12.5px', fontWeight: 700, color: (profile as any).practiceEffort.color }}>
+                              Practice Effort: {(profile as any).practiceEffort.effortsPercent}% · {(profile as any).practiceEffort.studentLabel}
+                            </div>
+                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                              {(profile as any).practiceEffort.studentHint}
+                            </div>
+                          </div>
+                        </div>
+                      )}
 
                       {/* Next Upcoming / Live Exam Row (matches screenshot rhythm) */}
                       {(() => {

@@ -237,7 +237,7 @@ function Student360Content() {
       const examSub = examData ? `${examData.summary.present}/${examData.summary.total} present • ${examData.summary.absent} absent` : '—';
       const readyMastered = s360.mastery.masteryReadyCount ?? s360.mastery.masteredCount;
       const readyPct = s360.mastery.masteryReadyPct ?? s360.mastery.averageMastery;
-      const masteryVal = s360.mastery.totalTopics > 0 ? `${readyPct}%` : '—';
+      const masteryVal = s360.mastery.totalTopics > 0 ? `${s360.mastery.averageMastery}%` : '—';
       const masterySub = `${readyMastered}/${s360.mastery.totalTopics} Ready/Mastered`;
       const effortVal = s360.practiceEffort ? `${s360.practiceEffort.effortsPercent}%` : '—';
       const effortSub = s360.practiceEffort
@@ -507,10 +507,10 @@ function Student360Content() {
 
               <div style={{ background: 'var(--yc-plum-bg)', border: '1px solid rgba(154,134,186,0.18)', borderRadius: '20px', padding: '14px 16px' }}>
                 <div style={{ fontSize: '26px', fontWeight: 600, color: '#d2cde0', lineHeight: 1.05 }}>
-                  {s360.mastery.totalTopics > 0 ? `${s360.mastery.masteryReadyPct ?? s360.mastery.averageMastery}%` : '—'}
+                  {s360.mastery.totalTopics > 0 ? `${s360.mastery.averageMastery}%` : '—'}
                 </div>
                 <div style={{ fontSize: '11.5px', color: '#9f96b3', marginTop: '4px' }}>
-                  Mastery · {s360.mastery.masteryReadyCount ?? s360.mastery.masteredCount}/{s360.mastery.totalTopics} ready
+                  Topic Mastery · {s360.mastery.masteryReadyCount ?? s360.mastery.masteredCount}/{s360.mastery.totalTopics} ready
                 </div>
               </div>
 

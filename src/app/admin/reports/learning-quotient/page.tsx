@@ -947,21 +947,33 @@ export default function LearningQuotientReportPage() {
                               border: `1px solid ${getScoreColor(s.overallQuotient!)}25`
                             }}
                           >
-                            {s.overallQuotient}
+                            {s.overallQuotient}%
                           </span>
                         ) : (
                           <span style={{ color: 'var(--text-muted)' }}>--</span>
                         )}
                       </td>
-                      <td style={{ padding: '6px 8px', textAlign: 'center' }}>
-                        <button
-                          className="btn btn-secondary"
-                          onClick={() => handleOpenDetailsModal(s)}
-                          style={{ padding: '4px 10px', fontSize: '11px', fontWeight: 700, borderRadius: 'var(--radius-sm)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                          title="View detailed academic performance breakdown"
-                        >
-                          📊 Dossier
-                        </button>
+                      <td style={{ padding: '6px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
+                          {s.studentCode && (
+                            <button
+                              className="btn btn-secondary"
+                              onClick={() => router.push(`/admin/student-360?studentCode=${encodeURIComponent(s.studentCode || '')}`)}
+                              style={{ padding: '4px 9px', fontSize: '11px', fontWeight: 700, borderRadius: 'var(--radius-sm)' }}
+                              title="Open Cumulative Student 360° Report"
+                            >
+                              360°
+                            </button>
+                          )}
+                          <button
+                            className="btn btn-secondary"
+                            onClick={() => handleOpenDetailsModal(s)}
+                            style={{ padding: '4px 10px', fontSize: '11px', fontWeight: 700, borderRadius: 'var(--radius-sm)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                            title="View detailed academic performance breakdown"
+                          >
+                            📊 Dossier
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
