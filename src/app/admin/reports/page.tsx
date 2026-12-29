@@ -155,7 +155,10 @@ export default function AdminReportsHubPage() {
             🎯 Topic Remediation Tracker
           </span>
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/learning-quotient')}>
-            📊 Student Learning Profiles (LQ)
+            📊 Student Quotient (SQ)
+          </span>
+          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/student-360')}>
+            📲 Student 360° & WA Loop
           </span>
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/usage')}>
             🛡️ System Health & Audit
