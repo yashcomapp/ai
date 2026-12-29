@@ -16,6 +16,17 @@ interface Student360Payload {
     batchName: string;
     status: string;
   };
+  sq?: {
+    total: number;
+    tierLabel?: string;
+    tierColor?: string;
+    detailLine?: string;
+  } | null;
+  pq?: {
+    total: number;
+    tierLabel?: string;
+    tierColor?: string;
+  } | null;
   attendance: {
     summary: {
       totalDays: number;
@@ -198,7 +209,10 @@ function Student360Content() {
 
       ctx.fillStyle = '#f1f5f9';
       ctx.font = '700 36px system-ui, -apple-system, sans-serif';
-      ctx.fillText(s360.student.name, 68, 114);
+      const sqText = s360.sq ? `SQ: ${Math.round(s360.sq.total)}` : '';
+      const pqText = s360.pq ? `PQ: ${Math.round(s360.pq.total)}` : '';
+      const badgeSuffix = [sqText, pqText].filter(Boolean).join('  •  ');
+      ctx.fillText(badgeSuffix ? `${s360.student.name}   (${badgeSuffix})` : s360.student.name, 68, 114);
 
       ctx.fillStyle = '#94a3b8';
       ctx.font = '600 18px system-ui, -apple-system, sans-serif';
@@ -367,8 +381,44 @@ function Student360Content() {
       <main style={{ maxWidth: '1040px', width: '100%', margin: '0 auto', padding: '8px 12px 48px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
         {/* Header Banner */}
         <div className="yc-page-banner yc-page-banner--navy" style={{ flexWrap: 'wrap', gap: '10px' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
-            <h1 style={{ margin: 0 }}>{s360?.student?.name || 'Student 360° Report'}</h1>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+              <h1 style={{ margin: 0 }}>{s360?.student?.name || 'Student 360° Report'}</h1>
+              {s360?.sq && (
+                <span
+                  title={s360.sq.detailLine || `Student Quotient (${s360.sq.tierLabel || ''})`}
+                  style={{
+                    fontSize: '13.5px',
+                    fontWeight: 800,
+                    padding: '4px 12px',
+                    borderRadius: '999px',
+                    background: 'rgba(17, 19, 24, 0.55)',
+                    border: `1.5px solid ${s360.sq.tierColor || 'rgba(125,165,196,0.45)'}`,
+                    color: s360.sq.tierColor || '#d2dce8',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  SQ: {Math.round(s360.sq.total)}
+                </span>
+              )}
+              {s360?.pq && (
+                <span
+                  title={`Parent Quotient (${s360.pq.tierLabel || ''})`}
+                  style={{
+                    fontSize: '13.5px',
+                    fontWeight: 800,
+                    padding: '4px 12px',
+                    borderRadius: '999px',
+                    background: 'rgba(17, 19, 24, 0.55)',
+                    border: `1.5px solid ${s360.pq.tierColor || 'rgba(154,134,186,0.45)'}`,
+                    color: s360.pq.tierColor || '#d2cde0',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  PQ: {Math.round(s360.pq.total)}
+                </span>
+              )}
+            </div>
             {s360?.student?.batchName && (
               <span style={{ fontSize: '12px', color: '#9bb0c9', fontWeight: 500 }}>
                 {s360.student.batchName}

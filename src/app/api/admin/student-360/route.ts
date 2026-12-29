@@ -4,6 +4,7 @@ import { verifyRole } from '@/lib/auth';
 import { calculateAttendanceSummary } from '@/lib/attendanceUtils';
 import { getDateKeyIST } from '@/lib/dateUtils';
 import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
+import { buildDailyLoopPayload } from '@/lib/dailyLoopServer';
 
 export async function GET(req: NextRequest) {
   try {
@@ -36,8 +37,8 @@ export async function GET(req: NextRequest) {
       : (u.batchId ? [u.batchId] : []);
     const sCodeUpper = studentCode.toUpperCase();
 
-    // Fetch batches, attendance (bounded), and topic mastery in parallel
-    const [batchSnaps, attendanceSnap, masterySnap] = await Promise.all([
+    // Fetch batches, attendance (bounded), topic mastery, and SSOT SQ/PQ (cached) in parallel
+    const [batchSnaps, attendanceSnap, masterySnap, dailyLoop] = await Promise.all([
       batchIds.length > 0
         ? adminDb.getAll(...batchIds.map((id) => adminDb.collection('batches').doc(id))).catch(() => [])
         : Promise.resolve([]),
@@ -45,6 +46,12 @@ export async function GET(req: NextRequest) {
         ? adminDb.collection('attendance').where('batchId', 'in', batchIds.slice(0, 10)).limit(200).get()
         : Promise.resolve({ docs: [] } as any),
       adminDb.collection('studentTopicMastery').where('studentCode', '==', studentCode).limit(300).get(),
+      buildDailyLoopPayload({
+        studentCode,
+        name: String(u.name || u.displayName || 'Student'),
+        className: String(u.className || u.class || ''),
+        batchIds,
+      }).catch(() => null),
     ]);
 
     const batchName = (batchSnaps as any[])
@@ -136,6 +143,8 @@ export async function GET(req: NextRequest) {
         batchName,
         status: String(u.status || 'active'),
       },
+      sq: dailyLoop?.sq || null,
+      pq: dailyLoop?.pq || null,
       attendance: {
         summary: attendanceSummary,
         logs: dailyLogs.slice(0, 90),
