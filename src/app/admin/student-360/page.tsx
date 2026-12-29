@@ -7,7 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { createTokenFetcher } from '@/lib/swrFetcher';
 import { PageHeaderBar } from '@/components/common/PageShell';
 import ExamRegisterView, { ExamRegisterData } from '@/components/ExamRegisterView';
-import { LearningTabControls } from '@/components/learning';
+import { LearningTabControls, SubjectBentoCard } from '@/components/learning';
 import { exportStudent360WhatsAppCard } from '@/lib/student360CardExport';
 
 interface Student360Payload {
@@ -123,6 +123,7 @@ function Student360Content() {
   const studentCode = searchParams.get('studentCode') || '';
   const [activeTab, setActiveTab] = useState<'exams' | 'mastery' | 'feedback' | 'attendance'>('exams');
   const [topicFilter, setTopicFilter] = useState<'all' | 'needsAttention' | 'continuePractice' | 'practiceReady' | 'mastered'>('needsAttention');
+  const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(() => new Set());
   const [exportingWa, setExportingWa] = useState(false);
   const [toast, setToast] = useState<{ msg: string; kind: 'ok' | 'err' } | null>(null);
 
@@ -514,13 +515,43 @@ function Student360Content() {
               <ExamRegisterView studentCodeParam={studentCode} title="Exam Register" maxWidth="1040px" padding="0" />
             )}
 
-            {/* Tab 2: Topic Mastery (reuses exact Student/Parent LearningTabControls 2x2 cards) */}
+            {/* Tab 2: Topic Mastery (reuses exact Student/Parent LearningTabControls + SubjectBentoCard 2x2 grid) */}
             {activeTab === 'mastery' && (() => {
               const filteredTopics = s360.mastery.topics.filter((t) => {
                 if (topicFilter === 'all') return true;
                 if (topicFilter === 'continuePractice') return t.state === 'practicing';
                 return t.state === topicFilter;
               });
+
+              // Group filtered topics by canonical subject for the exact 2x2 SubjectBentoCard grid
+              const subjectMap = new Map<string, { name: string; topics: typeof filteredTopics; chapters: Set<string>; masterySum: number }>();
+              for (const t of filteredTopics) {
+                const subj = String(t.subjectName || 'General').trim() || 'General';
+                const entry = subjectMap.get(subj) || { name: subj, topics: [], chapters: new Set<string>(), masterySum: 0 };
+                entry.topics.push(t);
+                if (t.chapterName) entry.chapters.add(t.chapterName);
+                entry.masterySum += Number(t.mastery || 0);
+                subjectMap.set(subj, entry);
+              }
+              const subjectCards = Array.from(subjectMap.values())
+                .map((s) => ({
+                  name: s.name,
+                  topics: s.topics,
+                  chaptersCount: s.chapters.size,
+                  topicsCount: s.topics.length,
+                  mastery: s.topics.length > 0 ? Math.round(s.masterySum / s.topics.length) : 0,
+                }))
+                .sort((a, b) => a.name.localeCompare(b.name));
+
+              const toggleSubj = (subj: string) => {
+                setExpandedSubjects((prev) => {
+                  const next = new Set(prev);
+                  if (next.has(subj)) next.delete(subj);
+                  else next.add(subj);
+                  return next;
+                });
+              };
+
               return (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                   <LearningTabControls
@@ -534,42 +565,59 @@ function Student360Content() {
                       mastered: s360.mastery.masteredCount,
                     }}
                   />
-                  <div className="card" style={{ padding: '12px', borderRadius: '22px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {filteredTopics.length === 0 ? (
-                      <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-                        No topics in this category.
-                      </div>
-                    ) : (
-                      filteredTopics.map((t) => {
-                        const dot = t.state === 'mastered' ? '🟢' : t.state === 'practiceReady' ? '🔵' : t.state === 'practicing' ? '🟡' : t.state === 'needsAttention' ? '🔴' : '⚪';
-                        const pctColor = t.state === 'mastered' ? '#5fa07b' : t.state === 'practiceReady' ? '#4a8ec2' : t.state === 'practicing' ? '#c29b57' : t.state === 'needsAttention' ? '#c47e6e' : 'var(--text-muted)';
-                        const metaParts = [
-                          t.subjectName,
-                          t.chapterName,
-                          t.setsRequired ? `${t.practiceCount ?? 0}/${t.setsRequired} sets` : null,
-                          `${t.attempts}/${t.requiredConfidence} Qs`,
-                          t.examAccuracy !== null && t.examAccuracy !== undefined && (t.examTotal || 0) > 0
-                            ? `Exam ${t.examAccuracy}%`
-                            : null,
-                        ].filter(Boolean);
+                  {subjectCards.length === 0 ? (
+                    <div className="card" style={{ padding: '24px', borderRadius: '22px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+                      No topics in this category.
+                    </div>
+                  ) : (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+                      {subjectCards.map((subj, idx) => {
+                        const isExpanded = expandedSubjects.has(subj.name);
                         return (
-                          <div key={t.topicCode} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '11px 13px', borderRadius: '14px', background: 'var(--surface-2)', border: '1px solid var(--border-light)' }}>
-                            <div style={{ minWidth: 0, flex: 1 }}>
-                              <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-white)' }}>
-                                {dot} {t.topicName}
-                              </div>
-                              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
-                                {metaParts.join(' · ')}
-                              </div>
+                          <SubjectBentoCard
+                            key={subj.name}
+                            name={subj.name}
+                            mastery={subj.mastery}
+                            chaptersCount={subj.chaptersCount}
+                            topicsCount={subj.topicsCount}
+                            index={idx}
+                            expanded={isExpanded}
+                            onToggle={() => toggleSubj(subj.name)}
+                          >
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
+                              {subj.topics.map((t) => {
+                                const dot = t.state === 'mastered' ? '🟢' : t.state === 'practiceReady' ? '🔵' : t.state === 'practicing' ? '🟡' : t.state === 'needsAttention' ? '🔴' : '⚪';
+                                const pctColor = t.state === 'mastered' ? '#5fa07b' : t.state === 'practiceReady' ? '#4a8ec2' : t.state === 'practicing' ? '#c29b57' : t.state === 'needsAttention' ? '#c47e6e' : 'var(--text-muted)';
+                                const metaParts = [
+                                  t.chapterName,
+                                  t.setsRequired ? `${t.practiceCount ?? 0}/${t.setsRequired} sets` : null,
+                                  `${t.attempts}/${t.requiredConfidence} Qs`,
+                                  t.examAccuracy !== null && t.examAccuracy !== undefined && (t.examTotal || 0) > 0
+                                    ? `Exam ${t.examAccuracy}%`
+                                    : null,
+                                ].filter(Boolean);
+                                return (
+                                  <div key={t.topicCode} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '14px', background: 'var(--surface-2)', border: '1px solid var(--border-light)' }}>
+                                    <div style={{ minWidth: 0, flex: 1 }}>
+                                      <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-white)' }}>
+                                        {dot} {t.topicName}
+                                      </div>
+                                      <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
+                                        {metaParts.join(' · ')}
+                                      </div>
+                                    </div>
+                                    <span style={{ fontSize: '13.5px', fontWeight: 700, color: pctColor, flexShrink: 0 }}>
+                                      {t.mastery}%
+                                    </span>
+                                  </div>
+                                );
+                              })}
                             </div>
-                            <span style={{ fontSize: '13.5px', fontWeight: 700, color: pctColor, flexShrink: 0 }}>
-                              {t.mastery}%
-                            </span>
-                          </div>
+                          </SubjectBentoCard>
                         );
-                      })
-                    )}
-                  </div>
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })()}
