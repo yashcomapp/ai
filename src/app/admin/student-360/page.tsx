@@ -291,13 +291,14 @@ function Student360Content() {
 
       const mItems = [
         { label: `🟢 Mastered: ${s360.mastery.masteredCount}`, color: '#5fa07b' },
+        { label: `🔵 Ready: ${s360.mastery.readyCount ?? 0}`, color: '#4a8ec2' },
         { label: `🟡 Practicing: ${s360.mastery.practicingCount}`, color: '#c29b57' },
-        { label: `🔴 Needs Attention: ${s360.mastery.needsAttentionCount}`, color: '#c47e6e' },
+        { label: `🔴 Focus: ${s360.mastery.needsAttentionCount}`, color: '#c47e6e' },
       ];
       mItems.forEach((m, i) => {
         ctx.fillStyle = m.color;
-        ctx.font = '700 22px system-ui, -apple-system, sans-serif';
-        ctx.fillText(m.label, 60 + i * 330, y + 68);
+        ctx.font = '700 20px system-ui, -apple-system, sans-serif';
+        ctx.fillText(m.label, 60 + i * 245, y + 68);
       });
       y += 116;
 
@@ -596,8 +597,9 @@ function Student360Content() {
             {/* Tab 2: LQ & Topic Mastery */}
             {activeTab === 'mastery' && (
               <div className="card" style={{ padding: '14px', borderRadius: '22px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', fontSize: '12.5px', fontWeight: 600 }}>
+                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '12.5px', fontWeight: 600 }}>
                   <span style={{ color: '#5fa07b' }}>🟢 Mastered: {s360.mastery.masteredCount}</span>
+                  <span style={{ color: '#4a8ec2' }}>🔵 Ready: {s360.mastery.readyCount ?? 0}</span>
                   <span style={{ color: '#c29b57' }}>🟡 Practicing: {s360.mastery.practicingCount}</span>
                   <span style={{ color: '#c47e6e' }}>🔴 Needs Attention: {s360.mastery.needsAttentionCount}</span>
                 </div>
@@ -608,8 +610,8 @@ function Student360Content() {
                 ) : (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     {s360.mastery.topics.map((t) => {
-                      const dot = t.state === 'mastered' ? '🟢' : t.state === 'practicing' ? '🟡' : t.state === 'needsAttention' ? '🔴' : '⚪';
-                      const pctColor = t.state === 'mastered' ? '#5fa07b' : t.state === 'practicing' ? '#c29b57' : t.state === 'needsAttention' ? '#c47e6e' : 'var(--text-muted)';
+                      const dot = t.state === 'mastered' ? '🟢' : t.state === 'practiceReady' ? '🔵' : t.state === 'practicing' ? '🟡' : t.state === 'needsAttention' ? '🔴' : '⚪';
+                      const pctColor = t.state === 'mastered' ? '#5fa07b' : t.state === 'practiceReady' ? '#4a8ec2' : t.state === 'practicing' ? '#c29b57' : t.state === 'needsAttention' ? '#c47e6e' : 'var(--text-muted)';
                       return (
                         <div key={t.topicCode} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '14px', background: 'var(--surface-2)', border: '1px solid var(--border-light)' }}>
                           <div style={{ minWidth: 0, flex: 1 }}>
