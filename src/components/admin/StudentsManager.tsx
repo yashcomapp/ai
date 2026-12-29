@@ -495,10 +495,10 @@ export default function StudentsManager() {
                             <button
                               className="btn btn-secondary btn-sm"
                               style={{ padding: '3px 8px', fontSize: '11px' }}
-                              onClick={() => router.push(`/exam-register?studentCode=${encodeURIComponent(s.studentCode)}`)}
-                              title="View Exam History, Subject-wise Scores & Absenteeism"
+                              onClick={() => router.push(`/admin/student-360?studentCode=${encodeURIComponent(s.studentCode)}`)}
+                              title="Open Cumulative Student 360° Report (Exams, LQ, Feedback, Attendance & WhatsApp Export)"
                             >
-                              Exams
+                              360°
                             </button>
                           )}
                           <button className="btn btn-secondary btn-sm" style={{ padding: '3px 8px', fontSize: '11px' }} onClick={() => handleOpenViewModal(s)} title="View Student Info">View</button>

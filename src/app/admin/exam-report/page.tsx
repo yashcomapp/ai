@@ -2513,10 +2513,10 @@ function ExamReportContent() {
                   👤 Student Attempt Details:{' '}
                   {selectedAttempt.studentCode ? (
                     <a
-                      href={`/exam-register?studentCode=${encodeURIComponent(selectedAttempt.studentCode)}`}
+                      href={`/admin/student-360?studentCode=${encodeURIComponent(selectedAttempt.studentCode)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      title="Open Student Exam Register (subject-wise performance & absenteeism)"
+                      title="Open Cumulative Student 360° Report (Exams, LQ, Feedback, Attendance & WhatsApp Export)"
                       style={{
                         color: 'var(--accent)',
                         textDecoration: 'underline',

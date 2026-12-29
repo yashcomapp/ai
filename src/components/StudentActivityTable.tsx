@@ -281,10 +281,10 @@ export default function StudentActivityTable() {
                         {isLive && <span style={{ fontSize: '12px' }}>🟢</span>}
                         {a.studentCode ? (
                           <a
-                            href={`/exam-register?studentCode=${encodeURIComponent(a.studentCode)}`}
+                            href={`/admin/student-360?studentCode=${encodeURIComponent(a.studentCode)}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            title="Open Student Exam Register (subject-wise performance & absenteeism)"
+                            title="Open Cumulative Student 360° Report (Exams, LQ, Feedback, Attendance & WhatsApp Export)"
                             style={{
                               fontWeight: 700,
                               color: 'var(--text)',

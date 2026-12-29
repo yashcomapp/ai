@@ -574,7 +574,7 @@ export default function AdminReportsHubPage() {
                           <button
                             onClick={() => {
                               const sCode = item.studentCode || item.students![0].studentCode;
-                              router.push(`/exam-register?studentCode=${encodeURIComponent(sCode)}`);
+                              router.push(`/admin/student-360?studentCode=${encodeURIComponent(sCode)}`);
                             }}
                             style={{
                               background: 'var(--surface-2)',
@@ -589,9 +589,9 @@ export default function AdminReportsHubPage() {
                               alignItems: 'center',
                               gap: '4px'
                             }}
-                            title="View Exam History, Subject-wise Scores & Absenteeism"
+                            title="Open Cumulative Student 360° Report (Exams, LQ, Feedback, Attendance & WhatsApp Export)"
                           >
-                            <span>Exams</span>
+                            <span>360°</span>
                           </button>
                           <button
                             onClick={() => {
