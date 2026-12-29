@@ -10,7 +10,7 @@ import { sortBatchesAscending } from '@/lib/batchUtils';
 import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/common/WhatsAppFieldSelectModal';
 
 const BATCH_LQ_FIELDS: WhatsAppFieldOption[] = [
-  { key: 'kpiSummary', label: 'KPI Summary Cards', description: 'Students count, Batch Avg LQ, Highest LQ, Exam Avg, Practice Avg' },
+  { key: 'kpiSummary', label: 'KPI Summary Cards', description: 'Students count, Batch Avg SQ, Highest SQ, Exam Avg, Practice Avg' },
   { key: 'rank', label: 'Rank', description: 'Student rank in batch' },
   { key: 'lqScore', label: 'SQ Score', description: 'Overall Student Quotient %' },
   { key: 'examAvg', label: 'Exam Avg', description: 'Objective & subjective exam average' },
@@ -342,7 +342,7 @@ export default function LearningQuotientReportPage() {
     ];
 
     if (hasField('overallLq')) {
-      sections.push(`\n📈 *OVERALL STUDENT QUOTIENT (SQ)*\n👉 *${lq} / 100* (${tierName})`);
+      sections.push(`\n📈 *OVERALL STUDENT QUOTIENT (SQ)*\n👉 *${lq}%* (${tierName})`);
     }
 
     const pillarLines: string[] = [];
@@ -738,7 +738,7 @@ export default function LearningQuotientReportPage() {
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports')}>⚡ Classroom Remediation Hub</span>
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/daily-practice')}>📝 Practice Track Report</span>
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/remediation')}>🎯 Topic Remediation Tracker</span>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)', borderBottom: '2px solid var(--accent)', paddingBottom: '4px', whiteSpace: 'nowrap' }}>📊 Student Learning Profiles (LQ)</span>
+          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)', borderBottom: '2px solid var(--accent)', paddingBottom: '4px', whiteSpace: 'nowrap' }}>📊 Student Quotient Report (SQ)</span>
           <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/usage')}>🛡️ System Health & Audit</span>
         </nav>
       </div>
@@ -790,8 +790,8 @@ export default function LearningQuotientReportPage() {
                 <option value="all">♾️ All Time</option>
                 <option value="7d">📅 Last 7 Days</option>
                 <option value="30d">📅 Last 30 Days</option>
-                <option value="weekly">📅 Weekly LQ</option>
-                <option value="monthly">📅 Monthly LQ</option>
+                <option value="weekly">📅 Weekly SQ</option>
+                <option value="monthly">📅 Monthly SQ</option>
                 <option value="3m">📅 Last 3 Months</option>
                 <option value="6m">📅 Last 6 Months</option>
               </select>
@@ -877,7 +877,7 @@ export default function LearningQuotientReportPage() {
                 {renderSortHeader('Efforts %', 'practiceScore')}
                 {renderSortHeader('Quality', 'qualityScore')}
                 {renderSortHeader('Mastery', 'healthScore')}
-                {renderSortHeader('LQ Score', 'overallQuotient')}
+                {renderSortHeader('SQ Score', 'overallQuotient')}
                 <th style={{ padding: '12px 8px', textAlign: 'center', whiteSpace: 'nowrap' }}>Actions</th>
               </tr>
             </thead>
@@ -917,7 +917,7 @@ export default function LearningQuotientReportPage() {
                         <div 
                           style={{ fontWeight: 700, color: 'var(--text)', cursor: 'pointer', textDecoration: 'underline decoration-dotted' }}
                           onClick={() => handleOpenDetailsModal(s)}
-                          title="Click to view LQ breakdown details"
+                          title="Click to view SQ breakdown details"
                         >
                           {formatReportStudentName(s.name)}
                         </div>
@@ -1072,7 +1072,7 @@ export default function LearningQuotientReportPage() {
             {loadingDetails ? (
               <div style={{ textAlign: 'center', padding: '40px 0' }}>
                 <div className="spinner" style={{ margin: '0 auto 15px auto' }}></div>
-                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Retrieving LQ breakdown details...</span>
+                <span style={{ fontSize: '12px', color: 'var(--text-muted)' }}>Retrieving SQ breakdown details...</span>
               </div>
             ) : quotientDetails ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
@@ -1100,7 +1100,7 @@ export default function LearningQuotientReportPage() {
                     </svg>
                     <div style={{ position: 'absolute', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                       <span style={{ fontSize: '18px', fontWeight: 800, color: 'var(--text)' }}>{quotientDetails.overallQuotient}</span>
-                      <span style={{ fontSize: '8px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>LQ</span>
+                      <span style={{ fontSize: '8px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>SQ</span>
                     </div>
                   </div>
  
@@ -1214,7 +1214,7 @@ export default function LearningQuotientReportPage() {
                           {comp.parameterId === 'integrity' && `Avg Infractions: ${comp.details.averageWeeklyViolations} / week`}
                         </span>
                         <span style={{ fontWeight: 700, color: 'var(--text)' }}>
-                          +{comp.contribution} LQ Points
+                          +{comp.contribution}% SQ
                         </span>
                       </div>
                     </div>

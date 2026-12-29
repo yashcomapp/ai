@@ -340,7 +340,7 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
             Academic Pillars Breakdown (Weighted Synthesis)
           </span>
           <span style="font-size: 11.5px; color: #475569; font-weight: 700;">
-            Sum of weighted contributions = Official LQ
+            Sum of weighted contributions = Official SQ
           </span>
         </div>
 
@@ -413,7 +413,7 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
         </div>
         <ul style="margin: 0; padding-left: 20px; color: #1e293b; font-size: 13px; line-height: 1.75; font-weight: 600; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans Devanagari', 'Mangal', sans-serif;">
           <li style="margin-bottom: 6px;">
-            <strong style="color: #0f172a;">📌 समतोल शैक्षणिक प्रगती (4-Pillar Synergy):</strong> लर्निंग कोशंट (LQ) हा सराव प्रयत्न (25%), सराव अचूकता (15%), संकल्पना प्रभुत्व (30%) आणि परीक्षा कामगिरी (30%) यांचा वैज्ञानिक निर्देशांक आहे.
+            <strong style="color: #0f172a;">📌 समतोल शैक्षणिक प्रगती (4-Pillar Synergy):</strong> स्टुडंट कोशंट (SQ) हा सराव प्रयत्न (25%), सराव अचूकता (15%), संकल्पना प्रभुत्व (30%) आणि परीक्षा कामगिरी (30%) यांचा वैज्ञानिक निर्देशांक आहे.
           </li>
           <li style="margin-bottom: 6px;">
             <strong style="color: #0f172a;">📌 दैनिक सराव पूर्ण करा (Daily Practice):</strong> सराव प्रयत्न वाढवून सर्व निर्देशित घटक वेळेवर सोडवण्याचा सराव करा.
@@ -528,7 +528,7 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
       const captionText = encodeURIComponent(
         `🙏 *यशकॉम फाउंडेशन, शेगाव (Yashcom Foundation, Shegaon)*\n\n` +
         `प्रिय पालक, *${studentName}* यांचा मासिक शैक्षणिक Student Quotient (SQ) रिपोर्ट कार्ड सोबत जोडला आहे.\n\n` +
-        `📊 *एकूण LQ स्कोअर:* *${overallQuotient}%*\n` +
+        `📊 *एकूण SQ स्कोअर:* *${overallQuotient}%*\n` +
         `🎯 *परीक्षा सरासरी:* *${examScore}%*\n` +
         `🧠 *संकल्पना प्रभुत्व (Topic Mastery):* *${masteryScore}%*\n` +
         `⚡ *सराव प्रयत्न (Practice Efforts):* *${effortsScore}%*\n\n` +
@@ -799,11 +799,11 @@ export async function exportBatchLqCardImage(params: BatchLqCardExportParams): P
         </div>
         <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 12px 14px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
           <div style="font-size: 26px; font-weight: 900; color: ${getDeepScoreColor(batchAvgLQ)}; line-height: 1.1;">${batchAvgLQ}%</div>
-          <div style="font-size: 11.5px; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.6px; margin-top: 4px;">Batch Avg LQ</div>
+          <div style="font-size: 11.5px; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.6px; margin-top: 4px;">Batch Avg SQ</div>
         </div>
         <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 12px 14px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
           <div style="font-size: 26px; font-weight: 900; color: #047857; line-height: 1.1;">${topLQ}%</div>
-          <div style="font-size: 11.5px; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.6px; margin-top: 4px;">Highest LQ</div>
+          <div style="font-size: 11.5px; font-weight: 800; color: #475569; text-transform: uppercase; letter-spacing: 0.6px; margin-top: 4px;">Highest SQ</div>
         </div>
         <div style="background: #ffffff; border: 1.5px solid #cbd5e1; border-radius: 10px; padding: 12px 14px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.03);">
           <div style="font-size: 26px; font-weight: 900; color: #0369a1; line-height: 1.1;">${avgExam}%</div>
@@ -845,7 +845,7 @@ export async function exportBatchLqCardImage(params: BatchLqCardExportParams): P
         </div>
         <ul style="margin: 0; padding-left: 20px; color: #1e293b; font-size: 13px; line-height: 1.75; font-weight: 600; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans Devanagari', 'Mangal', sans-serif;">
           <li style="margin-bottom: 6px;">
-            <strong style="color: #0f172a;">📌 समग्र शैक्षणिक निर्देशांक (Holistic Synthesis):</strong> लर्निंग कोशंट (LQ) हा केवळ परीक्षेच्या गुणांचा नव्हे, तर नियमित सराव प्रयत्न (25%), सराव अचूकता (15%), संकल्पना प्रभुत्व (30%) आणि परीक्षा कामगिरी (30%) यांचा वैज्ञानिक ताळेबंद आहे.
+            <strong style="color: #0f172a;">📌 समग्र शैक्षणिक निर्देशांक (Holistic Synthesis):</strong> स्टुडंट कोशंट (SQ) हा केवळ परीक्षेच्या गुणांचा नव्हे, तर नियमित सराव प्रयत्न (25%), सराव अचूकता (15%), संकल्पना प्रभुत्व (30%) आणि परीक्षा कामगिरी (30%) यांचा वैज्ञानिक ताळेबंद आहे.
           </li>
           <li style="margin-bottom: 6px;">
             <strong style="color: #0f172a;">📌 नियमित दैनिक सराव (Daily Practice Discipline):</strong> ज्या विद्यार्थ्यांचे सराव प्रयत्न कमी आहेत, त्यांनी दररोज स्वतःहून सराव पूर्ण करणे आवश्यक आहे.

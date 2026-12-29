@@ -384,7 +384,7 @@ export function ParentDailyLoopCard({
         >
           <div style={{ borderRight: '1px solid var(--border)', paddingRight: '14px' }}>
             <div style={{ fontSize: '28px', fontWeight: 600, color: 'var(--text-white)', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
-              {loop.sq.total}
+              {loop.sq.total}%
             </div>
             <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '3px', fontWeight: 500 }}>
               Student Quotient
@@ -393,7 +393,7 @@ export function ParentDailyLoopCard({
           <div style={{ paddingLeft: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
             <div>
               <div style={{ fontSize: '28px', fontWeight: 600, color: 'var(--text-white)', lineHeight: 1.05, letterSpacing: '-0.025em' }}>
-                {loop.pq.total}
+                {loop.pq.total}%
               </div>
               <div style={{ fontSize: '12.5px', color: 'var(--text-muted)', marginTop: '3px', fontWeight: 500 }}>
                 Parent Quotient
