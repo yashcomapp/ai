@@ -8,6 +8,7 @@ import { getScoreColor } from '@/lib/dashboardMetrics';
 import { exportStudentLqCardImage, exportBatchLqCardImage, formatReportStudentName } from '@/lib/lqCardExport';
 import { sortBatchesAscending } from '@/lib/batchUtils';
 import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/common/WhatsAppFieldSelectModal';
+import ParentWhatsAppLoopModal from '@/components/admin/ParentWhatsAppLoopModal';
 
 const BATCH_LQ_FIELDS: WhatsAppFieldOption[] = [
   { key: 'kpiSummary', label: 'KPI Summary Cards', description: 'Students count, Batch Avg SQ, Highest SQ, Exam Avg, Practice Avg' },
@@ -141,6 +142,7 @@ export default function LearningQuotientReportPage() {
 
   // WhatsApp Broadcast Queue Wizard state
   const [showBroadcastModal, setShowBroadcastModal] = useState(false);
+  const [showWaLoopModal, setShowWaLoopModal] = useState(false);
   const [broadcastQueue, setBroadcastQueue] = useState<any[]>([]);
   const [broadcastIndex, setBroadcastIndex] = useState(0);
   const [broadcastActiveDetails, setBroadcastActiveDetails] = useState<any>(null);
@@ -798,6 +800,28 @@ export default function LearningQuotientReportPage() {
             </div>
 
             <button
+              type="button"
+              onClick={() => setShowWaLoopModal(true)}
+              disabled={sortedStudents.length === 0}
+              style={{
+                padding: '6px 12px',
+                borderRadius: 'var(--radius-sm)',
+                border: '1px solid rgba(37, 211, 102, 0.45)',
+                background: 'rgba(37, 211, 102, 0.14)',
+                color: '#bbf7d0',
+                fontSize: '11px',
+                fontWeight: 700,
+                cursor: sortedStudents.length === 0 ? 'not-allowed' : 'pointer',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '4px'
+              }}
+              title="Send Student 360° WhatsApp cards one by one to registered Parent numbers"
+            >
+              📲 Parent WA Loop
+            </button>
+
+            <button
               onClick={handleRefreshCaches}
               disabled={refreshing || loading}
               style={{
@@ -984,6 +1008,12 @@ export default function LearningQuotientReportPage() {
         </div>
       </main>
 
+
+      <ParentWhatsAppLoopModal
+        open={showWaLoopModal}
+        onClose={() => setShowWaLoopModal(false)}
+        students={sortedStudents}
+      />
 
       {/* Search Student Modal */}
       {showSearchModal && (

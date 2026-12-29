@@ -281,7 +281,6 @@ function Student360Content() {
   };
 
   const parentWaUrl = s360 ? buildWhatsAppUrl(s360.student.parentPhone, buildShareText(true)) : null;
-  const studentWaUrl = s360 ? buildWhatsAppUrl(s360.student.studentPhone, buildShareText(false)) : null;
 
   if (authLoading || !user) {
     return (
@@ -381,27 +380,6 @@ function Student360Content() {
                 }}
               >
                 💬 Parent
-              </a>
-            )}
-            {studentWaUrl && (
-              <a
-                href={studentWaUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title={`Open WhatsApp chat with Student (${s360?.student.studentPhone})`}
-                style={{
-                  padding: '8px 13px',
-                  borderRadius: '999px',
-                  background: 'rgba(125, 165, 196, 0.16)',
-                  border: '1px solid rgba(125, 165, 196, 0.45)',
-                  color: '#d2dce8',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  textDecoration: 'none',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                💬 Student
               </a>
             )}
           </div>
