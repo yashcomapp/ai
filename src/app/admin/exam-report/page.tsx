@@ -2509,7 +2509,29 @@ function ExamReportContent() {
                     ⏰ LATE
                   </span>
                 )}
-                <span>👤 Student Attempt Details: {selectedAttempt.studentName}{getStudentModeSuffix(students.find(s => s.studentCode === selectedAttempt.studentCode))}</span>
+                <span>
+                  👤 Student Attempt Details:{' '}
+                  {selectedAttempt.studentCode ? (
+                    <a
+                      href={`/exam-register?studentCode=${encodeURIComponent(selectedAttempt.studentCode)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Open Student Exam Register (subject-wise performance & absenteeism)"
+                      style={{
+                        color: 'var(--accent)',
+                        textDecoration: 'underline',
+                        textDecorationColor: 'rgba(125, 165, 196, 0.45)',
+                        textUnderlineOffset: '2px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      {selectedAttempt.studentName}
+                    </a>
+                  ) : (
+                    selectedAttempt.studentName
+                  )}
+                  {getStudentModeSuffix(students.find(s => s.studentCode === selectedAttempt.studentCode))}
+                </span>
               </h4>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 {/* View Mode Switcher */}

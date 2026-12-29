@@ -279,7 +279,26 @@ export default function StudentActivityTable() {
                     <td style={{ padding: '12px 10px', textAlign: 'left' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                         {isLive && <span style={{ fontSize: '12px' }}>🟢</span>}
-                        <span style={{ fontWeight: 700, color: 'var(--text)' }}>{a.name}</span>
+                        {a.studentCode ? (
+                          <a
+                            href={`/exam-register?studentCode=${encodeURIComponent(a.studentCode)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="Open Student Exam Register (subject-wise performance & absenteeism)"
+                            style={{
+                              fontWeight: 700,
+                              color: 'var(--text)',
+                              textDecoration: 'underline',
+                              textDecorationColor: 'rgba(125, 165, 196, 0.35)',
+                              textUnderlineOffset: '2px',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {a.name}
+                          </a>
+                        ) : (
+                          <span style={{ fontWeight: 700, color: 'var(--text)' }}>{a.name}</span>
+                        )}
                         {a.role === 'student' && (() => {
                           const sMode = getStudentMode(a);
                           if (sMode === 'autonomous') {
