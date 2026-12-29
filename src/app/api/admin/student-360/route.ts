@@ -126,6 +126,8 @@ export async function GET(req: NextRequest) {
         className: String(u.className || u.class || ''),
         batchName,
         status: String(u.status || 'active'),
+        parentPhone: String(u.parentPhone || u.parentMobile || '').trim(),
+        studentPhone: String(u.phone || u.mobile || '').trim(),
       },
       sq: dailyLoop?.sq || null,
       pq: dailyLoop?.pq || null,

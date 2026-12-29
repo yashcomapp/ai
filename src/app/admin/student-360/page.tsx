@@ -17,6 +17,8 @@ interface Student360Payload {
     className: string;
     batchName: string;
     status: string;
+    parentPhone?: string;
+    studentPhone?: string;
   };
   sq?: {
     total: number;
@@ -105,6 +107,13 @@ interface FeedbackHistoryPayload {
     needsTeacherHelp: boolean;
     teacherReply: string;
   }>;
+}
+
+function buildWhatsAppUrl(rawPhone: string | undefined, message: string): string | null {
+  const digits = String(rawPhone || '').replace(/\D/g, '');
+  if (!digits || digits.length < 10) return null;
+  const normalized = digits.length === 10 ? `91${digits}` : digits;
+  return `https://wa.me/${normalized}?text=${encodeURIComponent(message)}`;
 }
 
 function Student360Content() {
@@ -248,6 +257,32 @@ function Student360Content() {
     }
   };
 
+  const buildShareText = (isParent: boolean) => {
+    if (!s360) return '';
+    const present = examData?.summary?.present ?? 0;
+    const absent = examData?.summary?.absent ?? 0;
+    const total = examData?.summary?.total ?? (present + absent);
+    const absPct = total > 0 ? Math.round((absent / total) * 100) : 0;
+    const lines = [
+      `📊 *Student 360° Report / समग्र प्रगती अहवाल*`,
+      `*${s360.student.name}* (${s360.student.batchName})`,
+      s360.sq ? `• *SQ:* ${Math.round(s360.sq.total)}%` : '',
+      isParent && s360.pq ? `• *PQ:* ${Math.round(s360.pq.total)}%` : '',
+      `• *Exams:* ${examData?.summary?.averagePercentage ?? 0}% (${present}P / ${absent}A · ${absPct}% absent)`,
+      `• *Topic Mastery:* ${s360.mastery.averageMastery}% (${(s360.mastery.masteredCount + (s360.mastery.readyCount ?? 0))}/${s360.mastery.totalTopics} ready/mastered)`,
+      s360.practiceEffort ? `• *Practice Effort:* ${s360.practiceEffort.effortsPercent}% (${isParent ? s360.practiceEffort.label : s360.practiceEffort.studentLabel})` : '',
+      `• *Attendance:* ${s360.attendance.summary.attendancePercentage}%`,
+      '',
+      isParent
+        ? 'प्रिय पालक, सविस्तर प्रगती कार्ड सोबत जोडले आहे. — *YASHCOM Foundation*'
+        : 'Keep up the sincere practice! — *YASHCOM Foundation*',
+    ].filter(Boolean);
+    return lines.join('\n');
+  };
+
+  const parentWaUrl = s360 ? buildWhatsAppUrl(s360.student.parentPhone, buildShareText(true)) : null;
+  const studentWaUrl = s360 ? buildWhatsAppUrl(s360.student.studentPhone, buildShareText(false)) : null;
+
   if (authLoading || !user) {
     return (
       <div style={{ padding: '48px 16px', textAlign: 'center', color: 'var(--text-muted)', background: 'var(--bg)', minHeight: '100vh' }}>
@@ -307,25 +342,69 @@ function Student360Content() {
               </span>
             )}
           </div>
-          <button
-            type="button"
-            disabled={!s360 || exportingWa}
-            onClick={handleExportWhatsAppCard}
-            style={{
-              padding: '8px 14px',
-              borderRadius: '999px',
-              background: 'rgba(95, 160, 123, 0.2)',
-              border: '1px solid rgba(95, 160, 123, 0.45)',
-              color: '#cddbd2',
-              fontSize: '12.5px',
-              fontWeight: 600,
-              cursor: !s360 || exportingWa ? 'not-allowed' : 'pointer',
-              whiteSpace: 'nowrap',
-            }}
-            title="Copy PNG summary card to clipboard & download for WhatsApp sharing"
-          >
-            {exportingWa ? 'Exporting...' : '📲 WhatsApp Card'}
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              disabled={!s360 || exportingWa}
+              onClick={handleExportWhatsAppCard}
+              style={{
+                padding: '8px 14px',
+                borderRadius: '999px',
+                background: 'rgba(95, 160, 123, 0.2)',
+                border: '1px solid rgba(95, 160, 123, 0.45)',
+                color: '#cddbd2',
+                fontSize: '12.5px',
+                fontWeight: 600,
+                cursor: !s360 || exportingWa ? 'not-allowed' : 'pointer',
+                whiteSpace: 'nowrap',
+              }}
+              title="Copy PNG summary card to clipboard & download for WhatsApp sharing"
+            >
+              {exportingWa ? 'Exporting...' : '📲 WhatsApp Card'}
+            </button>
+            {parentWaUrl && (
+              <a
+                href={parentWaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Open WhatsApp chat with Parent (${s360?.student.parentPhone})`}
+                style={{
+                  padding: '8px 13px',
+                  borderRadius: '999px',
+                  background: 'rgba(37, 211, 102, 0.16)',
+                  border: '1px solid rgba(37, 211, 102, 0.45)',
+                  color: '#bbf7d0',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                💬 Parent
+              </a>
+            )}
+            {studentWaUrl && (
+              <a
+                href={studentWaUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={`Open WhatsApp chat with Student (${s360?.student.studentPhone})`}
+                style={{
+                  padding: '8px 13px',
+                  borderRadius: '999px',
+                  background: 'rgba(125, 165, 196, 0.16)',
+                  border: '1px solid rgba(125, 165, 196, 0.45)',
+                  color: '#d2dce8',
+                  fontSize: '12px',
+                  fontWeight: 700,
+                  textDecoration: 'none',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                💬 Student
+              </a>
+            )}
+          </div>
         </div>
 
         {toast && (
