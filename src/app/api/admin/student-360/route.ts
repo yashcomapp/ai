@@ -3,8 +3,7 @@ import { adminDb } from '@/lib/firebase/admin';
 import { verifyRole } from '@/lib/auth';
 import { calculateAttendanceSummary } from '@/lib/attendanceUtils';
 import { getDateKeyIST } from '@/lib/dateUtils';
-import { MASTERY_THRESHOLDS } from '@/lib/dashboardMetrics';
-import { getDashboardData } from '@/lib/studentDb';
+import { getDashboardData, getStudentLearningData } from '@/lib/studentDb';
 import { buildDailyLoopPayload } from '@/lib/dailyLoopServer';
 
 export async function GET(req: NextRequest) {
@@ -39,19 +38,20 @@ export async function GET(req: NextRequest) {
       : (u.batchId ? [u.batchId] : []);
     const sCodeUpper = studentCode.toUpperCase();
 
-    // Reuse canonical SSOT pipelines — zero hand-rolled mastery/effort formulas:
-    // - getDashboardData -> calculateUnifiedMetrics + exam-verified classifyAssignedTopics
-    // - buildDailyLoopPayload -> canonical SQ (QuotientService) + PQ (computeParentQuotient)
+    // 100% SSOT pipelines — ZERO hand-rolled mastery, effort, or topic loops:
+    // - getDashboardData       -> calculateUnifiedMetrics + practiceEffort
+    // - getStudentLearningData -> exact same classified topics, names & states shown to Students
+    // - buildDailyLoopPayload  -> canonical SQ (QuotientService) + PQ (computeParentQuotient)
     // - calculateAttendanceSummary -> canonical attendance percentages
-    const [batchSnaps, attendanceSnap, masterySnap, dashboardData, dailyLoop] = await Promise.all([
+    const [batchSnaps, attendanceSnap, dashboardData, learningData, dailyLoop] = await Promise.all([
       batchIds.length > 0
         ? adminDb.getAll(...batchIds.map((id) => adminDb.collection('batches').doc(id))).catch(() => [])
         : Promise.resolve([]),
       batchIds.length > 0
         ? adminDb.collection('attendance').where('batchId', 'in', batchIds.slice(0, 10)).limit(200).get()
         : Promise.resolve({ docs: [] } as any),
-      adminDb.collection('studentTopicMastery').where('studentCode', '==', studentCode).limit(300).get(),
       getDashboardData(studentDoc.id, { ...u, studentCode }, 7, false).catch(() => null),
+      getStudentLearningData({ ...u, studentCode }, undefined, false).catch(() => null),
       buildDailyLoopPayload({
         studentCode,
         name: String(u.name || u.displayName || 'Student'),
@@ -85,59 +85,36 @@ export async function GET(req: NextRequest) {
 
     const attendanceSummary = calculateAttendanceSummary(recordsList);
 
-    // Build topic list for the Topic Mastery detail tab (uses Rule F exhaustive matching)
-    const topics: Array<{
-      topicCode: string;
-      topicName: string;
-      chapterName: string;
-      subjectName: string;
-      mastery: number;
-      attempts: number;
-      requiredConfidence: number;
-      state: string;
-    }> = [];
-
-    masterySnap.docs.forEach((doc: any) => {
-      const m = doc.data() || {};
-      const mastery = Math.round(Number(m.mastery ?? m.accuracy ?? m.masteryPercentage ?? 0));
-      const attempts = Number(m.attempts ?? m.totalAttempts ?? 0);
-      const requiredConfidence = Number(m.requiredConfidence ?? 12);
-      const derivedState = mastery >= MASTERY_THRESHOLDS.MASTERED_MIN && attempts >= requiredConfidence
-        ? 'mastered'
-        : mastery >= MASTERY_THRESHOLDS.PRACTICING_MIN
-          ? 'practicing'
-          : 'needsAttention';
-      const rawState = m.state || derivedState;
-      const state = rawState === 'mastered'
-        ? 'mastered'
-        : rawState === 'practiceReady'
-          ? 'practiceReady'
-          : (rawState === 'practicing' || rawState === 'continuePractice' || rawState === 'revision')
-            ? 'practicing'
-            : (rawState === 'needsAttention' || rawState === 'needs_attention' || mastery < 50)
-              ? 'needsAttention'
-              : 'unknown';
-
-      topics.push({
-        topicCode: String(m.topicCode || doc.id),
-        topicName: String(m.topicName || m.topic || m.topicCode || doc.id),
-        chapterName: String(m.chapterName || m.chapter || ''),
-        subjectName: String(m.subjectName || m.subject || ''),
-        mastery,
-        attempts,
-        requiredConfidence,
-        state,
-      });
+    // Map real classified topics directly from getStudentLearningData (identical to /student/learning)
+    const mapTopic = (t: any, state: 'mastered' | 'practiceReady' | 'practicing' | 'needsAttention') => ({
+      topicCode: String(t.topicCode || ''),
+      topicName: String(t.topicName || t.topicCode || 'Topic'),
+      chapterName: String(t.chapterName || ''),
+      subjectName: String(t.subjectName || ''),
+      mastery: Math.round(Number(t.mastery || 0)),
+      attempts: Number(t.attempts ?? t.practiceQuestionsAttempted ?? 0),
+      requiredConfidence: Number(t.requiredConfidence ?? 0),
+      practiceCount: Number(t.practiceCount ?? 0),
+      setsRequired: Number(t.setsRequired ?? 0),
+      examAccuracy: t.examAccuracy !== null && t.examAccuracy !== undefined ? Math.round(Number(t.examAccuracy)) : null,
+      examTotal: Number(t.examTotal || 0),
+      state,
     });
-    topics.sort((a, b) => a.mastery - b.mastery);
 
-    // Canonical SSOT metrics directly from getDashboardData -> calculateUnifiedMetrics
+    const ld: any = learningData || {};
+    const masteredList = Array.isArray(ld.mastered) ? ld.mastered.map((t: any) => mapTopic(t, 'mastered')) : [];
+    const readyList = Array.isArray(ld.practiceReady) ? ld.practiceReady.map((t: any) => mapTopic(t, 'practiceReady')) : [];
+    const practicingList = Array.isArray(ld.continuePractice) ? ld.continuePractice.map((t: any) => mapTopic(t, 'practicing')) : [];
+    const needsAttentionList = Array.isArray(ld.needsAttention) ? ld.needsAttention.map((t: any) => mapTopic(t, 'needsAttention')) : [];
+    const topics = [...needsAttentionList, ...practicingList, ...readyList, ...masteredList];
+
+    // Canonical SSOT counts guaranteed to sum to totalTopics
+    const masteredCount = masteredList.length;
+    const readyCount = readyList.length;
+    const practicingCount = practicingList.length;
+    const needsAttentionCount = needsAttentionList.length;
+    const totalTopics = topics.length;
     const dp: any = dashboardData?.profile || null;
-    const totalTopics = dp ? Number(dp.totalTopicsCount || 0) : topics.length;
-    const masteredCount = dp ? Number(dp.masteredTopics || 0) : topics.filter((t) => t.state === 'mastered').length;
-    const readyCount = dp ? Number(dp.practiceReadyTopics || 0) : topics.filter((t) => t.state === 'practiceReady').length;
-    const needsAttentionCount = dp ? Number(dp.needsAttentionTopics || 0) : topics.filter((t) => t.state === 'needsAttention').length;
-    const practicingCount = Math.max(0, totalTopics - masteredCount - readyCount - needsAttentionCount);
     const lqScore = dp ? Math.round(Number(dp.lqScore ?? dp.overallMastery ?? 0)) : 0;
     const masteryReadyCount = masteredCount + readyCount;
     const practiceEffort = dp?.practiceEffort || null;

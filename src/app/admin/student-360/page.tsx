@@ -7,6 +7,7 @@ import { useAuth } from '@/context/AuthContext';
 import { createTokenFetcher } from '@/lib/swrFetcher';
 import { PageHeaderBar } from '@/components/common/PageShell';
 import ExamRegisterView, { ExamRegisterData } from '@/components/ExamRegisterView';
+import { LearningTabControls } from '@/components/learning';
 
 interface Student360Payload {
   generatedAtIST: string;
@@ -73,6 +74,10 @@ interface Student360Payload {
       mastery: number;
       attempts: number;
       requiredConfidence: number;
+      practiceCount?: number;
+      setsRequired?: number;
+      examAccuracy?: number | null;
+      examTotal?: number;
       state: string;
     }>;
   };
@@ -121,6 +126,7 @@ function Student360Content() {
   const searchParams = useSearchParams();
   const studentCode = searchParams.get('studentCode') || '';
   const [activeTab, setActiveTab] = useState<'exams' | 'mastery' | 'feedback' | 'attendance'>('exams');
+  const [topicFilter, setTopicFilter] = useState<'all' | 'needsAttention' | 'continuePractice' | 'practiceReady' | 'mastered'>('needsAttention');
   const [exportingWa, setExportingWa] = useState(false);
   const [toast, setToast] = useState<{ msg: string; kind: 'ok' | 'err' } | null>(null);
 
@@ -594,44 +600,65 @@ function Student360Content() {
               <ExamRegisterView studentCodeParam={studentCode} title="Exam Register" maxWidth="1040px" padding="0" />
             )}
 
-            {/* Tab 2: LQ & Topic Mastery */}
-            {activeTab === 'mastery' && (
-              <div className="card" style={{ padding: '14px', borderRadius: '22px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '12.5px', fontWeight: 600 }}>
-                  <span style={{ color: '#5fa07b' }}>🟢 Mastered: {s360.mastery.masteredCount}</span>
-                  <span style={{ color: '#4a8ec2' }}>🔵 Ready: {s360.mastery.readyCount ?? 0}</span>
-                  <span style={{ color: '#c29b57' }}>🟡 Practicing: {s360.mastery.practicingCount}</span>
-                  <span style={{ color: '#c47e6e' }}>🔴 Needs Attention: {s360.mastery.needsAttentionCount}</span>
-                </div>
-                {s360.mastery.topics.length === 0 ? (
-                  <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-                    No topic mastery records yet.
-                  </div>
-                ) : (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                    {s360.mastery.topics.map((t) => {
-                      const dot = t.state === 'mastered' ? '🟢' : t.state === 'practiceReady' ? '🔵' : t.state === 'practicing' ? '🟡' : t.state === 'needsAttention' ? '🔴' : '⚪';
-                      const pctColor = t.state === 'mastered' ? '#5fa07b' : t.state === 'practiceReady' ? '#4a8ec2' : t.state === 'practicing' ? '#c29b57' : t.state === 'needsAttention' ? '#c47e6e' : 'var(--text-muted)';
-                      return (
-                        <div key={t.topicCode} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '10px 12px', borderRadius: '14px', background: 'var(--surface-2)', border: '1px solid var(--border-light)' }}>
-                          <div style={{ minWidth: 0, flex: 1 }}>
-                            <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-white)' }}>
-                              {dot} {t.topicName}
+            {/* Tab 2: Topic Mastery (reuses exact Student/Parent LearningTabControls 2x2 cards) */}
+            {activeTab === 'mastery' && (() => {
+              const filteredTopics = s360.mastery.topics.filter((t) => {
+                if (topicFilter === 'all') return true;
+                if (topicFilter === 'continuePractice') return t.state === 'practicing';
+                return t.state === topicFilter;
+              });
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  <LearningTabControls
+                    activeTab={topicFilter}
+                    onSelectTab={setTopicFilter}
+                    counts={{
+                      all: s360.mastery.totalTopics,
+                      needsAttention: s360.mastery.needsAttentionCount,
+                      continuePractice: s360.mastery.practicingCount,
+                      practiceReady: s360.mastery.readyCount ?? 0,
+                      mastered: s360.mastery.masteredCount,
+                    }}
+                  />
+                  <div className="card" style={{ padding: '12px', borderRadius: '22px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {filteredTopics.length === 0 ? (
+                      <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+                        No topics in this category.
+                      </div>
+                    ) : (
+                      filteredTopics.map((t) => {
+                        const dot = t.state === 'mastered' ? '🟢' : t.state === 'practiceReady' ? '🔵' : t.state === 'practicing' ? '🟡' : t.state === 'needsAttention' ? '🔴' : '⚪';
+                        const pctColor = t.state === 'mastered' ? '#5fa07b' : t.state === 'practiceReady' ? '#4a8ec2' : t.state === 'practicing' ? '#c29b57' : t.state === 'needsAttention' ? '#c47e6e' : 'var(--text-muted)';
+                        const metaParts = [
+                          t.subjectName,
+                          t.chapterName,
+                          t.setsRequired ? `${t.practiceCount ?? 0}/${t.setsRequired} sets` : null,
+                          `${t.attempts}/${t.requiredConfidence} Qs`,
+                          t.examAccuracy !== null && t.examAccuracy !== undefined && (t.examTotal || 0) > 0
+                            ? `Exam ${t.examAccuracy}%`
+                            : null,
+                        ].filter(Boolean);
+                        return (
+                          <div key={t.topicCode} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', padding: '11px 13px', borderRadius: '14px', background: 'var(--surface-2)', border: '1px solid var(--border-light)' }}>
+                            <div style={{ minWidth: 0, flex: 1 }}>
+                              <div style={{ fontSize: '13.5px', fontWeight: 600, color: 'var(--text-white)' }}>
+                                {dot} {t.topicName}
+                              </div>
+                              <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '3px' }}>
+                                {metaParts.join(' · ')}
+                              </div>
                             </div>
-                            <div style={{ fontSize: '11.5px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                              {[t.subjectName, t.chapterName].filter(Boolean).join(' · ')} · {t.attempts}/{t.requiredConfidence} Qs
-                            </div>
+                            <span style={{ fontSize: '13.5px', fontWeight: 700, color: pctColor, flexShrink: 0 }}>
+                              {t.mastery}%
+                            </span>
                           </div>
-                          <span style={{ fontSize: '13px', fontWeight: 700, color: pctColor, flexShrink: 0 }}>
-                            {t.mastery}%
-                          </span>
-                        </div>
-                      );
-                    })}
+                        );
+                      })
+                    )}
                   </div>
-                )}
-              </div>
-            )}
+                </div>
+              );
+            })()}
 
             {/* Tab 3: Live Class Feedback */}
             {activeTab === 'feedback' && (
