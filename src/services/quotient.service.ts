@@ -1663,8 +1663,8 @@ export class QuotientService {
       );
     });
 
-    setInCache(cacheKey, resultsMap, 5 * 60 * 1000);
-    await ReportCacheManager.setReport(cacheKey, resultsMap, 900);
+    setInCache(cacheKey, resultsMap, 15 * 60 * 1000);
+    await ReportCacheManager.setReport(cacheKey, resultsMap, 7200);
     return resultsMap;
     })();
 
