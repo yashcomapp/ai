@@ -90,10 +90,15 @@ interface FeedbackHistoryPayload {
   notes?: Array<{
     id: string;
     dateKeyIST?: string;
+    scope?: string;
+    tag?: string;
+    tagLabel?: string;
+    sentiment?: 'positive' | 'negative' | 'neutral' | string;
     subject?: string;
     note?: string;
     message?: string;
     teacherName?: string;
+    createdByName?: string;
     category?: string;
     chips?: string[];
     feedbackChips?: string[];
@@ -105,6 +110,7 @@ interface FeedbackHistoryPayload {
     absentReason: string | null;
     note: string;
     needsTeacherHelp: boolean;
+    teacherAcknowledged?: boolean;
     teacherReply: string;
   }>;
 }
@@ -123,6 +129,7 @@ function Student360Content() {
   const studentCode = searchParams.get('studentCode') || '';
   const [activeTab, setActiveTab] = useState<'exams' | 'mastery' | 'feedback' | 'attendance'>('exams');
   const [topicFilter, setTopicFilter] = useState<'all' | 'needsAttention' | 'continuePractice' | 'practiceReady' | 'mastered'>('needsAttention');
+  const [feedbackFilter, setFeedbackFilter] = useState<'all' | 'positive' | 'negative' | 'neutral' | 'checkins'>('all');
   const [expandedSubjects, setExpandedSubjects] = useState<Set<string>>(() => new Set());
   const [exportingWa, setExportingWa] = useState(false);
   const [toast, setToast] = useState<{ msg: string; kind: 'ok' | 'err' } | null>(null);
@@ -622,49 +629,190 @@ function Student360Content() {
               );
             })()}
 
-            {/* Tab 3: Live Class Feedback */}
-            {activeTab === 'feedback' && (
-              <div className="card" style={{ padding: '14px', borderRadius: '22px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {feedbackNotes.length === 0 && checkIns.length === 0 ? (
-                  <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
-                    No live class feedback or check-ins recorded yet.
-                  </div>
-                ) : (
-                  <>
-                    {feedbackNotes.map((n) => (
-                      <div key={n.id} style={{ padding: '12px', borderRadius: '14px', background: 'var(--surface-2)', border: '1px solid var(--border-light)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                          <span style={{ fontWeight: 600, color: '#9bb0c9' }}>{n.subject || n.category || 'Class Note'}</span>
-                          <span>{n.dateKeyIST || ''}</span>
-                        </div>
-                        <div style={{ fontSize: '13px', color: 'var(--text-white)', marginTop: '5px', lineHeight: 1.45 }}>
-                          {n.note || n.message || '—'}
-                        </div>
-                      </div>
-                    ))}
-                    {checkIns.map((c) => (
-                      <div key={c.dateKeyIST} style={{ padding: '12px', borderRadius: '14px', background: 'var(--surface-2)', border: '1px solid var(--border-light)' }}>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '11.5px', color: 'var(--text-muted)' }}>
-                          <span style={{ fontWeight: 600, color: '#8fa698' }}>Daily Check-in</span>
-                          <span>{c.dateKeyIST}</span>
-                        </div>
-                        {c.feedbackChips?.length > 0 && (
-                          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
-                            {c.feedbackChips.map((chip) => (
-                              <span key={chip} style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-2)' }}>
-                                {chip}
-                              </span>
-                            ))}
+            {/* Tab 3: Live Class Feedback (2x2 Bento Summary Cards + Filtered Timeline) */}
+            {activeTab === 'feedback' && (() => {
+              const positiveNotes = feedbackNotes.filter((n) => n.sentiment === 'positive');
+              const negativeNotes = feedbackNotes.filter((n) => n.sentiment === 'negative');
+              const neutralNotes = feedbackNotes.filter((n) => n.sentiment !== 'positive' && n.sentiment !== 'negative');
+              const helpNeededCount = checkIns.filter((c) => c.needsTeacherHelp).length;
+              const notesTotal = feedbackNotes.length;
+              const notePct = (n: number) => (notesTotal > 0 ? Math.round((n / notesTotal) * 100) : 0);
+
+              const fbCards: Array<{
+                key: 'positive' | 'negative' | 'neutral' | 'checkins';
+                label: string;
+                count: number;
+                badge: string;
+                subtitle: string;
+                bg: string;
+                activeBg: string;
+                border: string;
+                dot: string;
+                text: string;
+                sub: string;
+              }> = [
+                {
+                  key: 'positive',
+                  label: 'Done / Positive',
+                  count: positiveNotes.length,
+                  badge: `${notePct(positiveNotes.length)}%`,
+                  subtitle: 'Praise & completed',
+                  bg: 'var(--yc-sage-bg)',
+                  activeBg: 'rgba(95,160,123,0.18)',
+                  border: 'rgba(95,160,123,0.28)',
+                  dot: '#5fa07b',
+                  text: '#cddbd2',
+                  sub: '#8fa698',
+                },
+                {
+                  key: 'negative',
+                  label: 'Not Done / Remarks',
+                  count: negativeNotes.length,
+                  badge: `${notePct(negativeNotes.length)}%`,
+                  subtitle: 'Needs follow-up',
+                  bg: 'var(--yc-terra-bg)',
+                  activeBg: 'rgba(196,126,110,0.20)',
+                  border: 'rgba(196,126,110,0.32)',
+                  dot: '#c47e6e',
+                  text: '#dfd0cb',
+                  sub: '#a8918a',
+                },
+                {
+                  key: 'neutral',
+                  label: 'Class Notes',
+                  count: neutralNotes.length,
+                  badge: `${notePct(neutralNotes.length)}%`,
+                  subtitle: 'General observations',
+                  bg: 'var(--yc-hero-bg)',
+                  activeBg: 'rgba(74,142,194,0.18)',
+                  border: 'rgba(125,165,196,0.28)',
+                  dot: '#7da5c4',
+                  text: '#d2dce8',
+                  sub: '#9bb0c9',
+                },
+                {
+                  key: 'checkins',
+                  label: 'Parent Check-ins',
+                  count: checkIns.length,
+                  badge: helpNeededCount > 0 ? `${helpNeededCount} help` : `${checkIns.filter((c) => c.teacherAcknowledged).length} ack`,
+                  subtitle: helpNeededCount > 0 ? `${helpNeededCount} need teacher help` : 'Daily parent updates',
+                  bg: 'rgba(194,155,87,0.12)',
+                  activeBg: 'rgba(194,155,87,0.20)',
+                  border: 'rgba(194,155,87,0.32)',
+                  dot: '#c29b57',
+                  text: '#e6d8bd',
+                  sub: '#b8a378',
+                },
+              ];
+
+              const visibleNotes = feedbackFilter === 'all'
+                ? feedbackNotes
+                : feedbackFilter === 'positive'
+                  ? positiveNotes
+                  : feedbackFilter === 'negative'
+                    ? negativeNotes
+                    : feedbackFilter === 'neutral'
+                      ? neutralNotes
+                      : [];
+              const visibleCheckIns = feedbackFilter === 'all' || feedbackFilter === 'checkins' ? checkIns : [];
+
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                  {/* 2x2 Bento Summary Grid */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '10px' }}>
+                    {fbCards.map((c) => {
+                      const on = feedbackFilter === c.key;
+                      return (
+                        <button
+                          key={c.key}
+                          type="button"
+                          onClick={() => setFeedbackFilter(on ? 'all' : c.key)}
+                          style={{
+                            textAlign: 'left',
+                            padding: '14px 15px',
+                            borderRadius: '20px',
+                            border: `1.5px solid ${on ? c.dot : c.border}`,
+                            background: on ? c.activeBg : c.bg,
+                            cursor: 'pointer',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '4px',
+                          }}
+                        >
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%' }}>
+                            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '12.5px', fontWeight: 600, color: c.text }}>
+                              <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: c.dot }} />
+                              {c.label}
+                            </span>
+                            <span style={{ fontSize: '16px', fontWeight: 800, color: c.dot }}>{c.badge}</span>
                           </div>
-                        )}
-                        {c.note && <div style={{ fontSize: '13px', color: 'var(--text-white)', marginTop: '5px' }}>{c.note}</div>}
-                        {c.teacherReply && <div style={{ fontSize: '12px', color: '#9bb0c9', marginTop: '5px' }}>Reply: {c.teacherReply}</div>}
+                          <div style={{ fontSize: '26px', fontWeight: 600, color: c.text, lineHeight: 1.08 }}>{c.count}</div>
+                          <div style={{ fontSize: '11px', fontWeight: 500, color: c.sub }}>{c.subtitle}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Filtered Feedback List */}
+                  <div className="card" style={{ padding: '14px', borderRadius: '22px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                    {feedbackFilter !== 'all' && (
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <span style={{ fontSize: '11.5px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase' }}>
+                          Filtered: {feedbackFilter}
+                        </span>
+                        <button type="button" onClick={() => setFeedbackFilter('all')} style={{ fontSize: '11.5px', fontWeight: 700, color: '#9bb0c9', background: 'transparent', border: 'none', cursor: 'pointer' }}>
+                          Show all
+                        </button>
                       </div>
-                    ))}
-                  </>
-                )}
-              </div>
-            )}
+                    )}
+                    {visibleNotes.length === 0 && visibleCheckIns.length === 0 ? (
+                      <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+                        No feedback entries in this category.
+                      </div>
+                    ) : (
+                      <>
+                        {visibleNotes.map((n) => {
+                          const sColor = n.sentiment === 'positive' ? '#5fa07b' : n.sentiment === 'negative' ? '#c47e6e' : '#7da5c4';
+                          const sLabel = n.sentiment === 'positive' ? '🟢 Done / Positive' : n.sentiment === 'negative' ? '🔴 Not Done / Remark' : '🔵 Class Note';
+                          return (
+                            <div key={n.id} style={{ padding: '12px', borderRadius: '14px', background: 'var(--surface-2)', border: `1px solid ${sColor}33`, borderLeft: `3.5px solid ${sColor}` }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                                <span style={{ fontWeight: 700, color: sColor }}>{n.tagLabel || n.subject || sLabel}</span>
+                                <span>{n.dateKeyIST || ''}{n.createdByName ? ` · ${n.createdByName}` : ''}</span>
+                              </div>
+                              <div style={{ fontSize: '13px', color: 'var(--text-white)', marginTop: '5px', lineHeight: 1.45 }}>
+                                {n.note || n.message || '—'}
+                              </div>
+                            </div>
+                          );
+                        })}
+                        {visibleCheckIns.map((c) => (
+                          <div key={c.dateKeyIST} style={{ padding: '12px', borderRadius: '14px', background: 'var(--surface-2)', border: '1px solid rgba(194,155,87,0.32)', borderLeft: '3.5px solid #c29b57' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', fontSize: '11.5px', color: 'var(--text-muted)' }}>
+                              <span style={{ fontWeight: 700, color: '#c29b57' }}>
+                                🟡 Parent Check-in{c.needsTeacherHelp ? ' · Help Requested' : c.teacherAcknowledged ? ' · Acknowledged' : ''}
+                              </span>
+                              <span>{c.dateKeyIST}</span>
+                            </div>
+                            {c.feedbackChips?.length > 0 && (
+                              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' }}>
+                                {c.feedbackChips.map((chip) => (
+                                  <span key={chip} style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '999px', background: 'var(--surface)', border: '1px solid var(--border)', color: 'var(--text-2)' }}>
+                                    {chip}
+                                  </span>
+                                ))}
+                              </div>
+                            )}
+                            {c.note && <div style={{ fontSize: '13px', color: 'var(--text-white)', marginTop: '5px' }}>{c.note}</div>}
+                            {c.teacherReply && <div style={{ fontSize: '12px', color: '#9bb0c9', marginTop: '5px' }}>Reply: {c.teacherReply}</div>}
+                          </div>
+                        ))}
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
 
             {/* Tab 4: Attendance */}
             {activeTab === 'attendance' && (
