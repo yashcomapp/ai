@@ -65,6 +65,7 @@ export default function AdminClassFeedbackPage() {
   const { firebaseUser, user, loading: authLoading } = useAuth();
   const router = useRouter();
 
+  const todayKey = useMemo(() => getDateKeyIST(new Date()), []);
   const [dateKey, setDateKey] = useState(() => getDateKeyIST(new Date()));
   const [batches, setBatches] = useState<BatchItem[]>([]);
   const [students, setStudents] = useState<StudentItem[]>([]);
@@ -73,6 +74,83 @@ export default function AdminClassFeedbackPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{ msg: string; type: 'ok' | 'err' } | null>(null);
+
+  // Instant client-side roster hydration so batch pills & student list appear with zero lag
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem('yc_admin_class_feedback_roster_v1');
+      if (!raw) return;
+      const cached = JSON.parse(raw);
+      if (Array.isArray(cached?.batches) && cached.batches.length > 0) {
+        setBatches(cached.batches);
+        setSelectedBatchId((prev) => prev || cached.batches[0].id);
+      }
+      if (Array.isArray(cached?.students) && cached.students.length > 0) {
+        setStudents(cached.students);
+      }
+    } catch {}
+  }, []);
+
+  const shiftDateKey = (base: string, deltaDays: number) => {
+    const [y, m, d] = base.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, (m || 1) - 1, (d || 1) + deltaDays));
+    const yy = dt.getUTCFullYear();
+    const mm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const dd = String(dt.getUTCDate()).padStart(2, '0');
+    return `${yy}-${mm}-${dd}`;
+  };
+
+  // Student past notes & check-in history modal
+  const [historyModal, setHistoryModal] = useState<{
+    open: boolean;
+    loading: boolean;
+    studentName: string;
+    studentCode: string;
+    className: string;
+    notes: NoteItem[];
+    checkInsByDate: Record<string, CheckInItem>;
+    filter: 'all' | 'direct' | 'batch';
+  }>({
+    open: false,
+    loading: false,
+    studentName: '',
+    studentCode: '',
+    className: '',
+    notes: [],
+    checkInsByDate: {},
+    filter: 'all',
+  });
+
+  const openHistoryModal = async (s: StudentItem) => {
+    if (!firebaseUser) return;
+    setHistoryModal({
+      open: true,
+      loading: true,
+      studentName: s.name,
+      studentCode: s.studentCode,
+      className: s.className,
+      notes: [],
+      checkInsByDate: {},
+      filter: 'all',
+    });
+    try {
+      const token = await firebaseUser.getIdToken();
+      const res = await fetch(`/api/admin/class-feedback?historyStudentCode=${encodeURIComponent(s.studentCode)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) throw new Error('Failed to load feedback history');
+      const data = await res.json();
+      setHistoryModal((prev) => ({
+        ...prev,
+        loading: false,
+        notes: data.notes || [],
+        checkInsByDate: data.checkInsByDate || {},
+      }));
+    } catch (e: any) {
+      showToast(e?.message || 'Error loading student history', 'err');
+      setHistoryModal((prev) => ({ ...prev, loading: false }));
+    }
+  };
 
   // Composer state
   const [selectedBatchId, setSelectedBatchId] = useState<string>('');
@@ -184,15 +262,21 @@ export default function AdminClassFeedbackPage() {
       setStudents(data.students || []);
       setNotes(data.notes || []);
       setCheckInsByStudent(data.checkInsByStudent || {});
-      if (!selectedBatchId && data.batches?.length > 0) {
-        setSelectedBatchId(data.batches[0].id);
+      if (data.batches?.length > 0) {
+        setSelectedBatchId((prev) => prev || data.batches[0].id);
       }
+      try {
+        localStorage.setItem(
+          'yc_admin_class_feedback_roster_v1',
+          JSON.stringify({ batches: data.batches || [], students: data.students || [], ts: Date.now() })
+        );
+      } catch {}
     } catch (e: any) {
       showToast(e?.message || 'Error loading data', 'err');
     } finally {
       setLoading(false);
     }
-  }, [firebaseUser, selectedBatchId]);
+  }, [firebaseUser]);
 
   useEffect(() => {
     if (firebaseUser && user?.role === 'admin') {
@@ -486,21 +570,106 @@ export default function AdminClassFeedbackPage() {
             </div>
             <h1 style={{ fontSize: '20px', fontWeight: 900, margin: '4px 0 0' }}>Live Class Feedback</h1>
           </div>
-          <input
-            type="date"
-            value={dateKey}
-            onChange={(e) => setDateKey(e.target.value)}
-            style={{
-              padding: '7px 10px',
-              borderRadius: '8px',
-              border: '1px solid var(--border)',
-              background: 'var(--surface)',
-              color: 'var(--text)',
-              fontWeight: 700,
-              fontSize: '13px',
-            }}
-          />
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setDateKey(shiftDateKey(dateKey, -1))}
+              title="Previous day"
+              style={{
+                padding: '7px 10px',
+                borderRadius: '8px',
+                border: '1px solid var(--border)',
+                background: 'var(--surface)',
+                color: 'var(--text)',
+                fontWeight: 700,
+                fontSize: '12.5px',
+                cursor: 'pointer',
+              }}
+            >
+              ‹ Prev
+            </button>
+            <input
+              type="date"
+              value={dateKey}
+              max={todayKey}
+              onChange={(e) => { if (e.target.value) setDateKey(e.target.value); }}
+              style={{
+                padding: '7px 10px',
+                borderRadius: '8px',
+                border: '1px solid var(--border)',
+                background: 'var(--surface)',
+                color: 'var(--text)',
+                colorScheme: 'dark',
+                fontWeight: 700,
+                fontSize: '13px',
+                cursor: 'pointer',
+              }}
+            />
+            <button
+              type="button"
+              disabled={dateKey >= todayKey}
+              onClick={() => setDateKey(shiftDateKey(dateKey, 1))}
+              title="Next day"
+              style={{
+                padding: '7px 10px',
+                borderRadius: '8px',
+                border: '1px solid var(--border)',
+                background: 'var(--surface)',
+                color: dateKey >= todayKey ? 'var(--text-muted)' : 'var(--text)',
+                fontWeight: 700,
+                fontSize: '12.5px',
+                opacity: dateKey >= todayKey ? 0.45 : 1,
+                cursor: dateKey >= todayKey ? 'not-allowed' : 'pointer',
+              }}
+            >
+              Next ›
+            </button>
+            {dateKey !== todayKey && (
+              <button
+                type="button"
+                onClick={() => setDateKey(todayKey)}
+                style={{
+                  padding: '7px 10px',
+                  borderRadius: '8px',
+                  border: '1px solid rgba(110, 152, 194, 0.45)',
+                  background: 'rgba(75, 118, 160, 0.2)',
+                  color: '#bdd0e3',
+                  fontWeight: 700,
+                  fontSize: '12px',
+                  cursor: 'pointer',
+                }}
+              >
+                Today
+              </button>
+            )}
+          </div>
         </div>
+
+        {dateKey !== todayKey && (
+          <div style={{
+            marginBottom: '12px',
+            padding: '8px 12px',
+            borderRadius: '10px',
+            background: 'rgba(201, 141, 40, 0.14)',
+            border: '1px solid rgba(201, 141, 40, 0.35)',
+            color: '#d9a44a',
+            fontSize: '12.5px',
+            fontWeight: 700,
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '8px',
+          }}>
+            <span>📅 Viewing past records for <strong>{dateKey}</strong></span>
+            <button
+              type="button"
+              onClick={() => setDateKey(todayKey)}
+              style={{ background: 'none', border: 'none', color: '#bdd0e3', fontWeight: 700, fontSize: '12px', cursor: 'pointer', textDecoration: 'underline' }}
+            >
+              Back to Today
+            </button>
+          </div>
+        )}
 
         {toast && (
           <div style={{
@@ -797,6 +966,23 @@ export default function AdminClassFeedbackPage() {
                     </div>
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                      <button
+                        type="button"
+                        onClick={(e) => { e.stopPropagation(); openHistoryModal(s); }}
+                        title="View past notes & parent check-in history"
+                        style={{
+                          padding: '3px 8px',
+                          borderRadius: '6px',
+                          fontSize: '10.5px',
+                          fontWeight: 700,
+                          border: '1px solid var(--border)',
+                          background: 'var(--bg)',
+                          color: '#a9c0d8',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        📜 History
+                      </button>
                       {ci ? (
                         <>
                           <span style={{
@@ -927,6 +1113,140 @@ export default function AdminClassFeedbackPage() {
           </div>
         </div>
       )}
+      {/* Student Feedback & Check-In History Modal */}
+      {historyModal.open && (
+        <div
+          onClick={() => setHistoryModal((prev) => ({ ...prev, open: false }))}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.72)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '16px',
+            zIndex: 9999,
+            overflow: 'hidden',
+            overscrollBehavior: 'contain',
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+              borderRadius: '16px',
+              maxWidth: '580px',
+              width: '100%',
+              maxHeight: '85dvh',
+              minHeight: 0,
+              display: 'flex',
+              flexDirection: 'column',
+              overflow: 'hidden',
+            }}
+          >
+            <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
+              <div>
+                <h3 style={{ fontSize: '15px', fontWeight: 900, margin: 0, color: 'var(--text)' }}>
+                  📜 Feedback History — {historyModal.studentName}
+                </h3>
+                <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                  {historyModal.className ? `Class ${historyModal.className} • ` : ''}Past notes posted & parent check-ins
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryModal((prev) => ({ ...prev, open: false }))}
+                style={{ border: 'none', background: 'transparent', color: 'var(--text-muted)', fontSize: '18px', cursor: 'pointer' }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ padding: '10px 16px', borderBottom: '1px solid var(--border)', display: 'flex', gap: '6px', flexWrap: 'wrap', flexShrink: 0 }}>
+              {([
+                { id: 'all', label: `All (${historyModal.notes.length})` },
+                { id: 'direct', label: `Personal & Group (${historyModal.notes.filter((n) => n.scope !== 'batch').length})` },
+                { id: 'batch', label: `Full Batch (${historyModal.notes.filter((n) => n.scope === 'batch').length})` },
+              ] as const).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setHistoryModal((prev) => ({ ...prev, filter: tab.id }))}
+                  style={{
+                    padding: '5px 11px',
+                    borderRadius: '999px',
+                    fontSize: '11.5px',
+                    fontWeight: 700,
+                    cursor: 'pointer',
+                    border: historyModal.filter === tab.id ? '1px solid rgba(110, 152, 194, 0.45)' : '1px solid var(--border)',
+                    background: historyModal.filter === tab.id ? 'rgba(75, 118, 160, 0.2)' : 'transparent',
+                    color: historyModal.filter === tab.id ? '#bdd0e3' : 'var(--text-muted)',
+                  }}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+
+            <div style={{ padding: '14px 16px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', overscrollBehavior: 'contain', flex: '1 1 auto', minHeight: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {historyModal.loading ? (
+                <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+                  Loading past feedback history...
+                </div>
+              ) : (() => {
+                const filtered = historyModal.notes.filter((n) => {
+                  if (historyModal.filter === 'direct') return n.scope !== 'batch';
+                  if (historyModal.filter === 'batch') return n.scope === 'batch';
+                  return true;
+                });
+                if (filtered.length === 0) {
+                  return (
+                    <div style={{ padding: '24px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '13px' }}>
+                      No past notes found for this filter.
+                    </div>
+                  );
+                }
+                return filtered.map((n) => {
+                  const ci = historyModal.checkInsByDate[n.dateKeyIST];
+                  const borderCol = n.sentiment === 'positive' ? '#2aa66a' : n.sentiment === 'attention' ? '#e07070' : '#c98d28';
+                  return (
+                    <div
+                      key={n.id}
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '10px',
+                        border: '1px solid var(--border)',
+                        borderLeft: `4px solid ${borderCol}`,
+                        background: 'var(--bg)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '4px', gap: '8px', flexWrap: 'wrap' }}>
+                        <span>
+                          📅 {n.dateKeyIST} • {n.scope === 'batch' ? 'Full Batch' : n.scope === 'group' ? `Group (${n.targetStudentCodes.length})` : 'Personal'} • {n.tagLabel}
+                        </span>
+                        <span>{n.createdAt ? formatTimeIST(n.createdAt, { uppercase: true }) : ''}</span>
+                      </div>
+                      <div style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text)' }}>{n.note}</div>
+                      <div style={{ marginTop: '6px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', fontSize: '11px' }}>
+                        <span style={{ color: 'var(--text-muted)' }}>By {n.createdByName || 'Teacher'}</span>
+                        {ci ? (
+                          <span style={{ color: '#2aa66a', fontWeight: 700 }}>
+                            ✓ Parent Confirmed {ci.note ? `• "${ci.note}"` : ''}
+                          </span>
+                        ) : (
+                          <span style={{ color: 'var(--text-muted)' }}>Parent not confirmed on this day</span>
+                        )}
+                      </div>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Manual Teacher SQ & PQ Observation Modal */}
       {ratingTarget && (
         <div
