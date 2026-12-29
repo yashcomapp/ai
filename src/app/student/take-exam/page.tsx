@@ -1625,15 +1625,15 @@ function TakeExamContent() {
       )}
       {/* Standardized Review Scorecard Modal for incorrect and unattempted questions */}
       {reviewModalOpen && (
-        <div className="modal show" style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.55)', backdropFilter: 'var(--glass-blur, blur(4px))', WebkitBackdropFilter: 'var(--glass-blur, blur(4px))', zIndex: 25000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '20px' }}>
-          <div className="modal-content" style={{ background: 'var(--surface-popover)', border: '1px solid var(--border-popover)', borderRadius: 'var(--radius-lg)', maxWidth: '800px', width: '100%', height: 'fit-content', maxHeight: '90vh', display: 'flex', flexDirection: 'column', overflowY: 'hidden' }}>
-            <div className="modal-header" style={{ padding: '16px 24px', borderBottom: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="modal show" style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.55)', backdropFilter: 'var(--glass-blur, blur(4px))', WebkitBackdropFilter: 'var(--glass-blur, blur(4px))', zIndex: 25000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '12px', overflow: 'hidden', overscrollBehavior: 'contain' }}>
+          <div className="modal-content" style={{ background: 'var(--surface-popover)', border: '1px solid var(--border-popover)', borderRadius: 'var(--radius-lg)', maxWidth: '800px', width: '100%', maxHeight: '90dvh', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <div className="modal-header" style={{ padding: '14px 20px', borderBottom: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
               <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 'bold', color: 'var(--text)' }}>
                 📝 Question Review &amp; Understanding Check
               </h4>
             </div>
 
-            <div className="modal-body" style={{ padding: '24px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', flex: 1 }}>
+            <div className="modal-body" style={{ padding: '18px 20px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', overscrollBehavior: 'contain', flex: '1 1 auto', minHeight: 0 }}>
               {autoSubmittedReason && (
                 <div style={{ background: 'var(--danger-bg)', border: '1px solid var(--danger-border)', borderRadius: '8px', padding: '12px', color: 'var(--danger)', fontSize: '13px', fontWeight: 600, marginBottom: '20px' }}>
                   🚨 {autoSubmittedReason}
@@ -1984,7 +1984,7 @@ function TakeExamContent() {
               const reviewedCount = mistakeQuestions.filter(q => reviewedQuestions.has(q.globalIdx)).length;
               const isAllReviewed = totalToReview === 0 || reviewedCount === totalToReview;
               return (
-                <div style={{ padding: '16px 24px', borderTop: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '10px', background: 'var(--surface)' }}>
+                <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border-light)', display: 'flex', flexDirection: 'column', gap: '10px', background: 'var(--surface)', flexShrink: 0 }}>
                   <div style={{ 
                     padding: '10px', 
                     fontSize: '13px', 

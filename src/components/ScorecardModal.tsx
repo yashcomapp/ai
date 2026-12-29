@@ -407,11 +407,11 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
   const currentQ = !isFinalCard && filteredQuestions[cardIndex] ? filteredQuestions[cardIndex] : null;
 
   return (
-    <div className="modal show" style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.55)', backdropFilter: 'blur(5px)', WebkitBackdropFilter: 'blur(5px)', zIndex: 35000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '10px 8px' }}>
-      <div className="modal-content" style={{ background: 'var(--surface-popover, #ffffff)', border: '1px solid var(--border-popover, #cbd5e1)', borderRadius: 'var(--radius-lg, 14px)', maxWidth: '920px', width: '100%', height: 'fit-content', maxHeight: '95vh', display: 'flex', flexDirection: 'column', overflowY: 'hidden', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)' }}>
+    <div className="modal show" style={{ position: 'fixed', inset: 0, background: 'rgba(0, 0, 0, 0.55)', backdropFilter: 'var(--glass-blur, blur(5px))', WebkitBackdropFilter: 'var(--glass-blur, blur(5px))', zIndex: 35000, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '10px 8px', overflow: 'hidden', overscrollBehavior: 'contain' }}>
+      <div className="modal-content" style={{ background: 'var(--surface-popover, #ffffff)', border: '1px solid var(--border-popover, #cbd5e1)', borderRadius: 'var(--radius-lg, 14px)', maxWidth: '920px', width: '100%', maxHeight: '95dvh', minHeight: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)' }}>
         
         {/* Header */}
-        <div className="modal-header" style={{ padding: '12px 18px', borderBottom: '1px solid var(--border-light, #e2e8f0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-soft, #f8fafc)' }}>
+        <div className="modal-header" style={{ padding: '12px 18px', borderBottom: '1px solid var(--border-light, #e2e8f0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', background: 'var(--bg-soft, #f8fafc)', flexShrink: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
             <h4 style={{ margin: 0, fontSize: '15px', fontWeight: 800, color: 'var(--text, #0f172a)' }}>
               📊 {scorecard?.examType === 'practice' ? 'Practice Review' : 'Exam Review & Reflection'}
@@ -466,7 +466,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
           </div>
         </div>
 
-        <div id="scorecard-details-section" className="modal-body math-container" style={{ padding: '14px 18px', overflowY: 'auto', flex: 1 }}>
+        <div id="scorecard-details-section" className="modal-body math-container" style={{ padding: '14px 18px', overflowY: 'auto', WebkitOverflowScrolling: 'touch', touchAction: 'pan-y', overscrollBehavior: 'contain', flex: '1 1 auto', minHeight: 0 }}>
           {loading && (
             <div style={{ textAlign: 'center', padding: '30px 0' }}>
               <div className="spinner" style={{ margin: '0 auto 12px' }}></div> Loading review scorecard...
@@ -1273,7 +1273,7 @@ export default function ScorecardModal({ scorecard, loading, onClose, actionButt
         </div>
 
         {/* Footer */}
-        <div className="modal-footer" style={{ padding: '12px 20px', borderTop: '1px solid var(--border-light, #e2e8f0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', background: 'var(--bg-soft, #f8fafc)' }}>
+        <div className="modal-footer" style={{ padding: '12px 20px', borderTop: '1px solid var(--border-light, #e2e8f0)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', background: 'var(--bg-soft, #f8fafc)', flexShrink: 0 }}>
           <div>
             {isOfficialExam && user?.role === 'student' && (
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
