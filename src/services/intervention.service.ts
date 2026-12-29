@@ -139,6 +139,33 @@ export class InterventionService {
       if (Array.isArray(s.batchIds)) s.batchIds.forEach((b: string) => allBatchIds.add(b));
     });
 
+    // Resolve real batch names from Firestore so reports show Class 8th/9th/10th instead of "General Batch"
+    const batchNameMap = new Map<string, string>();
+    if (allBatchIds.size > 0) {
+      try {
+        const batchRefs = Array.from(allBatchIds).map(id => adminDb.collection('batches').doc(id));
+        const batchSnaps = await adminDb.getAll(...batchRefs);
+        batchSnaps.forEach((snap: any) => {
+          if (snap && snap.exists) {
+            const name = snap.data()?.name;
+            if (name) batchNameMap.set(snap.id, String(name));
+          }
+        });
+      } catch (err) {
+        console.warn('[InterventionService] Could not resolve batch names:', err);
+      }
+    }
+
+    const resolveStudentBatchName = (s: any): string => {
+      if (s.batchId && batchNameMap.has(s.batchId)) return batchNameMap.get(s.batchId)!;
+      if (Array.isArray(s.batchIds)) {
+        for (const bid of s.batchIds) {
+          if (bid && batchNameMap.has(bid)) return batchNameMap.get(bid)!;
+        }
+      }
+      return s.className || s.batch || 'General Batch';
+    };
+
     // ── STEP 1: Missed Scheduled Baseline Exams ───────────────────────
     const missedExamsList: MissedExamItem[] = [];
     if (allBatchIds.size > 0) {
@@ -202,7 +229,7 @@ export class InterventionService {
                     id: `missed_${key}`,
                     studentCode: student.studentCode,
                     studentName: student.name,
-                    className: student.className || student.batch || 'General Batch',
+                    className: resolveStudentBatchName(student),
                     examId: ass.examId,
                     examTitle: ass.title || ass.examId,
                     daysOverdue,
@@ -251,7 +278,7 @@ export class InterventionService {
       allTopicCodesSet.add(topicCode);
 
       const practiceQs = data.practiceQuestionsAttempted || 0;
-      const studentClass = student.className || student.batch || 'General Batch';
+      const studentClass = resolveStudentBatchName(student);
 
       if (practiceQs > 0) {
         // Practiced, but STILL <50% -> Conceptual Block (Algorithm failed, Teacher needs to re-teach in class!)
