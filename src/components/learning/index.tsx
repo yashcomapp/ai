@@ -180,7 +180,7 @@ export const LearningTabControls: React.FC<LearningTabControlsProps> = React.mem
                 <span style={{ width: '8px', height: '8px', borderRadius: '999px', background: card.dot, flexShrink: 0 }} />
                 {card.label}
               </span>
-              <span style={{ fontSize: '11.5px', fontWeight: 600, color: card.subText }}>
+              <span style={{ fontSize: '18px', fontWeight: 800, color: card.dot, letterSpacing: '-0.02em', lineHeight: 1 }}>
                 {pct(card.count)}%
               </span>
             </div>
@@ -433,7 +433,7 @@ export const ConcentricRings: React.FC<ConcentricRingsProps> = React.memo(({
         strokeLinecap="round"
         transform={`rotate(-90 ${half} ${half})`}
       />
-      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill={textColor} fontSize={fontSize} fontWeight="600">
+      <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill={textColor} fontSize={fontSize + 2} fontWeight="800">
         {safeMast}%
       </text>
     </svg>
@@ -518,7 +518,7 @@ export const SubjectBentoCard: React.FC<SubjectBentoCardProps> = React.memo(({
             strokeLinecap="round"
             transform="rotate(-90 33 33)"
           />
-          <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill={palette.tx} fontSize="14.5" fontWeight="600">
+          <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill={palette.tx} fontSize="16.5" fontWeight="800">
             {Math.round(mastery)}%
           </text>
         </svg>
