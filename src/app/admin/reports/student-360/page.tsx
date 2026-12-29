@@ -46,7 +46,7 @@ export default function AdminReportsStudent360HubPage() {
   const withParentPhoneCount = useMemo(
     () =>
       filteredStudents.filter((s) => {
-        const phone = String((s as any).parentPhone || (s as any).parentMobile || '').replace(/\D/g, '');
+        const phone = String((s as any).parentPhone || (s as any).parentMobile || (s as any).mobile || (s as any).phone || '').replace(/\D/g, '');
         return phone.length >= 10;
       }).length,
     [filteredStudents]
@@ -176,7 +176,7 @@ export default function AdminReportsStudent360HubPage() {
             filteredStudents.map((s, idx) => {
               const bIds: string[] = Array.isArray((s as any).batchIds) ? (s as any).batchIds : [];
               const batchLabel = bIds.map((id) => batchNameById.get(id)).filter(Boolean).join(', ') || (s as any).className || '—';
-              const hasPhone = String((s as any).parentPhone || (s as any).parentMobile || '').replace(/\D/g, '').length >= 10;
+              const hasPhone = String((s as any).parentPhone || (s as any).parentMobile || (s as any).mobile || (s as any).phone || '').replace(/\D/g, '').length >= 10;
               return (
                 <div
                   key={s.id}

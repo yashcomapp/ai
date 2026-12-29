@@ -43,10 +43,16 @@ export async function GET(req: NextRequest) {
     // - getStudentLearningData -> exact same classified topics, names & states shown to Students
     // - buildDailyLoopPayload  -> canonical SQ (QuotientService) + PQ (computeParentQuotient)
     // - calculateAttendanceSummary -> canonical attendance percentages
-    const [batchSnaps, attendanceSnap, dashboardData, learningData, dailyLoop] = await Promise.all([
+    const [batchSnaps, parentSnap, attendanceSnap, dashboardData, learningData, dailyLoop] = await Promise.all([
       batchIds.length > 0
         ? adminDb.getAll(...batchIds.map((id) => adminDb.collection('batches').doc(id))).catch(() => [])
         : Promise.resolve([]),
+      adminDb.collection('users')
+        .where('role', '==', 'parent')
+        .where('studentCode', '==', studentCode)
+        .limit(1)
+        .get()
+        .catch(() => ({ empty: true, docs: [] } as any)),
       batchIds.length > 0
         ? adminDb.collection('attendance').where('batchId', 'in', batchIds.slice(0, 10)).limit(200).get()
         : Promise.resolve({ docs: [] } as any),
@@ -59,6 +65,18 @@ export async function GET(req: NextRequest) {
         batchIds,
       }).catch(() => null),
     ]);
+
+    const parentDocData = !parentSnap.empty ? (parentSnap.docs[0].data() || {}) : {};
+    const resolvedParentPhone = String(
+      parentDocData.mobile ||
+      parentDocData.phone ||
+      parentDocData.parentPhone ||
+      u.parentPhone ||
+      u.parentMobile ||
+      u.mobile ||
+      u.phone ||
+      ''
+    ).trim();
 
     const batchName = (batchSnaps as any[])
       .map((s) => (s && s.exists ? (s.data()?.name || s.id) : null))
@@ -126,8 +144,8 @@ export async function GET(req: NextRequest) {
         className: String(u.className || u.class || ''),
         batchName,
         status: String(u.status || 'active'),
-        parentPhone: String(u.parentPhone || u.parentMobile || '').trim(),
-        studentPhone: String(u.phone || u.mobile || '').trim(),
+        parentPhone: resolvedParentPhone,
+        studentPhone: String(u.mobile || u.phone || '').trim(),
       },
       sq: dailyLoop?.sq || null,
       pq: dailyLoop?.pq || null,
