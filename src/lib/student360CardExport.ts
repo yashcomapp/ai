@@ -77,13 +77,18 @@ function buildRingSvg(pct: number, fg: string, track: string, textColor: string,
   `;
 }
 
-// Clean light-mode pastel bento palettes (high contrast, WhatsApp & print friendly)
-const PALETTES = [
-  { bg: '#ecfdf5', fg: '#059669', tr: '#d1fae5', bd: '#a7f3d0', tx: '#064e3b', sub: '#047857' },
-  { bg: '#f5f3ff', fg: '#7c3aed', tr: '#ede9fe', bd: '#ddd6fe', tx: '#4c1d95', sub: '#6d28d9' },
-  { bg: '#fff1f2', fg: '#e11d48', tr: '#ffe4e6', bd: '#fecdd3', tx: '#881337', sub: '#be123c' },
-  { bg: '#eff6ff', fg: '#2563eb', tr: '#dbeafe', bd: '#bfdbfe', tx: '#1e3a8a', sub: '#1d4ed8' },
-];
+// Semantic score-driven light-mode palettes (NEVER index-based!)
+// Higher score % = better: >=80% Green, 50-79% Amber, <50% Red
+function getLightScorePalette(scorePct: number) {
+  const safe = Number(scorePct) || 0;
+  if (safe >= 80) {
+    return { bg: '#ecfdf5', fg: '#059669', tr: '#d1fae5', bd: '#6ee7b7', tx: '#064e3b', sub: '#047857' };
+  }
+  if (safe >= 50) {
+    return { bg: '#fffbeb', fg: '#d97706', tr: '#fef3c7', bd: '#fcd34d', tx: '#78350f', sub: '#b45309' };
+  }
+  return { bg: '#fef2f2', fg: '#dc2626', tr: '#fee2e2', bd: '#fca5a5', tx: '#7f1d1d', sub: '#b91c1c' };
+}
 
 export async function exportStudent360WhatsAppCard(input: Student360CardInput): Promise<{ copied: boolean; fileName: string }> {
   const html2canvas = await loadHtml2Canvas();
@@ -122,7 +127,7 @@ export async function exportStudent360WhatsAppCard(input: Student360CardInput): 
     ? `
       <div style="display:grid;grid-template-columns:repeat(${Math.min(input.exams.subjects.length, 4)},minmax(0,1fr));gap:10px;margin-top:10px;">
         ${input.exams.subjects.map((s, i) => {
-          const p = PALETTES[i % PALETTES.length];
+          const p = getLightScorePalette(s.avgPct);
           const absTag = s.absent > 0
             ? `<span style="color:#dc2626;font-weight:800;"> · ${pct(s.absent, s.total)}% absent</span>`
             : '';
@@ -145,7 +150,7 @@ export async function exportStudent360WhatsAppCard(input: Student360CardInput): 
     ? `
       <div style="display:grid;grid-template-columns:repeat(${Math.min(input.mastery.subjects.length, 4)},minmax(0,1fr));gap:10px;margin-top:10px;">
         ${input.mastery.subjects.map((s, i) => {
-          const p = PALETTES[(i + 1) % PALETTES.length];
+          const p = getLightScorePalette(s.masteryPct);
           return `
             <div style="background:${p.bg};border:1.5px solid ${p.bd};border-radius:14px;padding:10px 12px;display:flex;align-items:center;gap:10px;">
               ${buildRingSvg(s.masteryPct, p.fg, p.tr, p.tx, 52)}

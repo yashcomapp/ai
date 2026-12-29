@@ -19,7 +19,7 @@ import {
   LearningPracticeFilterBar,
   SQBadgeRing,
   ConcentricRings,
-  SUBJECT_BENTO_PALETTES,
+  getScoreBentoPalette,
   computePracticeBreakdown,
   getPracticeSubFilterBucket,
 } from '@/components/learning';
@@ -393,7 +393,7 @@ export default function ParentLearningClient() {
               const subjectMastery = allSubjTopics.length > 0
                 ? allSubjTopics.reduce((acc, t) => acc + (t.mastery || 0), 0) / allSubjTopics.length
                 : 0;
-              const palette = SUBJECT_BENTO_PALETTES[subjIdx % SUBJECT_BENTO_PALETTES.length];
+              const palette = getScoreBentoPalette(subjMasteredPct);
 
               return (
                 <div

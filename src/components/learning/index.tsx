@@ -445,12 +445,18 @@ ConcentricRings.displayName = 'ConcentricRings';
 // ==============================================================================
 // 5. Shared Subject Bento Progress Ring Card (SSOT — Student & Parent Learn)
 // ==============================================================================
-export const SUBJECT_BENTO_PALETTES = [
-  { bg: 'var(--yc-sage-bg)', fg: '#5fa07b', tr: '#2b3d34', bd: 'rgba(95,160,123,0.18)', tx: '#cddbd2', sub: '#8fa698' },
-  { bg: 'var(--yc-plum-bg)', fg: '#9a86ba', tr: '#342f44', bd: 'rgba(154,134,186,0.18)', tx: '#d2cde0', sub: '#9f96b3' },
-  { bg: 'var(--yc-terra-bg)', fg: '#c47e6e', tr: '#40302b', bd: 'rgba(196,126,110,0.18)', tx: '#dfd0cb', sub: '#a8918a' },
-  { bg: 'var(--yc-hero-bg)', fg: '#7da5c4', tr: '#283d59', bd: 'rgba(125,165,196,0.18)', tx: '#d2dce8', sub: '#9bb0c9' },
-] as const;
+export const SCORE_BENTO_PALETTES = {
+  high:   { bg: 'var(--yc-sage-bg)', fg: '#5fa07b', tr: '#2b3d34', bd: 'rgba(95,160,123,0.28)', tx: '#cddbd2', sub: '#8fa698' },
+  medium: { bg: 'rgba(194,155,87,0.12)', fg: '#c29b57', tr: '#3c3424', bd: 'rgba(194,155,87,0.32)', tx: '#e6d8bd', sub: '#b8a378' },
+  low:    { bg: 'var(--yc-terra-bg)', fg: '#c47e6e', tr: '#40302b', bd: 'rgba(196,126,110,0.32)', tx: '#dfd0cb', sub: '#a8918a' },
+} as const;
+
+export function getScoreBentoPalette(scorePct: number) {
+  const safe = Number(scorePct) || 0;
+  if (safe >= 80) return SCORE_BENTO_PALETTES.high;
+  if (safe >= 50) return SCORE_BENTO_PALETTES.medium;
+  return SCORE_BENTO_PALETTES.low;
+}
 
 export interface SubjectBentoCardProps {
   name: string;
@@ -475,7 +481,7 @@ export const SubjectBentoCard: React.FC<SubjectBentoCardProps> = React.memo(({
   onToggle,
   children,
 }) => {
-  const palette = SUBJECT_BENTO_PALETTES[index % SUBJECT_BENTO_PALETTES.length];
+  const palette = getScoreBentoPalette(mastery);
   const r = 27;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - Math.max(0, Math.min(100, mastery)) / 100);

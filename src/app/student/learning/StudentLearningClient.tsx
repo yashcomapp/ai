@@ -23,7 +23,7 @@ import {
   LearningPracticeFilterBar,
   SQBadgeRing,
   ConcentricRings,
-  SUBJECT_BENTO_PALETTES,
+  getScoreBentoPalette,
   computePracticeBreakdown,
   getPracticeSubFilterBucket,
 } from '@/components/learning';
@@ -726,7 +726,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                 const subjReadyPct = allSubjTopics.length > 0 ? Math.round((subjReadyOrMastCount / allSubjTopics.length) * 100) : 0;
                 const subjectMastery = allSubjTopics.reduce((acc, t) => acc + t.mastery, 0) / allSubjTopics.length;
                 const isSubjExpanded = expandedSubjects.has(subjName);
-                const palette = SUBJECT_BENTO_PALETTES[subjIdx % SUBJECT_BENTO_PALETTES.length];
+                const palette = getScoreBentoPalette(subjMasteredPct);
 
                 // Helper to compute chapter average mastery
                 const getChapterMastery = (topics: StudentLearningTopicItem[]) => {
