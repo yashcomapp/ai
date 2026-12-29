@@ -1593,14 +1593,17 @@ export async function exportStudentPracticeCardImage(params: StudentPracticeCard
   const totalAssigned = (mStat as any).totalAssigned ?? (masteredCount + practiceReadyCount + practicingCount + needsAttentionCount);
 
   const masteredPct = totalAssigned > 0 ? Math.round((masteredCount / totalAssigned) * 100) : 0;
+  const practiceReadyPct = totalAssigned > 0 ? Math.round((practiceReadyCount / totalAssigned) * 100) : 0;
   const practicingPct = totalAssigned > 0 ? Math.round((practicingCount / totalAssigned) * 100) : 0;
   const needsAttentionPct = totalAssigned > 0 ? Math.round((needsAttentionCount / totalAssigned) * 100) : 0;
 
   // Build topic list if details exist
   let topicRowsHtml = '';
   if (topicDetails) {
+    const practiceReadyArr = Array.isArray((topicDetails as any).practiceReady) ? (topicDetails as any).practiceReady : [];
     const allTopics = [
       ...topicDetails.mastered.map(t => ({ ...t, statusGroup: 'mastered' })),
+      ...practiceReadyArr.map((t: any) => ({ ...t, statusGroup: 'practiceReady' })),
       ...topicDetails.practicing.map(t => ({ ...t, statusGroup: 'practicing' })),
       ...topicDetails.needsAttention.map(t => ({ ...t, statusGroup: 'needsAttention' }))
     ];
@@ -1610,6 +1613,8 @@ export async function exportStudentPracticeCardImage(params: StudentPracticeCard
       let statusBadge = '';
       if (t.statusGroup === 'mastered') {
         statusBadge = `<span style="display:inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11.5px; font-weight: 800; background: #dcfce7; color: #14532d; border: 1px solid #86efac;">🟢 Mastered</span>`;
+      } else if (t.statusGroup === 'practiceReady') {
+        statusBadge = `<span style="display:inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11.5px; font-weight: 800; background: #dbeafe; color: #1e3a8a; border: 1px solid #93c5fd;">🔵 Ready</span>`;
       } else if (t.statusGroup === 'practicing') {
         statusBadge = `<span style="display:inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11.5px; font-weight: 800; background: #fef3c7; color: #92400e; border: 1px solid #fcd34d;">🟡 In Progress</span>`;
       } else {
@@ -1617,8 +1622,13 @@ export async function exportStudentPracticeCardImage(params: StudentPracticeCard
       }
 
       const chapterStr = t.chapterName ? `${t.chapterName}` : (t.subjectName || '');
-      const guidance = t.expText || (t.statusGroup === 'mastered' ? 'Concept thoroughly mastered' : t.statusGroup === 'practicing' ? 'Needs 1-2 more practice sets for mastery' : 'High priority revision & practice needed');
-      const isRed = t.statusGroup !== 'mastered' && t.statusGroup !== 'practicing';
+      const guidance = t.expText || (
+        t.statusGroup === 'mastered' ? 'Concept thoroughly mastered'
+        : t.statusGroup === 'practiceReady' ? 'Practice quota met — awaiting exam verification (≥80%)'
+        : t.statusGroup === 'practicing' ? 'Needs 1-2 more practice sets for mastery'
+        : 'High priority revision & practice needed'
+      );
+      const isRed = t.statusGroup === 'needsAttention';
       const effectiveRowBg = isRed ? '#fee2e2' : rowBg;
       const borderStyle = isRed ? 'border-bottom: 1px solid #fca5a5; border-left: 5px solid #ef4444;' : 'border-bottom: 1px solid #e2e8f0;';
 
@@ -1739,16 +1749,19 @@ export async function exportStudentPracticeCardImage(params: StudentPracticeCard
         </div>
         <ul style="margin: 0; padding-left: 20px; color: #1e293b; font-size: 13.5px; line-height: 1.8; font-weight: 600; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans Devanagari', 'Mangal', sans-serif;">
           <li style="margin-bottom: 8px;">
-            <strong style="color: #0f172a;">📌 एकूण नेमून दिलेले अभ्यासक्रम घटक (${totalAssigned} Topics):</strong> वर्गात शिकवून पूर्ण झालेले व सरावासाठी दिलेले एकूण घटक = 🟢 पूर्ण प्रभुत्व + 🟡 सराव सुरू + 🔴 लक्ष द्यावे.
+            <strong style="color: #0f172a;">📌 एकूण नेमून दिलेले अभ्यासक्रम घटक (${totalAssigned} Topics):</strong> वर्गात शिकवून पूर्ण झालेले व सरावासाठी दिलेले एकूण घटक = 🟢 पूर्ण प्रभुत्व + 🔵 सराव पूर्ण + 🟡 सराव सुरू + 🔴 लक्ष द्यावे.
           </li>
           <li style="margin-bottom: 8px;">
-            <strong style="color: #14532d;">🟢 Mastered (${masteredCount} घटक):</strong> विद्यार्थ्याने या संकल्पनांवर <strong>≥ ९०% अचूकता</strong> संपादन केली असून तयारी उत्कृष्ट आहे.
+            <strong style="color: #14532d;">🟢 Mastered (${masteredCount} घटक • ${masteredPct}%):</strong> विद्यार्थ्याने सराव व परीक्षेत <strong>≥ ८०% अचूकता</strong> मिळवून पूर्ण प्रभुत्व सिद्ध केले आहे.
           </li>
           <li style="margin-bottom: 8px;">
-            <strong style="color: #92400e;">🟡 In Progress (${practicingCount} घटक):</strong> या घटकांचा सराव चालू असून अचूकता ५०% ते ८९% दरम्यान आहे. अजून २ सराव सेट्स सोडवून ९०%+ पातळी गाठणे आवश्यक आहे.
+            <strong style="color: #1e3a8a;">🔵 Ready (${practiceReadyCount} घटक • ${practiceReadyPct}%):</strong> सराव कोटा पूर्ण झाला असून परीक्षेद्वारे पडताळणी (≥ ८०%) प्रतीक्षेत आहे.
           </li>
           <li style="margin-bottom: 8px;">
-            <strong style="color: #991b1b;">🔴 Needs Attention / Unattempted (${needsAttentionCount} घटक):</strong> या घटकांत अचूकता ५०% पेक्षा कमी आहे किंवा अद्याप सराव सुरू केलेला नाही. हे घटक प्राधान्याने सोडवून घेणे अनिवार्य आहे.
+            <strong style="color: #92400e;">🟡 In Progress (${practicingCount} घटक • ${practicingPct}%):</strong> या घटकांचा सराव चालू असून अचूकता ५०% ते ८९% दरम्यान आहे. अजून सराव सेट्स सोडवणे आवश्यक आहे.
+          </li>
+          <li style="margin-bottom: 8px;">
+            <strong style="color: #991b1b;">🔴 Needs Attention / Unattempted (${needsAttentionCount} घटक • ${needsAttentionPct}%):</strong> या घटकांत अचूकता ५०% पेक्षा कमी आहे किंवा अद्याप सराव सुरू केलेला नाही. हे घटक प्राधान्याने सोडवून घेणे अनिवार्य आहे.
           </li>
           <li>
             <strong style="color: #0369a1;">📌 पालकांसाठी कृती कार्यक्रम:</strong> दररोज घरी किमान २ ते ३ सराव सेट्स सोडवून सर्व 🟡 व 🔴 घटक 🟢 मध्ये आणल्यास बोर्ड परीक्षेत निश्चितच ९०%+ गुण मिळतील.
