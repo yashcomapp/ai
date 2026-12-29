@@ -323,7 +323,7 @@ export const SQBadgeRing: React.FC<{ score: number | null }> = React.memo(({ sco
 
   return (
     <span
-      title={tier ? `Student Quotient (SQ): ${val}/100 — ${tier.label}` : 'Student Quotient (SQ)'}
+      title={tier ? `Student Quotient (SQ): ${val}% — ${tier.label}` : 'Student Quotient (SQ)'}
       style={{
         display: 'inline-flex',
         alignItems: 'center',
@@ -350,8 +350,8 @@ export const SQBadgeRing: React.FC<{ score: number | null }> = React.memo(({ sco
           strokeLinecap="round"
           transform="rotate(-90 17 17)"
         />
-        <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill="#d6dde8" fontSize="11" fontWeight="600">
-          {hasScore ? val : '—'}
+        <text x="50%" y="50%" dominantBaseline="central" textAnchor="middle" fill="#d6dde8" fontSize="10" fontWeight="600">
+          {hasScore ? `${val}%` : '—'}
         </text>
       </svg>
       <span style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.1 }}>

@@ -753,10 +753,11 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                             style={{ background: 'rgba(74, 142, 194, 0.11)', borderColor: 'rgba(74, 142, 194, 0.22)' }}
                           >
                             <div className="yc-bento-stat-value" style={{ color: '#cfe0ee' }}>
-                              {totalAssignedTopics > 0 ? `${completedTopicsCount}/${totalAssignedTopics}` : `${completedPct}%`}
+                              {completedPct}%
                             </div>
                             <div className="yc-bento-stat-label" style={{ color: '#8fb0ca' }}>
-                              Topics completed
+                              {totalAssignedTopics > 0 ? `Ready (${completedTopicsCount}/${totalAssignedTopics})` : 'Topics ready'}
+                              {(profile as any)?.practiceEffort?.studentLabel ? ` · ${(profile as any).practiceEffort.studentLabel}` : ''}
                             </div>
                           </div>
                         </div>

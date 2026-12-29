@@ -766,6 +766,7 @@ export async function getDashboardData(uid: string, userData: any, rangeDays: nu
       practicesCompletedCount: isLimited ? 0 : unifiedMetrics.practicesCompletedCount,
       totalTopicsCount: isLimited ? 0 : unifiedMetrics.totalTopicsCount,
       effortsPercent: isLimited ? 0 : unifiedMetrics.effortsPercent,
+      practiceEffort: isLimited ? null : unifiedMetrics.practiceEffort,
       totalQuestionsPracticed: isLimited ? 0 : unifiedMetrics.totalQuestionsPracticed,
       practiceAvgScore: isLimited ? 0 : unifiedMetrics.practiceAvg,
       integrityScore: unifiedMetrics.integrityScore,

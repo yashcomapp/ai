@@ -853,6 +853,7 @@ export async function getParentDashboardData(
       averageRetention: unifiedMetrics.averageRetention,
       srsDueTopicsCount: srsDueTopicsList.length,
       effortsPercent: unifiedMetrics.effortsPercent, // Unified efforts percentage
+      practiceEffort: unifiedMetrics.practiceEffort, // Unified SSOT Self-Starter / Needs Push / Careless
       totalSessions: unifiedMetrics.examCount + unifiedMetrics.practicesCompletedCount,
       practicesCompletedCount: unifiedMetrics.practicesCompletedCount,
       totalTopicsCount: unifiedMetrics.totalTopicsCount,

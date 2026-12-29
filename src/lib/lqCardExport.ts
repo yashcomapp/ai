@@ -263,7 +263,7 @@ export async function exportStudentLqCardImage(params: StudentLqCardExportParams
             Composite Academic Score
           </div>
           <div style="font-size: 54px; font-weight: 900; color: ${scoreColor}; line-height: 1; letter-spacing: -1.5px;">
-            ${overallQuotient}<span style="font-size: 22px; color: #64748b; font-weight: 700;">/100</span>
+            ${overallQuotient}<span style="font-size: 22px; color: #64748b; font-weight: 700;">%</span>
           </div>
           <div style="margin-top: 10px; display: inline-block;">
             ${getScoreChip(overallQuotient, true)}
@@ -822,7 +822,7 @@ export async function exportBatchLqCardImage(params: BatchLqCardExportParams): P
           <tr style="background: #0f172a; color: #ffffff; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.6px; height: 42px;">
             ${hasField('rank') ? '<th style="padding: 10px 10px; text-align: center; width: 60px;">Rank</th>' : ''}
             <th style="padding: 10px 14px; text-align: left;">Student Name</th>
-            ${hasField('lqScore') ? '<th style="padding: 10px 10px; text-align: center; width: 100px;">LQ Score</th>' : ''}
+            ${hasField('lqScore') ? '<th style="padding: 10px 10px; text-align: center; width: 100px;">SQ Score</th>' : ''}
             ${hasField('examAvg') ? '<th style="padding: 10px 10px; text-align: center; width: 95px;">Exam Avg</th>' : ''}
             ${hasField('mastery') ? '<th style="padding: 10px 10px; text-align: center; width: 95px;">Mastery</th>' : ''}
             ${hasField('efforts') ? '<th style="padding: 10px 10px; text-align: center; width: 95px;">Efforts</th>' : ''}

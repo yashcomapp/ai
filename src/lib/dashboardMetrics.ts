@@ -885,6 +885,7 @@ export interface UnifiedMetricsResult {
   practicesCompletedCount: number;
   totalTopicsCount: number;
   totalQuestionsPracticed: number;
+  practiceEffort: PracticeEffortProfile;
 
   // 4. Integrity
   integrityScore: number;
@@ -1050,6 +1051,18 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
     ? coveragePercent
     : 0;
 
+  const rushedCount = practiceReviews.reduce((count, pr: any) => {
+    if (pr && (pr.isSolvedTooFast === true || pr.pacing === 'rushed')) {
+      return count + 1;
+    }
+    return count;
+  }, 0);
+  const practiceEffort = getPracticeEffortProfile({
+    effortsPercent,
+    rushedCount,
+    avgAccuracy: practicesCompletedCount > 0 ? practiceAvg : null,
+  });
+
   return {
     averageMarks,
     examCount,
@@ -1074,6 +1087,7 @@ export function calculateUnifiedMetrics(input: UnifiedMetricsInput): UnifiedMetr
     practicesCompletedCount,
     totalTopicsCount: safeTotalTopics,
     totalQuestionsPracticed,
+    practiceEffort,
     integrityScore: Math.min(100, Math.max(0, Math.round(integrityScore))),
     classifiedTopics: classified
   };

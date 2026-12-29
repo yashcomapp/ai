@@ -48,6 +48,8 @@ export const ParentGlanceCard = React.memo(function ParentGlanceCard({
   const lqScore = snapshot ? Math.round(snapshot.lqScore ?? snapshot.overallMastery ?? 0) : 0;
   const retentionScore = snapshot?.averageRetention ?? data?.srsStats?.retentionScore ?? 0;
   const effortsScore = snapshot ? Math.round(snapshot.effortsPercent ?? 0) : 0;
+  const effortProfile = snapshot?.practiceEffort || null;
+  const effortColor = effortProfile?.color || 'var(--warning)';
 
   return (
     <div className="card card-blue" style={{
@@ -117,16 +119,20 @@ export const ParentGlanceCard = React.memo(function ParentGlanceCard({
           </div>
         </div>
 
-        {/* Stat 3: Efforts % */}
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', justifyContent: 'center', gap: '2px', background: 'var(--surface-2)', padding: '8px 4px', borderRadius: '10px', border: '1px solid var(--border)', boxShadow: 'var(--shadow-sm)' }}>
-          <div style={{ fontSize: '1.55rem', fontWeight: 800, color: 'var(--warning)', lineHeight: 1 }}>
+        {/* Stat 3: Practice Effort % + SSOT Sincerity Badge */}
+        <div
+          title={effortProfile?.parentHint || ''}
+          style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', justifyContent: 'center', gap: '2px', background: 'var(--surface-2)', padding: '8px 4px', borderRadius: '10px', border: `1px solid ${effortProfile ? `${effortProfile.color}55` : 'var(--border)'}`, boxShadow: 'var(--shadow-sm)' }}
+        >
+          <div style={{ fontSize: '1.55rem', fontWeight: 800, color: effortColor, lineHeight: 1 }}>
             {effortsScore}%
           </div>
           <div style={{ fontSize: '11px', color: 'var(--text)', fontWeight: 800 }}>
-            Efforts %
+            Practice Effort
           </div>
-          <div style={{ fontSize: '9.5px', color: 'var(--text-muted)', fontWeight: 600 }}>
-            प्रयास दर
+          <div style={{ fontSize: '9.5px', color: effortColor, fontWeight: 700 }}>
+            {effortProfile ? effortProfile.label : 'प्रयास दर'}
+            {effortProfile && effortProfile.rushedCount > 0 ? ` · ${effortProfile.rushedCount} rushed` : ''}
           </div>
         </div>
       </div>

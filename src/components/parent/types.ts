@@ -1,3 +1,5 @@
+import type { PracticeEffortProfile } from '@/lib/dashboardMetrics';
+
 export interface Child {
   studentCode: string;
   name: string;
@@ -68,6 +70,7 @@ export interface ParentDashboardData {
     averageRetention?: number;
     srsDueTopicsCount?: number;
     effortsPercent?: number;
+    practiceEffort?: PracticeEffortProfile | null;
     practicesCompletedCount?: number;
     totalTopicsCount?: number;
     totalQuestionsPracticed?: number;
