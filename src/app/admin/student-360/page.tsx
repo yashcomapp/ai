@@ -8,6 +8,7 @@ import { createTokenFetcher } from '@/lib/swrFetcher';
 import { PageHeaderBar } from '@/components/common/PageShell';
 import ExamRegisterView, { ExamRegisterData } from '@/components/ExamRegisterView';
 import { LearningTabControls } from '@/components/learning';
+import { exportStudent360WhatsAppCard } from '@/lib/student360CardExport';
 
 interface Student360Payload {
   generatedAtIST: string;
@@ -106,20 +107,6 @@ interface FeedbackHistoryPayload {
   }>;
 }
 
-function drawRoundedRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
 function Student360Content() {
   const { user, firebaseUser, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -193,197 +180,67 @@ function Student360Content() {
   );
   const totalFeedbackCount = feedbackNotes.length + checkIns.length;
 
+  const masterySubjects = useMemo(() => {
+    const list = s360?.mastery?.topics || [];
+    const map = new Map<string, { subject: string; total: number; mastered: number; ready: number; masterySum: number }>();
+    for (const t of list) {
+      const key = String(t.subjectName || 'General').trim() || 'General';
+      const entry = map.get(key) || { subject: key, total: 0, mastered: 0, ready: 0, masterySum: 0 };
+      entry.total += 1;
+      entry.masterySum += Number(t.mastery || 0);
+      if (t.state === 'mastered') entry.mastered += 1;
+      else if (t.state === 'practiceReady') entry.ready += 1;
+      map.set(key, entry);
+    }
+    return Array.from(map.values())
+      .map((s) => ({
+        subject: s.subject,
+        total: s.total,
+        mastered: s.mastered,
+        ready: s.ready,
+        masteryPct: s.total > 0 ? Math.round(s.masterySum / s.total) : 0,
+      }))
+      .sort((a, b) => a.subject.localeCompare(b.subject));
+  }, [s360?.mastery?.topics]);
+
   const handleExportWhatsAppCard = async () => {
     if (!s360) return;
     setExportingWa(true);
     try {
-      const W = 1080;
-      const subjRows = subjectSummary.slice(0, 6);
+      const present = examData?.summary?.present ?? 0;
+      const absent = examData?.summary?.absent ?? 0;
+      const total = examData?.summary?.total ?? (present + absent);
+      const absentPercentage = total > 0 ? Math.round((absent / total) * 100) : 0;
       const latestNote = feedbackNotes[0]?.note || feedbackNotes[0]?.message || checkIns[0]?.note || '';
-      const H = 640 + subjRows.length * 52 + (latestNote ? 105 : 0);
-
-      const canvas = document.createElement('canvas');
-      canvas.width = W;
-      canvas.height = H;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Canvas not supported');
-
-      // Matte Obsidian dark background
-      ctx.fillStyle = '#0e1116';
-      ctx.fillRect(0, 0, W, H);
-
-      // Header Banner
-      const grad = ctx.createLinearGradient(0, 0, W, 140);
-      grad.addColorStop(0, '#1e2c44');
-      grad.addColorStop(1, '#162030');
-      drawRoundedRect(ctx, 36, 32, W - 72, 128, 22);
-      ctx.fillStyle = grad;
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(125, 165, 196, 0.25)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-
-      ctx.fillStyle = '#9bb0c9';
-      ctx.font = '700 17px system-ui, -apple-system, sans-serif';
-      ctx.fillText('YASHCOM LEARNING OS  •  STUDENT 360° REPORT', 68, 70);
-
-      ctx.fillStyle = '#f1f5f9';
-      ctx.font = '700 36px system-ui, -apple-system, sans-serif';
-      const sqText = s360.sq ? `SQ: ${Math.round(s360.sq.total)}%` : '';
-      const pqText = s360.pq ? `PQ: ${Math.round(s360.pq.total)}%` : '';
-      const badgeSuffix = [sqText, pqText].filter(Boolean).join('  •  ');
-      ctx.fillText(badgeSuffix ? `${s360.student.name}   (${badgeSuffix})` : s360.student.name, 68, 114);
-
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 18px system-ui, -apple-system, sans-serif';
-      ctx.fillText(`${s360.student.batchName}  •  ${s360.generatedAtIST}`, 68, 142);
-
-      // 4 KPI Cards (standardized % scale everywhere)
-      const examAvg = examData?.summary?.present ? `${examData.summary.averagePercentage}%` : '—';
-      const examSub = examData ? `${examData.summary.present}/${examData.summary.total} present • ${examData.summary.absent} absent` : '—';
-      const readyMastered = s360.mastery.masteryReadyCount ?? s360.mastery.masteredCount;
-      const readyPct = s360.mastery.masteryReadyPct ?? s360.mastery.averageMastery;
-      const masteryVal = s360.mastery.totalTopics > 0 ? `${s360.mastery.averageMastery}%` : '—';
-      const masterySub = `${readyMastered}/${s360.mastery.totalTopics} Ready/Mastered`;
-      const effortVal = s360.practiceEffort ? `${s360.practiceEffort.effortsPercent}%` : '—';
-      const effortSub = s360.practiceEffort
-        ? `${s360.practiceEffort.label}${s360.practiceEffort.rushedCount > 0 ? ` • ${s360.practiceEffort.rushedCount} rushed` : ''}`
-        : '—';
-      const attVal = s360.attendance.summary.totalDays > 0 ? `${s360.attendance.summary.attendancePercentage}%` : '—';
-      const attSub = `${s360.attendance.summary.presentDays}P • ${s360.attendance.summary.absentDays}A • ${s360.attendance.summary.leaveDays}L`;
-
-      const kpis = [
-        { label: 'EXAM AVG', value: examAvg, sub: examSub, bg: '#162536', border: 'rgba(125,165,196,0.3)', color: '#d2dce8' },
-        { label: 'TOPIC MASTERY', value: masteryVal, sub: masterySub, bg: '#1f1c2e', border: 'rgba(154,134,186,0.3)', color: '#d2cde0' },
-        { label: 'PRACTICE EFFORT', value: effortVal, sub: effortSub, bg: '#2b201c', border: 'rgba(196,126,110,0.3)', color: s360.practiceEffort?.color || '#dfd0cb' },
-        { label: 'ATTENDANCE', value: attVal, sub: attSub, bg: '#14261e', border: 'rgba(95,160,123,0.3)', color: '#cddbd2' },
-      ];
-
-      const cardW = (W - 72 - 3 * 16) / 4;
-      kpis.forEach((k, i) => {
-        const cx = 36 + i * (cardW + 16);
-        const cy = 186;
-        drawRoundedRect(ctx, cx, cy, cardW, 134, 18);
-        ctx.fillStyle = k.bg;
-        ctx.fill();
-        ctx.strokeStyle = k.border;
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '700 13px system-ui, -apple-system, sans-serif';
-        ctx.fillText(k.label, cx + 18, cy + 32);
-
-        ctx.fillStyle = k.color;
-        ctx.font = '700 42px system-ui, -apple-system, sans-serif';
-        ctx.fillText(k.value, cx + 18, cy + 84);
-
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '600 13px system-ui, -apple-system, sans-serif';
-        ctx.fillText(k.sub, cx + 18, cy + 114);
+      const { copied, fileName } = await exportStudent360WhatsAppCard({
+        studentName: s360.student.name,
+        batchName: s360.student.batchName,
+        generatedAtIST: s360.generatedAtIST,
+        sq: s360.sq || null,
+        pq: s360.pq || null,
+        practiceEffort: s360.practiceEffort || null,
+        exams: {
+          present,
+          absent,
+          total,
+          averagePercentage: examData?.summary?.averagePercentage ?? 0,
+          absentPercentage,
+          subjects: subjectSummary,
+        },
+        mastery: {
+          lqScore: s360.mastery.averageMastery,
+          totalTopics: s360.mastery.totalTopics,
+          masteredCount: s360.mastery.masteredCount,
+          readyCount: s360.mastery.readyCount ?? 0,
+          practicingCount: s360.mastery.practicingCount,
+          needsAttentionCount: s360.mastery.needsAttentionCount,
+          subjects: masterySubjects,
+        },
+        attendance: s360.attendance.summary,
+        feedbackCount: totalFeedbackCount,
+        latestFeedbackNote: latestNote,
       });
-
-      // Topic Mastery Strip
-      let y = 352;
-      drawRoundedRect(ctx, 36, y, W - 72, 92, 18);
-      ctx.fillStyle = '#151921';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-      ctx.stroke();
-
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '700 14px system-ui, -apple-system, sans-serif';
-      ctx.fillText('TOPIC MASTERY BREAKDOWN', 60, y + 30);
-
-      const mItems = [
-        { label: `🟢 Mastered: ${s360.mastery.masteredCount}`, color: '#5fa07b' },
-        { label: `🔵 Ready: ${s360.mastery.readyCount ?? 0}`, color: '#4a8ec2' },
-        { label: `🟡 Practicing: ${s360.mastery.practicingCount}`, color: '#c29b57' },
-        { label: `🔴 Focus: ${s360.mastery.needsAttentionCount}`, color: '#c47e6e' },
-      ];
-      mItems.forEach((m, i) => {
-        ctx.fillStyle = m.color;
-        ctx.font = '700 20px system-ui, -apple-system, sans-serif';
-        ctx.fillText(m.label, 60 + i * 245, y + 68);
-      });
-      y += 116;
-
-      // Subject-wise Exams
-      if (subjRows.length > 0) {
-        drawRoundedRect(ctx, 36, y, W - 72, 62 + subjRows.length * 48, 18);
-        ctx.fillStyle = '#151921';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-        ctx.stroke();
-
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '700 14px system-ui, -apple-system, sans-serif';
-        ctx.fillText('SUBJECT-WISE EXAM PERFORMANCE', 60, y + 32);
-
-        subjRows.forEach((s, i) => {
-          const ry = y + 72 + i * 48;
-          ctx.fillStyle = '#e2e8f0';
-          ctx.font = '600 19px system-ui, -apple-system, sans-serif';
-          ctx.fillText(s.subject.slice(0, 38), 60, ry);
-
-          ctx.fillStyle = '#94a3b8';
-          ctx.font = '600 16px system-ui, -apple-system, sans-serif';
-          ctx.fillText(`${s.present}/${s.total} present${s.absent > 0 ? `  •  ${s.absent} absent` : ''}`, 560, ry);
-
-          ctx.fillStyle = s.present === 0 ? '#64748b' : s.avgPct >= 75 ? '#5fa07b' : s.avgPct >= 50 ? '#c29b57' : '#c47e6e';
-          ctx.font = '700 22px system-ui, -apple-system, sans-serif';
-          ctx.textAlign = 'right';
-          ctx.fillText(s.present > 0 ? `${s.avgPct}%` : '—', W - 64, ry);
-          ctx.textAlign = 'left';
-        });
-        y += 84 + subjRows.length * 48;
-      }
-
-      // Latest Live Class Feedback snippet
-      if (latestNote) {
-        drawRoundedRect(ctx, 36, y, W - 72, 86, 18);
-        ctx.fillStyle = '#151921';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-        ctx.stroke();
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = '700 13px system-ui, -apple-system, sans-serif';
-        ctx.fillText('LATEST CLASS FEEDBACK', 60, y + 28);
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = '500 18px system-ui, -apple-system, sans-serif';
-        const snippet = latestNote.length > 92 ? `${latestNote.slice(0, 92)}…` : latestNote;
-        ctx.fillText(snippet, 60, y + 60);
-      }
-
-      // Footer
-      ctx.fillStyle = '#64748b';
-      ctx.font = '600 14px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('Generated by YASHCOM Learning OS  •  Student 360° Parent Report', W / 2, H - 22);
-      ctx.textAlign = 'left';
-
-      const blob: Blob = await new Promise((resolve, reject) =>
-        canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('Blob export failed'))), 'image/png')
-      );
-
-      let copied = false;
-      try {
-        if (navigator.clipboard && typeof (window as any).ClipboardItem !== 'undefined') {
-          await navigator.clipboard.write([new (window as any).ClipboardItem({ 'image/png': blob })]);
-          copied = true;
-        }
-      } catch {}
-
-      const safeName = s360.student.name.replace(/[^a-zA-Z0-9_-]/g, '_');
-      const fileName = `Student360_${safeName}_${s360.generatedAtIST}.png`;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-
-      showToast(copied ? 'WhatsApp card copied! Paste (Ctrl+V) in WhatsApp.' : `Downloaded ${fileName}`);
+      showToast(copied ? 'WhatsApp card copied! Paste (Ctrl+V) in WhatsApp.' : 'Downloaded ' + fileName);
     } catch (e: any) {
       showToast(e?.message || 'Failed to export WhatsApp card', 'err');
     } finally {
