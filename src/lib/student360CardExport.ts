@@ -58,6 +58,10 @@ export interface Student360CardInput {
   };
   feedbackCount: number;
   latestFeedbackNote: string;
+  /** Optional pre-filled message for native mobile Share Sheet / WhatsApp caption */
+  shareText?: string;
+  /** Optional wa.me URL to auto-open on desktop after copying the PNG to clipboard */
+  openParentWaUrl?: string | null;
 }
 
 function buildRingSvg(pct: number, fg: string, track: string, textColor: string, size = 54): string {
@@ -90,7 +94,9 @@ function getLightScorePalette(scorePct: number) {
   return { bg: '#fef2f2', fg: '#dc2626', tr: '#fee2e2', bd: '#fca5a5', tx: '#7f1d1d', sub: '#b91c1c' };
 }
 
-export async function exportStudent360WhatsAppCard(input: Student360CardInput): Promise<{ copied: boolean; fileName: string }> {
+export async function exportStudent360WhatsAppCard(
+  input: Student360CardInput
+): Promise<{ copied: boolean; shared: boolean; openedWa: boolean; fileName: string }> {
   const html2canvas = await loadHtml2Canvas();
   if (!html2canvas) {
     throw new Error('Could not initialize image generator.');
@@ -411,6 +417,10 @@ export async function exportStudent360WhatsAppCard(input: Student360CardInput): 
       canvas.toBlob((b: Blob | null) => (b ? resolve(b) : reject(new Error('PNG export failed'))), 'image/png')
     );
 
+    const safeName = input.studentName.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const fileName = `Student360_${safeName}_${input.generatedAtIST}.png`;
+
+    // Always copy PNG to clipboard on desktop so Ctrl+V pastes the image directly in WhatsApp Web
     let copied = false;
     try {
       if (navigator.clipboard && typeof (window as any).ClipboardItem !== 'undefined') {
@@ -419,16 +429,46 @@ export async function exportStudent360WhatsAppCard(input: Student360CardInput): 
       }
     } catch {}
 
-    const safeName = input.studentName.replace(/[^a-zA-Z0-9_-]/g, '_');
-    const fileName = `Student360_${safeName}_${input.generatedAtIST}.png`;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = fileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    // Mobile/Tablet: use native Web Share API with the PNG file attached (opens WhatsApp directly with image!)
+    let shared = false;
+    try {
+      const pngFile = new File([blob], fileName, { type: 'image/png' });
+      const nav = navigator as any;
+      if (typeof nav.share === 'function' && typeof nav.canShare === 'function' && nav.canShare({ files: [pngFile] })) {
+        await nav.share({
+          files: [pngFile],
+          title: `Student 360° Report — ${input.studentName}`,
+          text: input.shareText || `Student 360° Report for ${input.studentName}`,
+        });
+        shared = true;
+      }
+    } catch (shareErr: any) {
+      // User dismissed share sheet — do not treat as fatal error
+      if (shareErr?.name === 'AbortError') {
+        return { copied, shared: false, openedWa: false, fileName };
+      }
+    }
 
-    return { copied, fileName };
+    // Download PNG backup if not shared via native sheet
+    if (!shared) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileName;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    // Desktop: auto-open the parent's WhatsApp Web chat right after copying the PNG
+    let openedWa = false;
+    if (!shared && input.openParentWaUrl) {
+      try {
+        const win = window.open(input.openParentWaUrl, '_blank', 'noopener,noreferrer');
+        openedWa = Boolean(win);
+      } catch {}
+    }
+
+    return { copied, shared, openedWa, fileName };
   } finally {
     document.body.removeChild(container);
   }

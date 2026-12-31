@@ -141,6 +141,21 @@ export default function ParentWhatsAppLoopModal({
       const checkIns = fbData?.checkInsByDate ? Object.values(fbData.checkInsByDate) as any[] : [];
       const latestNote = notes[0]?.note || notes[0]?.message || checkIns[0]?.note || '';
 
+      const parentPhone = String(s360.student.parentPhone || '').trim();
+      const message = [
+        `📊 *Student 360° Report / समग्र प्रगती अहवाल*`,
+        `*${s360.student.name}* (${s360.student.batchName})`,
+        s360.sq ? `• *SQ:* ${Math.round(s360.sq.total)}%` : '',
+        s360.pq ? `• *PQ:* ${Math.round(s360.pq.total)}%` : '',
+        `• *Exams:* ${examData?.summary?.averagePercentage ?? 0}% (${present}P / ${absent}A · ${absentPercentage}% absent)`,
+        `• *Topic Mastery:* ${s360.mastery.averageMastery}% (${(s360.mastery.masteredCount + (s360.mastery.readyCount ?? 0))}/${s360.mastery.totalTopics} ready/mastered)`,
+        s360.practiceEffort ? `• *Practice Effort:* ${s360.practiceEffort.effortsPercent}% (${s360.practiceEffort.label})` : '',
+        `• *Attendance:* ${s360.attendance.summary.attendancePercentage}%`,
+        '',
+        'प्रिय पालक, सविस्तर प्रगती कार्ड सोबत जोडले आहे. — *YASHCOM Foundation*',
+      ].filter(Boolean).join('\n');
+      const waUrl = buildParentWaUrl(parentPhone, message);
+
       const { copied, fileName } = await exportStudent360WhatsAppCard({
         studentName: s360.student.name,
         batchName: s360.student.batchName,
@@ -168,27 +183,15 @@ export default function ParentWhatsAppLoopModal({
         attendance: s360.attendance.summary,
         feedbackCount: notes.length + checkIns.length,
         latestFeedbackNote: latestNote,
+        shareText: message,
+        openParentWaUrl: waUrl,
       });
-
-      const parentPhone = String(s360.student.parentPhone || '').trim();
-      const message = [
-        `📊 *Student 360° Report / समग्र प्रगती अहवाल*`,
-        `*${s360.student.name}* (${s360.student.batchName})`,
-        s360.sq ? `• *SQ:* ${Math.round(s360.sq.total)}%` : '',
-        s360.pq ? `• *PQ:* ${Math.round(s360.pq.total)}%` : '',
-        `• *Exams:* ${examData?.summary?.averagePercentage ?? 0}% (${present}P / ${absent}A · ${absentPercentage}% absent)`,
-        `• *Topic Mastery:* ${s360.mastery.averageMastery}% (${(s360.mastery.masteredCount + (s360.mastery.readyCount ?? 0))}/${s360.mastery.totalTopics} ready/mastered)`,
-        s360.practiceEffort ? `• *Practice Effort:* ${s360.practiceEffort.effortsPercent}% (${s360.practiceEffort.label})` : '',
-        `• *Attendance:* ${s360.attendance.summary.attendancePercentage}%`,
-        '',
-        'प्रिय पालक, सविस्तर प्रगती कार्ड सोबत जोडले आहे. — *YASHCOM Foundation*',
-      ].filter(Boolean).join('\n');
 
       setPrepared({
         studentName: s360.student.name,
         batchName: s360.student.batchName,
         parentPhone,
-        waUrl: buildParentWaUrl(parentPhone, message),
+        waUrl,
         copied,
         fileName,
         sqPct: s360.sq ? Math.round(s360.sq.total) : null,

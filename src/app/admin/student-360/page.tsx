@@ -229,7 +229,9 @@ function Student360Content() {
       const total = examData?.summary?.total ?? (present + absent);
       const absentPercentage = total > 0 ? Math.round((absent / total) * 100) : 0;
       const latestNote = feedbackNotes[0]?.note || feedbackNotes[0]?.message || checkIns[0]?.note || '';
-      const { copied, fileName } = await exportStudent360WhatsAppCard({
+      const parentMessage = buildShareText(true);
+      const waTarget = buildWhatsAppUrl(s360.student.parentPhone, parentMessage);
+      const { copied, shared, openedWa, fileName } = await exportStudent360WhatsAppCard({
         studentName: s360.student.name,
         batchName: s360.student.batchName,
         generatedAtIST: s360.generatedAtIST,
@@ -256,8 +258,16 @@ function Student360Content() {
         attendance: s360.attendance.summary,
         feedbackCount: totalFeedbackCount,
         latestFeedbackNote: latestNote,
+        shareText: parentMessage,
+        openParentWaUrl: waTarget,
       });
-      showToast(copied ? 'WhatsApp card copied! Paste (Ctrl+V) in WhatsApp.' : 'Downloaded ' + fileName);
+      if (shared) {
+        showToast('Opened share sheet with PNG image attached!');
+      } else if (openedWa) {
+        showToast(copied ? 'WhatsApp opened & PNG copied — press Ctrl+V and Send!' : `WhatsApp opened! Attach ${fileName} and Send.`);
+      } else {
+        showToast(copied ? 'WhatsApp card copied! Paste (Ctrl+V) in WhatsApp.' : 'Downloaded ' + fileName);
+      }
     } catch (e: any) {
       showToast(e?.message || 'Failed to export WhatsApp card', 'err');
     } finally {
