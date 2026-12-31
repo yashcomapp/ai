@@ -909,11 +909,21 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                       let statusLabel = 'Needs Attention';
                                       let masteryBarColor = 'var(--danger)';
 
+                                      const exAcc = (topic as any).examAccuracy;
+                                      const exCorrect = Number((topic as any).examCorrect || 0);
+                                      const exTotal = Number((topic as any).examTotal || 0);
+                                      const isLowExamOverride = exTotal > 0 && typeof exAcc === 'number' && exAcc < MASTERY_THRESHOLDS.PRACTICING_MIN;
+
                                       if (isMasteredState) {
                                         statusBadgeColor = 'var(--success)';
                                         statusBadgeBg = 'rgba(16, 185, 129, 0.12)';
                                         statusLabel = isMeritGrace ? 'Mastered (Merit Grace)' : 'Mastered';
                                         masteryBarColor = 'var(--success)';
+                                      } else if (state === 'practiceReady') {
+                                        statusBadgeColor = '#4a8ec2';
+                                        statusBadgeBg = 'rgba(74, 142, 194, 0.14)';
+                                        statusLabel = 'Ready';
+                                        masteryBarColor = '#4a8ec2';
                                       } else if (state === 'practicing' || state === 'continuePractice' || state === 'revision') {
                                         statusBadgeColor = isSprintEligible ? '#8a76b8' : 'var(--warning)';
                                         statusBadgeBg = isSprintEligible ? 'rgba(139, 92, 246, 0.12)' : 'rgba(245, 158, 11, 0.12)';
@@ -922,7 +932,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                       } else {
                                         statusBadgeColor = 'var(--danger)';
                                         statusBadgeBg = 'rgba(239, 68, 68, 0.12)';
-                                        statusLabel = 'Needs Attention';
+                                        statusLabel = isLowExamOverride ? 'Focus (Exam <50%)' : 'Needs Attention';
                                         masteryBarColor = 'var(--danger)';
                                       }
 
@@ -931,7 +941,11 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                       let expText = '';
 
                                       if (state === 'needsAttention') {
-                                        if (isLimitReached) {
+                                        if (isLowExamOverride) {
+                                          expIcon = '📉';
+                                          expColor = 'var(--danger)';
+                                          expText = `Practice accuracy is ${mastery}%, but Proctored Exam score is ${exAcc}% (${exCorrect}/${exTotal} Qs — below 50%). Score ≥ 50% in a proctored exam to move to Practice, or ≥ 80% for Mastered.`;
+                                        } else if (isLimitReached) {
                                           expIcon = '🔒';
                                           expColor = 'var(--text-muted)';
                                           expText = `${practiceCount}/${maxPractices} practices done (${mastery}% accuracy). Quota reached. Consult teacher for further guidance.`;
@@ -1060,6 +1074,21 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                             </span>
                                             <span>•</span>
                                             <span>📊 {confidence}% Confidence ({attempts}/{reqMasteryQs} Qs)</span>
+                                            {exTotal > 0 && typeof exAcc === 'number' && (
+                                              <>
+                                                <span>•</span>
+                                                <span style={{
+                                                  fontWeight: 700,
+                                                  color: exAcc < MASTERY_THRESHOLDS.PRACTICING_MIN
+                                                    ? 'var(--danger)'
+                                                    : exAcc >= MASTERY_THRESHOLDS.EXAM_VERIFIED_MIN
+                                                      ? 'var(--success)'
+                                                      : 'var(--warning)'
+                                                }}>
+                                                  📝 Exam: {exAcc}% ({exCorrect}/{exTotal})
+                                                </span>
+                                              </>
+                                            )}
                                             <span>•</span>
                                             <span>🕒 {formatDateOrFallback(topic.lastAttempt, 'Never')}</span>
                                           </div>
@@ -1093,7 +1122,7 @@ export default function StudentLearning({ initialData }: { initialData?: Learnin
                                                 color: 'var(--text-muted)',
                                                 border: '1px solid var(--border-light)'
                                               }}>
-                                                🔒 Locked ({practiceCount}/2)
+                                                🔒 Locked ({practiceCount}/{maxPractices})
                                               </span>
                                             ) : (
                                               <button
