@@ -887,7 +887,7 @@ export default function StudentFluencyLabPage() {
         {/* Tap-to-Fill Chips Mode */}
         {currentQ.inputType === 'chips' && currentQ.slots && currentQ.chips && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: '10px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: '8px' }}>
               <span style={{ fontSize: '20px', fontWeight: 600, color: 'var(--text-muted)' }}>=</span>
               {currentQ.slots.map((sl, i) => {
                 const val = chipValues[i];
@@ -900,58 +900,114 @@ export default function StudentFluencyLabPage() {
                   ? activeTone.accent
                   : 'var(--border)';
                 return (
-                  <button
-                    key={sl.key}
-                    disabled={chipChecked}
-                    onClick={() => setActiveSlot(i)}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      padding: '8px 12px',
-                      borderRadius: '18px',
-                      border: `1.5px solid ${slotBorder}`,
-                      background: 'var(--bg)',
-                      color: 'var(--text-white)',
-                      cursor: chipChecked ? 'default' : 'pointer',
-                    }}
-                  >
-                    <span
+                  <React.Fragment key={sl.key}>
+                    {i > 0 && (
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '999px',
+                          background: 'rgba(255,255,255,0.06)',
+                          border: '1px solid rgba(255,255,255,0.09)',
+                          color: 'var(--text-secondary)',
+                          display: 'inline-grid',
+                          placeItems: 'center',
+                          fontSize: '16px',
+                          fontWeight: 700,
+                          flexShrink: 0,
+                        }}
+                      >
+                        +
+                      </span>
+                    )}
+                    <button
+                      disabled={chipChecked}
+                      onClick={() => setActiveSlot(i)}
                       style={{
-                        minWidth: '46px',
-                        height: '38px',
-                        borderRadius: '12px',
-                        background: 'var(--surface-2)',
-                        display: 'grid',
-                        placeItems: 'center',
-                        fontSize: '18px',
-                        fontWeight: 600,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '6px',
+                        padding: '8px 12px',
+                        borderRadius: '18px',
+                        border: `1.5px solid ${slotBorder}`,
+                        background: isActive ? activeTone.soft : 'var(--bg)',
+                        color: 'var(--text-white)',
+                        cursor: chipChecked ? 'default' : 'pointer',
                       }}
                     >
-                      {val === null ? '?' : val}
-                    </span>
-                    {sl.suffix && <span style={{ fontSize: '20px', fontWeight: 600 }}>{sl.suffix}</span>}
-                  </button>
+                      <span
+                        style={{
+                          minWidth: '48px',
+                          height: '40px',
+                          borderRadius: '12px',
+                          background: 'var(--surface-2)',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontSize: '18px',
+                          fontWeight: 600,
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
+                        {val === null ? '?' : val}
+                      </span>
+                      {sl.suffix && <span style={{ fontSize: '20px', fontWeight: 600 }}>{sl.suffix}</span>}
+                    </button>
+                  </React.Fragment>
                 );
               })}
             </div>
 
-            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px' }}>
+            {/* Live formatted expression preview so signs are crystal clear */}
+            <div style={{ textAlign: 'center', fontSize: '12px', color: 'var(--text-muted)' }}>
+              {chipValues.some((v) => v !== null) ? (
+                <>
+                  Expression:{' '}
+                  <strong style={{ color: 'var(--text-white)', fontSize: '13.5px' }}>
+                    {currentQ.slots
+                      .map((sl, i) => {
+                        const raw = chipValues[i];
+                        if (raw === null) return `?${sl.suffix}`;
+                        const cleaned = raw.replace('+', '');
+                        if (i === 0) return `${cleaned}${sl.suffix}`;
+                        return raw.startsWith('−') || raw.startsWith('-')
+                          ? `− ${raw.slice(1)}${sl.suffix}`
+                          : `+ ${cleaned}${sl.suffix}`;
+                      })
+                      .join(' ')}
+                  </strong>
+                </>
+              ) : (
+                'Pick a signed number chip (+ or −) for each term'
+              )}
+            </div>
+
+            {/* Balanced 3-column grid so zero orphan chip wraps onto a lone row */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                gap: '8px',
+                maxWidth: '340px',
+                width: '100%',
+                margin: '0 auto',
+              }}
+            >
               {currentQ.chips.map((ch) => (
                 <button
                   key={ch}
                   disabled={chipChecked || !optionsUnlocked}
                   onClick={() => handleChipTap(ch)}
                   style={{
-                    minWidth: '60px',
-                    minHeight: '46px',
-                    padding: '8px 15px',
-                    borderRadius: '999px',
-                    border: '1px solid var(--border)',
-                    background: 'var(--surface-2)',
-                    color: 'var(--text-white)',
-                    fontSize: '16px',
+                    minHeight: '48px',
+                    padding: '8px 12px',
+                    borderRadius: '14px',
+                    border: `1px solid ${activeTone.border}`,
+                    background: activeTone.soft,
+                    color: activeTone.text,
+                    fontSize: '17px',
                     fontWeight: 600,
+                    fontVariantNumeric: 'tabular-nums',
                     cursor: chipChecked || !optionsUnlocked ? 'default' : 'pointer',
                     opacity: chipChecked || !optionsUnlocked ? 0.5 : 1,
                   }}
@@ -962,12 +1018,12 @@ export default function StudentFluencyLabPage() {
             </div>
 
             {!chipChecked && (
-              <div style={{ display: 'flex', justifyContent: 'center' }}>
+              <div style={{ display: 'flex', justifyContent: 'center', paddingTop: '2px' }}>
                 <button
                   className="btn btn-primary"
                   disabled={chipValues.some((v) => v === null) || !optionsUnlocked}
                   onClick={handleCheckChips}
-                  style={{ padding: '10px 26px', fontWeight: 600 }}
+                  style={{ padding: '11px 28px', fontWeight: 600 }}
                 >
                   Check Answer
                 </button>

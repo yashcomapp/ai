@@ -421,7 +421,7 @@ function generatePercentages(rng: () => number, level: FluencyLevel, seed: strin
       rng,
       { label: String(ans) },
       [
-        { label: String(ans / 10), mistakeTag: 'Decimal place shifted left (off by 10×)' },
+        { label: String(Number((ans / 10).toFixed(2))), mistakeTag: 'Decimal place shifted left (off by 10×)' },
         { label: String(base - pct), mistakeTag: 'Subtracted the % number directly from the base' },
         { label: String(ans * 2), mistakeTag: 'Used double the percentage fraction' },
       ],
@@ -456,7 +456,7 @@ function generatePercentages(rng: () => number, level: FluencyLevel, seed: strin
       rng,
       { label: String(ans) },
       [
-        { label: String(ans / 10), mistakeTag: 'Decimal shift error (off by 10×)' },
+        { label: String(Number((ans / 10).toFixed(2))), mistakeTag: 'Decimal shift error (off by 10×)' },
         { label: String(base - pct), mistakeTag: 'Subtracted % directly from the number' },
         { label: String(tenPct), mistakeTag: 'Stopped at 10% instead of finishing the sum' },
       ],
@@ -570,12 +570,14 @@ function generateTerms(rng: () => number, level: FluencyLevel, seed: string): Fl
     const b = pick(rng, [1, 2, 3, 4, 5]);
     const c = pick(rng, [-6, -5, -4, -3, -2, 2, 3, 4, 5]);
     const xCoef = a + c;
+    if (xCoef === 0) return generateTerms(rng, level, seed);
     const xStr = fmtSigned(xCoef);
     const cStr = fmtSigned(b);
     const chipPool = Array.from(
-      new Set([xStr, fmtSigned(-xCoef), fmtSigned(a - c), cStr, fmtSigned(-b), fmtSigned(xCoef + 1)])
+      new Set([xStr, cStr, fmtSigned(-xCoef), fmtSigned(a - c), fmtSigned(-b), fmtSigned(xCoef + 1)])
     ).slice(0, 6);
 
+    const formattedAns = fmtLinear(xCoef, b);
     return {
       seed,
       skill: 'terms',
@@ -589,11 +591,11 @@ function generateTerms(rng: () => number, level: FluencyLevel, seed: string): Fl
         { key: 'c', suffix: '', correct: cStr },
       ],
       chips: shuffleWithRng(rng, chipPool),
-      correctLabel: `${xCoef}x ${cStr.replace('+', '+ ').replace('−', '− ')}`,
+      correctLabel: formattedAns,
       steps: [
         `Group x terms: ${a}x ${c < 0 ? '−' : '+'} ${Math.abs(c)}x = ${xCoef}x.`,
         `Constant term stays as ${cStr}.`,
-        `Simplified form: ${xCoef}x ${c < 0 && xCoef === 0 ? '' : (b >= 0 ? '+ ' + b : '− ' + Math.abs(b))}.`,
+        `Simplified form: ${formattedAns}.`,
       ],
     };
   }
