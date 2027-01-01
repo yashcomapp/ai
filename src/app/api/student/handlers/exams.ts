@@ -6,10 +6,32 @@ import { ExamRepository } from '@/repositories/exam.repository';
 import { ExamService, isAssignmentApplicableToStudent } from '@/services/exam.service';
 import { AttemptService } from '@/services/attempt.service';
 import { deriveTopicCodeFromQuestionCode, evaluateQuestionAnswer, isMultipleChoiceType, sanitizeQuestionsForStudent } from '@/lib/questionTypes';
-import { invalidateCache } from '@/lib/firebase/cache';
+import { getFromCache, setInCache, invalidateCache } from '@/lib/firebase/cache';
 import { refreshStudentCorePartial } from '@/lib/studentDb';
 import { ExamReviewService } from '@/services/examReview.service';
 import { parseDateInput, getMidnightIST } from '@/lib/dateUtils';
+
+async function getCachedExamBatchAssignments(
+  examIds: string[],
+  activeOnly: boolean = false
+): Promise<admin.firestore.QuerySnapshot> {
+  const uniqueIds = Array.from(new Set(examIds.filter(Boolean))).sort();
+  const cacheKey = `assignments_batches_exam_${activeOnly ? 'active' : 'all'}_${uniqueIds.join(',')}`;
+  const cached = getFromCache<admin.firestore.QuerySnapshot>(cacheKey);
+  if (cached) return cached;
+
+  let q: admin.firestore.Query = uniqueIds.length === 1
+    ? adminDb.collection('batchAssignments').where('examId', '==', uniqueIds[0])
+    : adminDb.collection('batchAssignments').where('examId', 'in', uniqueIds.slice(0, 30));
+
+  if (activeOnly) {
+    q = q.where('status', '==', 'active');
+  }
+
+  const snap = await q.get();
+  setInCache(cacheKey, snap, 2 * 60 * 1000);
+  return snap;
+}
 
 
 
@@ -160,10 +182,7 @@ export async function GET(req: NextRequest) {
     const studentBatchIds = caller.userData?.batchIds || (caller.userData?.batchId ? [caller.userData.batchId] : []);
 
     // Validate if student is assigned to this objective exam using canonical applicability check
-    const assignmentQuery = await adminDb.collection('batchAssignments')
-      .where('examId', '==', examId)
-      .where('status', '==', 'active')
-      .get();
+    const assignmentQuery = await getCachedExamBatchAssignments([examId], true);
 
     // Authoritative Duration SSOT: Assignment modal is the supreme authority
     const applicableAssignmentDoc = assignmentQuery.docs.find(doc => 
@@ -267,9 +286,7 @@ export async function GET(req: NextRequest) {
             
             let assignmentsSnap: admin.firestore.QuerySnapshot | null = null;
             try {
-              assignmentsSnap = await adminDb.collection('batchAssignments')
-                .where('examId', '==', examId)
-                .get();
+              assignmentsSnap = await getCachedExamBatchAssignments([examId], false);
             } catch (err: any) {
               console.warn('Pre-fetching assignments failed:', err.message);
             }
@@ -338,10 +355,7 @@ export async function GET(req: NextRequest) {
 
     // If no student assignment found, check batchAssignments
     if (!assignment) {
-      const baSnap = await adminDb.collection('batchAssignments')
-        .where('examId', '==', examId)
-        .where('status', '==', 'active')
-        .get();
+      const baSnap = await getCachedExamBatchAssignments([examId], true);
       
       // Canonical applicability check for active assignments
       const matched = baSnap.docs.find(doc => 
@@ -555,9 +569,7 @@ export async function POST(req: NextRequest) {
 
       let assignmentsSnap: admin.firestore.QuerySnapshot | null = null;
       try {
-        assignmentsSnap = await adminDb.collection('batchAssignments')
-          .where('examId', 'in', Array.from(new Set([examData.id || examId, examId])))
-          .get();
+        assignmentsSnap = await getCachedExamBatchAssignments([examData.id || examId, examId], false);
       } catch (err: any) {
         console.warn('Pre-fetching assignments failed:', err.message);
       }
@@ -650,9 +662,7 @@ export async function POST(req: NextRequest) {
     let assignmentsSnap: admin.firestore.QuerySnapshot | null = null;
     if (studentCode) {
       try {
-        assignmentsSnap = await adminDb.collection('batchAssignments')
-          .where('examId', 'in', Array.from(new Set([canonicalExamId, examId])))
-          .get();
+        assignmentsSnap = await getCachedExamBatchAssignments([canonicalExamId, examId], false);
       } catch (err: any) {
         console.warn('Pre-fetching assignments failed:', err.message);
       }
