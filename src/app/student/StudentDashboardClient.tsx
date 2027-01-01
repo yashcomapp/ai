@@ -790,35 +790,79 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                         </div>
                       )}
 
-                      {/* Maths Drill Lab Card (Isolated Foundation Fluency) */}
+                      {/* Maths Drill Lab Card — Prominently Highlighted Bento CTA */}
                       <div
                         onClick={() => { triggerNavStart(); router.push('/student/fluency-lab'); }}
                         style={{
-                          background: 'var(--surface)',
-                          border: '1px solid rgba(99, 102, 241, 0.32)',
-                          borderRadius: '18px',
-                          padding: '12px 14px',
-                          marginBottom: '10px',
+                          background: 'linear-gradient(135deg, #2a2438 0%, #1d2e47 55%, #1c2e28 100%)',
+                          border: '1.5px solid rgba(194, 155, 87, 0.45)',
+                          borderRadius: '22px',
+                          padding: '16px 16px',
+                          marginBottom: '12px',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           gap: '12px',
                           cursor: 'pointer',
+                          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
                         }}
                       >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
-                          <span style={{ fontSize: '20px', flexShrink: 0 }}>⚡</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
+                          <div
+                            style={{
+                              width: '44px',
+                              height: '44px',
+                              borderRadius: '14px',
+                              background: 'rgba(194, 155, 87, 0.18)',
+                              border: '1px solid rgba(194, 155, 87, 0.42)',
+                              display: 'grid',
+                              placeItems: 'center',
+                              fontSize: '20px',
+                              flexShrink: 0,
+                            }}
+                          >
+                            ⚡
+                          </div>
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-white)' }}>
-                              Maths Drill Lab
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: '15px', fontWeight: 700, color: '#e6ebf2', letterSpacing: '-0.02em' }}>
+                                Maths Drill Lab
+                              </span>
+                              <span
+                                style={{
+                                  fontSize: '9.5px',
+                                  fontWeight: 700,
+                                  letterSpacing: '0.06em',
+                                  textTransform: 'uppercase',
+                                  padding: '2px 7px',
+                                  borderRadius: '999px',
+                                  background: 'rgba(194, 155, 87, 0.22)',
+                                  border: '1px solid rgba(194, 155, 87, 0.45)',
+                                  color: '#e6c989',
+                                }}
+                              >
+                                New · Daily Sprint
+                              </span>
                             </div>
-                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px' }}>
-                              Fractions, %, Terms & Expansion · Zero typing
+                            <div style={{ fontSize: '12px', color: '#aeb9c9', marginTop: '3px' }}>
+                              Fractions, %, Terms &amp; Expansion · 10 Qs · Zero typing
                             </div>
                           </div>
                         </div>
-                        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent)', whiteSpace: 'nowrap', flexShrink: 0 }}>
-                          Practice →
+                        <span
+                          style={{
+                            padding: '8px 14px',
+                            borderRadius: '999px',
+                            background: 'rgba(194, 155, 87, 0.22)',
+                            border: '1px solid rgba(194, 155, 87, 0.5)',
+                            color: '#f0d8a0',
+                            fontSize: '12px',
+                            fontWeight: 700,
+                            whiteSpace: 'nowrap',
+                            flexShrink: 0,
+                          }}
+                        >
+                          Start ↗
                         </span>
                       </div>
 
