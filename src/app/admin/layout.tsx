@@ -54,6 +54,7 @@ const getAdminPageTitle = (pathname: string): string => {
   if (pathname.startsWith('/admin/reports/remediation')) return 'Topic Remediation Tracker';
   if (pathname.startsWith('/admin/reports/learning-quotient')) return 'Student Quotient (SQ)';
   if (pathname.startsWith('/admin/reports/daily-practice')) return 'Daily Practice Summary';
+  if (pathname.startsWith('/admin/fluency-lab')) return 'Fluency Drill Lab';
   if (pathname.startsWith('/admin/reports/usage')) return 'System Health & Audit';
   if (pathname.startsWith('/admin/reports/login-register')) return 'Login Activity Register';
   if (pathname.startsWith('/admin/integrity-score-manager')) return 'Integrity Score Manager';
@@ -95,6 +96,7 @@ const ADMIN_SUBMENUS: { [key: string]: SubmenuItem[] } = {
   reports: [
     { icon: '⚡', en: 'Intervention Queue', url: '/admin/reports' },
     { icon: '📝', en: 'Practice Track Report', url: '/admin/reports/daily-practice' },
+    { icon: '⚡', en: 'Fluency Drill Lab', url: '/admin/fluency-lab' },
     { icon: '🎯', en: 'Topic Remediation', url: '/admin/reports/remediation' },
     { icon: '📊', en: 'Student Quotient (SQ)', url: '/admin/reports/learning-quotient' },
     { icon: '🛡️', en: 'System Health & Audit', url: '/admin/reports/usage' }

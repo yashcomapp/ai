@@ -790,6 +790,38 @@ export default function StudentDashboardClient({ initialData }: { initialData: D
                         </div>
                       )}
 
+                      {/* Maths Drill Lab Card (Isolated Foundation Fluency) */}
+                      <div
+                        onClick={() => { triggerNavStart(); router.push('/student/fluency-lab'); }}
+                        style={{
+                          background: 'var(--surface)',
+                          border: '1px solid rgba(99, 102, 241, 0.32)',
+                          borderRadius: '18px',
+                          padding: '12px 14px',
+                          marginBottom: '10px',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          gap: '12px',
+                          cursor: 'pointer',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
+                          <span style={{ fontSize: '20px', flexShrink: 0 }}>⚡</span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: '13px', fontWeight: 700, color: 'var(--text-white)' }}>
+                              Maths Drill Lab
+                            </div>
+                            <div style={{ fontSize: '11px', color: 'var(--text-muted)', marginTop: '1px' }}>
+                              Fractions, %, Terms & Expansion · Zero typing
+                            </div>
+                          </div>
+                        </div>
+                        <span style={{ fontSize: '11px', fontWeight: 700, color: 'var(--accent)', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          Practice →
+                        </span>
+                      </div>
+
                       {/* Next Upcoming / Live Exam Row (matches screenshot rhythm) */}
                       {(() => {
                         const nextExam =
