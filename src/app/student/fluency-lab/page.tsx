@@ -14,36 +14,48 @@ import {
   FluencySkillId,
   StudentFluencyStatsDoc,
 } from '@/lib/fluencyLab/types';
-import { ArrowLeft, CheckCircle2, Flame, RefreshCw, Sparkles, Trophy, XCircle, Zap } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Flame, RefreshCw, Sparkles, Trophy, XCircle } from 'lucide-react';
+
+const FIXED_SPRINT_SIZE = 10;
+
+const SKILL_TONES: Record<FluencySkillId, { card: string; accent: string; soft: string; border: string; text: string }> = {
+  fractions: {
+    card: 'var(--yc-hero-bg)',
+    accent: '#7da5c4',
+    soft: 'rgba(125, 165, 196, 0.14)',
+    border: 'rgba(125, 165, 196, 0.24)',
+    text: '#d2dce8',
+  },
+  percentages: {
+    card: 'var(--yc-sage-bg)',
+    accent: '#5fa07b',
+    soft: 'rgba(95, 160, 123, 0.14)',
+    border: 'rgba(95, 160, 123, 0.24)',
+    text: '#c9d6cd',
+  },
+  terms: {
+    card: 'var(--yc-plum-bg)',
+    accent: '#9a86ba',
+    soft: 'rgba(154, 134, 186, 0.14)',
+    border: 'rgba(154, 134, 186, 0.24)',
+    text: '#d2cde0',
+  },
+  expansion: {
+    card: 'var(--yc-terra-bg)',
+    accent: '#c47e6e',
+    soft: 'rgba(196, 126, 110, 0.14)',
+    border: 'rgba(196, 126, 110, 0.24)',
+    text: '#d6c6c1',
+  },
+};
 
 function StackedFraction({ frac }: { frac: FluencyFraction }) {
   const neg = frac.num < 0;
   return (
-    <span
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '3px',
-        verticalAlign: 'middle',
-      }}
-    >
-      {neg && <span style={{ fontWeight: 800 }}>−</span>}
-      <span
-        style={{
-          display: 'inline-flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          lineHeight: 1.05,
-        }}
-      >
-        <span
-          style={{
-            padding: '0 6px 3px',
-            borderBottom: '2px solid currentColor',
-          }}
-        >
-          {Math.abs(frac.num)}
-        </span>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', verticalAlign: 'middle' }}>
+      {neg && <span style={{ fontWeight: 700 }}>−</span>}
+      <span style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center', lineHeight: 1.05 }}>
+        <span style={{ padding: '0 6px 3px', borderBottom: '2px solid currentColor' }}>{Math.abs(frac.num)}</span>
         <span style={{ padding: '3px 6px 0' }}>{frac.den}</span>
       </span>
     </span>
@@ -63,7 +75,6 @@ export default function StudentFluencyLabPage() {
 
   const [stats, setStats] = useState<StudentFluencyStatsDoc | null>(null);
   const [loading, setLoading] = useState(true);
-  const [sprintSize, setSprintSize] = useState<5 | 10 | 15>(10);
 
   // Active sprint state
   const [phase, setPhase] = useState<'lobby' | 'drill' | 'summary'>('lobby');
@@ -78,7 +89,7 @@ export default function StudentFluencyLabPage() {
   const [activeSlot, setActiveSlot] = useState(0);
   const [chipChecked, setChipChecked] = useState(false);
 
-  // Running sprint counters
+  // Running sprint counters + anti-gaming timing
   const [correctCount, setCorrectCount] = useState(0);
   const [streak, setStreak] = useState(0);
   const [misconceptions, setMisconceptions] = useState<Record<string, number>>({});
@@ -103,7 +114,6 @@ export default function StudentFluencyLabPage() {
     heldBackForGuessing?: boolean;
   } | null>(null);
 
-  // Gentle 2-second thinking lock per question to discourage blind tap-spamming
   useEffect(() => {
     if (phase !== 'drill') return;
     setOptionsUnlocked(false);
@@ -134,7 +144,7 @@ export default function StudentFluencyLabPage() {
   const startSprint = (skillId: FluencySkillId, levelOverride?: FluencyLevel) => {
     const unlockedLevel = (stats?.skills?.[skillId]?.level || 1) as FluencyLevel;
     const lvl = (levelOverride || unlockedLevel) as FluencyLevel;
-    const generated = generateFluencySprint(skillId, lvl, sprintSize);
+    const generated = generateFluencySprint(skillId, lvl, FIXED_SPRINT_SIZE);
     setActiveSkill(skillId);
     setActiveLevel(lvl);
     setQuestions(generated);
@@ -156,6 +166,7 @@ export default function StudentFluencyLabPage() {
 
   const currentQ = questions[qIndex] || null;
   const activeSkillMeta = FLUENCY_SKILLS.find((s) => s.id === activeSkill) || null;
+  const activeTone = activeSkill ? SKILL_TONES[activeSkill] : SKILL_TONES.fractions;
 
   const isMcqAnswered = currentQ?.inputType === 'mcq' && selectedOptId !== null;
   const isAnswered = currentQ?.inputType === 'mcq' ? isMcqAnswered : chipChecked;
@@ -166,10 +177,7 @@ export default function StudentFluencyLabPage() {
     if (!opt) return;
     const elapsedMs = Math.max(0, Date.now() - questionStartRef.current);
     setSelectedOptId(optId);
-    setAnswerLog((prev) => [
-      ...prev,
-      { seed: currentQ.seed, pickedId: optId, timeMs: elapsedMs },
-    ]);
+    setAnswerLog((prev) => [...prev, { seed: currentQ.seed, pickedId: optId, timeMs: elapsedMs }]);
 
     if (opt.correct) {
       setCorrectCount((c) => c + 1);
@@ -201,11 +209,7 @@ export default function StudentFluencyLabPage() {
     setChipChecked(true);
     setAnswerLog((prev) => [
       ...prev,
-      {
-        seed: currentQ.seed,
-        chipValues: chipValues.map((v) => v || ''),
-        timeMs: elapsedMs,
-      },
+      { seed: currentQ.seed, chipValues: chipValues.map((v) => v || ''), timeMs: elapsedMs },
     ]);
     const ok = currentQ.slots.every((sl, i) => chipValues[i] === sl.correct);
     if (ok) {
@@ -240,7 +244,6 @@ export default function StudentFluencyLabPage() {
     try {
       setSaving(true);
       setSaveError('');
-      // Send only seeds + selected answers + timings; server re-grades deterministically
       const resp = await fetchWithToken('/api/student/fluency', firebaseUser, {
         method: 'POST',
         body: JSON.stringify({
@@ -283,82 +286,99 @@ export default function StudentFluencyLabPage() {
     setChipChecked(false);
   };
 
+  // Overall stats for bento ring & summary stack
+  const totalSolved = stats?.totalAttempts || 0;
+  const totalCorrect = stats?.totalCorrect || 0;
+  const overallAccuracy = totalSolved > 0 ? Math.round((totalCorrect / totalSolved) * 100) : 0;
+  const totalLevelsUnlocked = FLUENCY_SKILLS.reduce(
+    (sum, s) => sum + ((stats?.skills?.[s.id]?.level || 1) as number),
+    0
+  );
+  const maxLevels = FLUENCY_SKILLS.length * 4;
+  const bestOverallStreak = FLUENCY_SKILLS.reduce(
+    (best, s) => Math.max(best, stats?.skills?.[s.id]?.bestStreak || 0),
+    0
+  );
+
   // ==========================================================
-  // LOBBY VIEW
+  // LOBBY VIEW — Modern Obsidian Bento Layout
   // ==========================================================
   if (phase === 'lobby') {
     return (
-      <div style={{ maxWidth: '860px', margin: '0 auto', padding: '16px 14px 100px' }}>
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '12px',
-            marginBottom: '18px',
-            flexWrap: 'wrap',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-            <button
-              onClick={() => router.push('/student')}
-              className="btn btn-secondary btn-sm"
-              style={{ borderRadius: '10px', padding: '8px 10px', display: 'flex', alignItems: 'center' }}
-              aria-label="Back to Home"
+      <div style={{ maxWidth: '820px', margin: '0 auto', padding: '12px 14px 104px' }}>
+        {/* Matte Obsidian Page Banner */}
+        <div className="yc-page-banner yc-page-banner--navy">
+          <div>
+            <div style={{ fontSize: '11px', fontWeight: 600, color: '#8fb0ca', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: '4px' }}>
+              Foundation Fluency
+            </div>
+            <h1>Drill Lab</h1>
+          </div>
+          <button
+            onClick={() => router.push('/student')}
+            className="btn btn-secondary btn-sm"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', padding: '7px 14px', fontSize: '12px', fontWeight: 600 }}
+          >
+            <ArrowLeft size={14} />
+            Home
+          </button>
+        </div>
+
+        {/* Hero Bento Summary Row (Ring + Dual Stat Stack) */}
+        <div className="yc-bento-grid" style={{ marginBottom: '10px' }}>
+          <div
+            className="yc-bento-ring-card"
+            style={{ background: 'var(--yc-sage-bg)', borderColor: 'rgba(95, 160, 123, 0.2)', cursor: 'default' }}
+          >
+            <div
+              className="yc-bento-ring"
+              style={{ ['--p' as any]: overallAccuracy }}
             >
-              <ArrowLeft size={16} />
-            </button>
-            <div>
-              <h1 style={{ margin: 0, fontSize: '20px', fontWeight: 800, display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <Zap size={20} color="var(--accent)" />
-                Maths Drill Lab
-              </h1>
-              <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
-                Zero-typing practice sprints · Separate from Syllabus & Exam Avg
+              <div className="yc-bento-ring-inner">
+                {totalSolved > 0 ? `${overallAccuracy}%` : '—'}
               </div>
+            </div>
+            <div style={{ fontSize: '13px', fontWeight: 600, color: '#b6c7bc' }}>
+              Drill accuracy
+            </div>
+            <div style={{ fontSize: '11px', color: '#8fa698' }}>
+              Fixed {FIXED_SPRINT_SIZE} Qs per sprint
             </div>
           </div>
 
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              background: 'var(--surface)',
-              border: '1px solid var(--border)',
-              borderRadius: '12px',
-              padding: '4px',
-            }}
-          >
-            {([5, 10, 15] as const).map((sz) => (
-              <button
-                key={sz}
-                onClick={() => setSprintSize(sz)}
-                style={{
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: '6px 12px',
-                  borderRadius: '8px',
-                  fontSize: '12px',
-                  fontWeight: 700,
-                  background: sprintSize === sz ? 'var(--accent)' : 'transparent',
-                  color: sprintSize === sz ? '#fff' : 'var(--text-muted)',
-                }}
-              >
-                {sz} Qs
-              </button>
-            ))}
+          <div className="yc-bento-stack">
+            <div className="yc-bento-stat yc-bento-stat--plum" style={{ cursor: 'default' }}>
+              <div className="yc-bento-stat-value" style={{ color: '#d2cde0' }}>
+                {totalLevelsUnlocked}/{maxLevels}
+              </div>
+              <div className="yc-bento-stat-label" style={{ color: '#9f96b3' }}>
+                Levels unlocked
+              </div>
+            </div>
+            <div
+              className="yc-bento-stat"
+              style={{ background: 'rgba(74, 142, 194, 0.11)', borderColor: 'rgba(74, 142, 194, 0.22)', cursor: 'default' }}
+            >
+              <div className="yc-bento-stat-value" style={{ color: '#cfe0ee' }}>
+                {totalSolved}
+              </div>
+              <div className="yc-bento-stat-label" style={{ color: '#8fb0ca' }}>
+                Solved · Best streak {bestOverallStreak}
+              </div>
+            </div>
           </div>
         </div>
 
+        {/* 2×2 Skill Bento Cards */}
         <div
           style={{
             display: 'grid',
             gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
-            gap: '14px',
+            gap: '10px',
           }}
         >
           {FLUENCY_SKILLS.map((skill) => {
+            const tone = SKILL_TONES[skill.id];
             const rec = stats?.skills?.[skill.id];
             const level = (rec?.level || 1) as FluencyLevel;
             const attempts = rec?.attempts || 0;
@@ -369,117 +389,126 @@ export default function StudentFluencyLabPage() {
               <div
                 key={skill.id}
                 style={{
-                  background: 'var(--surface)',
-                  border: '1px solid var(--border)',
-                  borderRadius: '18px',
+                  background: tone.card,
+                  border: `1px solid ${tone.border}`,
+                  borderRadius: '24px',
                   padding: '18px',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: '12px',
+                  justifyContent: 'space-between',
+                  gap: '14px',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '10px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
                     <div
                       style={{
-                        width: '42px',
-                        height: '42px',
-                        borderRadius: '12px',
-                        background: 'rgba(99, 102, 241, 0.14)',
-                        color: 'var(--accent)',
+                        width: '44px',
+                        height: '44px',
+                        borderRadius: '14px',
+                        background: tone.soft,
+                        border: `1px solid ${tone.border}`,
+                        color: tone.text,
                         display: 'grid',
                         placeItems: 'center',
-                        fontWeight: 900,
-                        fontSize: '17px',
+                        fontWeight: 700,
+                        fontSize: '18px',
                         flexShrink: 0,
                       }}
                     >
                       {skill.icon}
                     </div>
-                    <div>
-                      <div style={{ fontSize: '15px', fontWeight: 800 }}>{skill.title}</div>
-                      <div style={{ fontSize: '11.5px', color: 'var(--text-muted)' }}>{skill.subtitle}</div>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: '16px', fontWeight: 600, color: tone.text, letterSpacing: '-0.02em' }}>
+                        {skill.title}
+                      </div>
+                      <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
+                        {skill.subtitle}
+                      </div>
                     </div>
                   </div>
                   <span
-                    style={{
-                      fontSize: '11px',
-                      fontWeight: 800,
-                      padding: '4px 9px',
-                      borderRadius: '999px',
-                      background: 'var(--surface-2)',
-                      color: 'var(--text)',
-                      whiteSpace: 'nowrap',
-                    }}
+                    className="yc-bento-chip"
+                    style={{ background: tone.soft, borderColor: tone.border, color: tone.text, whiteSpace: 'nowrap', flexShrink: 0 }}
                   >
-                    Level {level}/4
+                    L{level}/4
                   </span>
                 </div>
 
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                  Next: {skill.levelDescriptions[level]}
-                </div>
-
+                {/* Inner matte stat strip */}
                 <div
                   style={{
                     display: 'grid',
                     gridTemplateColumns: 'repeat(3, 1fr)',
-                    gap: '8px',
-                    fontSize: '11.5px',
+                    gap: '6px',
+                    background: 'rgba(0, 0, 0, 0.18)',
+                    border: '1px solid rgba(255,255,255,0.05)',
+                    borderRadius: '16px',
+                    padding: '10px 8px',
                     textAlign: 'center',
-                    background: 'var(--bg)',
-                    borderRadius: '12px',
-                    padding: '8px',
                   }}
                 >
                   <div>
-                    <div style={{ fontWeight: 800, fontSize: '14px' }}>{attempts}</div>
-                    <div style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>Solved</div>
+                    <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-white)' }}>{attempts}</div>
+                    <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>Solved</div>
                   </div>
                   <div>
-                    <div style={{ fontWeight: 800, fontSize: '14px', color: attempts > 0 ? (accuracy >= 80 ? 'var(--success)' : accuracy >= 50 ? 'var(--warning)' : 'var(--danger)') : 'var(--text)' }}>
+                    <div style={{ fontSize: '15px', fontWeight: 600, color: attempts > 0 ? tone.text : 'var(--text-muted)' }}>
                       {attempts > 0 ? `${accuracy}%` : '—'}
                     </div>
-                    <div style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>Accuracy</div>
+                    <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>Accuracy</div>
                   </div>
                   <div>
-                    <div style={{ fontWeight: 800, fontSize: '14px' }}>{bestStreak}</div>
-                    <div style={{ color: 'var(--text-muted)', fontSize: '10.5px' }}>Best Streak</div>
+                    <div style={{ fontSize: '15px', fontWeight: 600, color: 'var(--text-white)' }}>{bestStreak}</div>
+                    <div style={{ fontSize: '10.5px', color: 'var(--text-muted)' }}>Streak</div>
                   </div>
                 </div>
 
-                {/* Level chips to replay lower unlocked levels */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                  {([1, 2, 3, 4] as FluencyLevel[]).map((l) => {
-                    const unlocked = l <= level;
-                    return (
-                      <button
-                        key={l}
-                        disabled={!unlocked || loading}
-                        onClick={() => startSprint(skill.id, l)}
-                        style={{
-                          padding: '5px 10px',
-                          borderRadius: '8px',
-                          border: `1px solid ${l === level ? 'var(--accent)' : 'var(--border)'}`,
-                          background: unlocked ? 'var(--surface-2)' : 'transparent',
-                          color: unlocked ? 'var(--text)' : 'var(--text-muted)',
-                          fontSize: '11px',
-                          fontWeight: 700,
-                          opacity: unlocked ? 1 : 0.45,
-                          cursor: unlocked ? 'pointer' : 'not-allowed',
-                        }}
-                      >
-                        L{l}
-                      </button>
-                    );
-                  })}
+                <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
+                  {skill.levelDescriptions[level]}
+                </div>
+
+                {/* Level selector + Start 10 Qs CTA */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'flex', gap: '5px' }}>
+                    {([1, 2, 3, 4] as FluencyLevel[]).map((l) => {
+                      const unlocked = l <= level;
+                      return (
+                        <button
+                          key={l}
+                          disabled={!unlocked || loading}
+                          onClick={() => startSprint(skill.id, l)}
+                          style={{
+                            padding: '5px 10px',
+                            borderRadius: '999px',
+                            border: `1px solid ${l === level ? tone.accent : 'rgba(255,255,255,0.08)'}`,
+                            background: unlocked ? 'rgba(255,255,255,0.06)' : 'transparent',
+                            color: unlocked ? tone.text : 'var(--text-faint)',
+                            fontSize: '11px',
+                            fontWeight: 600,
+                            opacity: unlocked ? 1 : 0.4,
+                            cursor: unlocked ? 'pointer' : 'not-allowed',
+                          }}
+                        >
+                          L{l}
+                        </button>
+                      );
+                    })}
+                  </div>
                   <button
                     disabled={loading}
                     onClick={() => startSprint(skill.id, level)}
-                    className="btn btn-primary btn-sm"
-                    style={{ marginLeft: 'auto', borderRadius: '10px', fontWeight: 800, padding: '7px 14px' }}
+                    className="yc-bento-cta"
+                    style={{
+                      padding: '8px 14px',
+                      fontSize: '12.5px',
+                      background: 'rgba(255,255,255,0.1)',
+                      border: '1px solid rgba(255,255,255,0.12)',
+                      color: tone.text,
+                      cursor: 'pointer',
+                    }}
                   >
-                    Start {sprintSize} Qs →
+                    Start {FIXED_SPRINT_SIZE} Qs ↗
                   </button>
                 </div>
               </div>
@@ -487,37 +516,39 @@ export default function StudentFluencyLabPage() {
           })}
         </div>
 
+        {/* Calm Footer Info Bento Row */}
         <div
           style={{
-            marginTop: '16px',
-            padding: '12px 14px',
-            borderRadius: '12px',
+            marginTop: '10px',
+            borderRadius: '20px',
+            padding: '12px 16px',
             background: 'var(--surface)',
             border: '1px solid var(--border)',
             fontSize: '12px',
             color: 'var(--text-muted)',
           }}
         >
-          Score <strong>80% or higher</strong> on a 5+ question sprint to automatically unlock the next level (up to Level 4).
-          Your regular Exam Average, LQ Score, and Topic Mastery are never affected by drills here.
+          Every sprint has <strong style={{ color: 'var(--text)' }}>{FIXED_SPRINT_SIZE} fixed questions</strong>.
+          Score <strong style={{ color: 'var(--text)' }}>80%+</strong> calmly to unlock the next level (up to L4).
+          Completely separate from Exam Average, LQ Score &amp; Topic Mastery.
         </div>
       </div>
     );
   }
 
   // ==========================================================
-  // SUMMARY VIEW
+  // SUMMARY VIEW — Modern Obsidian Bento Card
   // ==========================================================
   if (phase === 'summary' && summaryResult) {
     const miscEntries = Object.entries(summaryResult.misconceptions).sort((a, b) => b[1] - a[1]);
     return (
-      <div style={{ maxWidth: '600px', margin: '0 auto', padding: '20px 14px 100px' }}>
+      <div style={{ maxWidth: '620px', margin: '0 auto', padding: '16px 14px 104px' }}>
         <div
           style={{
-            background: 'var(--surface)',
-            border: '1px solid var(--border)',
-            borderRadius: '20px',
-            padding: '24px 20px',
+            background: activeTone.card,
+            border: `1px solid ${activeTone.border}`,
+            borderRadius: '26px',
+            padding: '26px 20px',
             textAlign: 'center',
             display: 'flex',
             flexDirection: 'column',
@@ -527,26 +558,27 @@ export default function StudentFluencyLabPage() {
           <div style={{ display: 'flex', justifyContent: 'center' }}>
             <div
               style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '16px',
-                background: summaryResult.accuracy >= 80 ? 'var(--success-bg, rgba(16,185,129,0.15))' : 'var(--surface-2)',
+                width: '60px',
+                height: '60px',
+                borderRadius: '20px',
+                background: 'rgba(255,255,255,0.07)',
+                border: `1px solid ${activeTone.border}`,
                 display: 'grid',
                 placeItems: 'center',
               }}
             >
-              {summaryResult.leveledUp ? <Sparkles size={28} color="var(--success)" /> : <Trophy size={28} color="var(--accent)" />}
+              {summaryResult.leveledUp ? <Sparkles size={28} color="var(--success)" /> : <Trophy size={28} color={activeTone.accent} />}
             </div>
           </div>
 
           <div>
-            <h2 style={{ margin: 0, fontSize: '22px', fontWeight: 800 }}>
+            <h2 style={{ margin: 0, fontSize: '24px', fontWeight: 600, color: 'var(--text-white)', letterSpacing: '-0.03em' }}>
               {summaryResult.leveledUp
-                ? `Level Up! Unlocked Level ${summaryResult.newLevel}`
-                : `${activeSkillMeta?.title || 'Sprint'} Complete!`}
+                ? `Level Up! Level ${summaryResult.newLevel}`
+                : `${activeSkillMeta?.title || 'Sprint'} Complete`}
             </h2>
-            <p style={{ margin: '4px 0 0', fontSize: '13px', color: 'var(--text-muted)' }}>
-              {saving ? 'Saving progress...' : saveError ? saveError : 'Progress saved to your Fluency Lab record.'}
+            <p style={{ margin: '6px 0 0', fontSize: '12.5px', color: 'var(--text-muted)' }}>
+              {saving ? 'Verifying & saving sprint...' : saveError ? saveError : 'Verified & saved to your Fluency Lab record.'}
             </p>
           </div>
 
@@ -554,33 +586,32 @@ export default function StudentFluencyLabPage() {
             style={{
               display: 'grid',
               gridTemplateColumns: 'repeat(3, 1fr)',
-              gap: '10px',
-              background: 'var(--bg)',
-              borderRadius: '14px',
-              padding: '14px',
+              gap: '8px',
             }}
           >
-            <div>
-              <div style={{ fontSize: '22px', fontWeight: 800 }}>
+            <div className="yc-bento-stat" style={{ background: 'rgba(0,0,0,0.2)', cursor: 'default', padding: '14px 10px' }}>
+              <div className="yc-bento-stat-value" style={{ fontSize: '1.5rem' }}>
                 {summaryResult.correctCount}/{summaryResult.totalQuestions}
               </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Score</div>
+              <div className="yc-bento-stat-label">Score</div>
             </div>
-            <div>
+            <div className="yc-bento-stat" style={{ background: 'rgba(0,0,0,0.2)', cursor: 'default', padding: '14px 10px' }}>
               <div
+                className="yc-bento-stat-value"
                 style={{
-                  fontSize: '22px',
-                  fontWeight: 800,
+                  fontSize: '1.5rem',
                   color: summaryResult.accuracy >= 80 ? 'var(--success)' : summaryResult.accuracy >= 50 ? 'var(--warning)' : 'var(--danger)',
                 }}
               >
                 {summaryResult.accuracy}%
               </div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Accuracy</div>
+              <div className="yc-bento-stat-label">Accuracy</div>
             </div>
-            <div>
-              <div style={{ fontSize: '22px', fontWeight: 800 }}>{summaryResult.durationSec}s</div>
-              <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>Time</div>
+            <div className="yc-bento-stat" style={{ background: 'rgba(0,0,0,0.2)', cursor: 'default', padding: '14px 10px' }}>
+              <div className="yc-bento-stat-value" style={{ fontSize: '1.5rem' }}>
+                {summaryResult.durationSec}s
+              </div>
+              <div className="yc-bento-stat-label">Time</div>
             </div>
           </div>
 
@@ -589,10 +620,10 @@ export default function StudentFluencyLabPage() {
               style={{
                 textAlign: 'left',
                 fontSize: '12px',
-                padding: '10px 12px',
-                borderRadius: '10px',
-                background: 'rgba(245, 158, 11, 0.14)',
-                border: '1px solid rgba(245, 158, 11, 0.35)',
+                padding: '12px 14px',
+                borderRadius: '16px',
+                background: 'var(--warning-bg)',
+                border: '1px solid rgba(194, 155, 87, 0.28)',
                 color: 'var(--warning)',
               }}
             >
@@ -604,18 +635,20 @@ export default function StudentFluencyLabPage() {
             <div
               style={{
                 textAlign: 'left',
-                background: 'var(--bg)',
-                border: '1px solid var(--border)',
-                borderRadius: '14px',
-                padding: '12px 14px',
+                background: 'rgba(0,0,0,0.2)',
+                border: '1px solid rgba(255,255,255,0.06)',
+                borderRadius: '18px',
+                padding: '14px 16px',
               }}
             >
-              <div style={{ fontSize: '12px', fontWeight: 800, marginBottom: '6px' }}>Watch out for these traps:</div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <div style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-white)', marginBottom: '8px' }}>
+                Traps to watch out for
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                 {miscEntries.map(([tag, cnt]) => (
                   <div key={tag} style={{ fontSize: '12px', color: 'var(--text-secondary)', display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
                     <span>• {tag}</span>
-                    <span style={{ fontWeight: 800, color: 'var(--danger)', flexShrink: 0 }}>{cnt}×</span>
+                    <span style={{ fontWeight: 700, color: 'var(--danger)', flexShrink: 0 }}>{cnt}×</span>
                   </div>
                 ))}
               </div>
@@ -623,20 +656,16 @@ export default function StudentFluencyLabPage() {
           )}
 
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', justifyContent: 'center', marginTop: '4px' }}>
-            <button
-              onClick={() => setPhase('lobby')}
-              className="btn btn-secondary"
-              style={{ borderRadius: '12px', padding: '10px 18px', fontWeight: 700 }}
-            >
+            <button onClick={() => setPhase('lobby')} className="btn btn-secondary" style={{ padding: '10px 20px', fontWeight: 600 }}>
               Back to Lab
             </button>
             {activeSkill && (
               <button
                 onClick={() => startSprint(activeSkill, summaryResult.newLevel)}
                 className="btn btn-primary"
-                style={{ borderRadius: '12px', padding: '10px 18px', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                style={{ padding: '10px 20px', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: '6px' }}
               >
-                <RefreshCw size={15} />
+                <RefreshCw size={14} />
                 {summaryResult.leveledUp ? `Try Level ${summaryResult.newLevel}` : 'Practice Again'}
               </button>
             )}
@@ -647,7 +676,7 @@ export default function StudentFluencyLabPage() {
   }
 
   // ==========================================================
-  // ACTIVE DRILL VIEW (Mobile-First, Zero Keyboard!)
+  // ACTIVE DRILL VIEW — Calm Matte Obsidian Bento Experience
   // ==========================================================
   if (!currentQ) return null;
 
@@ -666,320 +695,326 @@ export default function StudentFluencyLabPage() {
       : undefined;
 
   return (
-    <div style={{ maxWidth: '680px', margin: '0 auto', padding: '12px 12px 100px' }}>
+    <div style={{ maxWidth: '680px', margin: '0 auto', padding: '12px 12px 104px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+      {/* Top Compact Bento Header Bar */}
       <div
         style={{
-          background: 'var(--surface)',
-          border: '1px solid var(--border)',
-          borderRadius: '20px',
-          overflow: 'hidden',
+          background: activeTone.card,
+          border: `1px solid ${activeTone.border}`,
+          borderRadius: '22px',
+          padding: '12px 14px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '10px',
         }}
       >
-        {/* Top bar */}
-        <div
-          style={{
-            padding: '12px 16px',
-            borderBottom: '1px solid var(--border)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: '8px',
-            flexWrap: 'wrap',
-          }}
-        >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px', minWidth: 0 }}>
             <button
               onClick={() => setPhase('lobby')}
-              className="btn btn-secondary btn-sm"
-              style={{ padding: '6px 8px', borderRadius: '8px' }}
+              style={{
+                width: '34px',
+                height: '34px',
+                borderRadius: '999px',
+                background: 'rgba(255,255,255,0.07)',
+                border: '1px solid rgba(255,255,255,0.09)',
+                color: 'var(--text-white)',
+                display: 'grid',
+                placeItems: 'center',
+                cursor: 'pointer',
+                flexShrink: 0,
+              }}
               aria-label="Exit sprint"
             >
               <ArrowLeft size={15} />
             </button>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontSize: '13.5px', fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {activeSkillMeta?.title} · Level {activeLevel}
+              <div style={{ fontSize: '14px', fontWeight: 600, color: activeTone.text, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                {activeSkillMeta?.title} · L{activeLevel}
               </div>
               <div style={{ fontSize: '11px', color: 'var(--text-muted)' }}>
-                {currentQ.tag} · Separate from Exam Avg
+                {currentQ.tag}
               </div>
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11.5px', fontWeight: 700 }}>
-            <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'var(--surface-2)' }}>
-              Q {qIndex + 1} / {questions.length}
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+            <span className="yc-bento-chip" style={{ background: 'rgba(255,255,255,0.07)', color: 'var(--text-white)' }}>
+              Q {qIndex + 1}/{questions.length}
             </span>
-            <span style={{ padding: '4px 10px', borderRadius: '999px', background: 'var(--surface-2)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <Flame size={13} color={streak > 0 ? '#f97316' : 'var(--text-muted)'} />
+            <span className="yc-bento-chip" style={{ background: 'rgba(255,255,255,0.07)', color: 'var(--text-white)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+              <Flame size={12} color={streak > 0 ? '#c29b57' : 'var(--text-muted)'} />
               {streak}
             </span>
           </div>
         </div>
 
-        {/* Progress Bar */}
-        <div style={{ width: '100%', height: '5px', background: 'var(--surface-2)' }}>
-          <div
-            style={{
-              width: `${pct}%`,
-              height: '100%',
-              background: 'var(--accent)',
-              transition: 'width 0.25s ease',
-            }}
-          />
-        </div>
-
-        {/* Body */}
-        <div style={{ padding: '18px 16px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{currentQ.prompt}</div>
-
-          {/* Problem display */}
-          <div
-            style={{
-              background: 'var(--bg)',
-              border: '1px solid var(--border)',
-              borderRadius: '16px',
-              padding: '22px 14px',
-              textAlign: 'center',
-              fontSize: 'clamp(22px, 6vw, 30px)',
-              fontWeight: 800,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexWrap: 'wrap',
-              gap: '10px',
-            }}
-          >
-            {currentQ.displayFractions ? (
-              <>
-                <StackedFraction frac={currentQ.displayFractions.left} />
-                <span style={{ fontWeight: 800 }}>{currentQ.displayFractions.op}</span>
-                <StackedFraction frac={currentQ.displayFractions.right} />
-                <span>=</span>
-                <span>?</span>
-              </>
-            ) : (
-              <span>{currentQ.displayText}</span>
-            )}
-          </div>
-
-          {/* MCQ Mode */}
-          {currentQ.inputType === 'mcq' && currentQ.options && (
-            <>
-              {!optionsUnlocked && !isAnswered && (
-                <div style={{ fontSize: '11.5px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                  Read carefully — options unlock in a moment...
-                </div>
-              )}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                  gap: '10px',
-                  opacity: optionsUnlocked || isAnswered ? 1 : 0.6,
-                  transition: 'opacity 0.2s ease',
-                }}
-              >
-                {currentQ.options.map((opt, idx) => {
-                  const letter = String.fromCharCode(65 + idx);
-                  let borderColor = 'var(--border)';
-                  let bg = 'var(--bg)';
-                  let opacity = 1;
-                  if (isAnswered) {
-                    if (opt.correct) {
-                      borderColor = 'var(--success)';
-                      bg = 'rgba(16, 185, 129, 0.1)';
-                    } else if (opt.id === selectedOptId) {
-                      borderColor = 'var(--danger)';
-                      bg = 'rgba(239, 68, 68, 0.1)';
-                    } else {
-                      opacity = 0.55;
-                    }
-                  }
-                  return (
-                    <button
-                      key={opt.id}
-                      disabled={isAnswered || !optionsUnlocked}
-                      onClick={() => handleMcqPick(opt.id)}
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: '12px',
-                        padding: '16px 14px',
-                        borderRadius: '14px',
-                        border: `2px solid ${borderColor}`,
-                        background: bg,
-                        color: 'var(--text)',
-                        opacity,
-                        cursor: isAnswered || !optionsUnlocked ? 'default' : 'pointer',
-                        textAlign: 'left',
-                        minHeight: '58px',
-                      }}
-                    >
-                      <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                        <span
-                          style={{
-                            width: '28px',
-                            height: '28px',
-                            borderRadius: '8px',
-                            background: 'var(--surface-2)',
-                            display: 'grid',
-                            placeItems: 'center',
-                            fontSize: '12px',
-                            fontWeight: 800,
-                            flexShrink: 0,
-                          }}
-                        >
-                          {letter}
-                        </span>
-                        <span style={{ fontSize: '19px', fontWeight: 800 }}>{renderOptionContent(opt)}</span>
-                      </span>
-                      {isAnswered && opt.correct && <CheckCircle2 size={18} color="var(--success)" />}
-                      {isAnswered && !opt.correct && opt.id === selectedOptId && <XCircle size={18} color="var(--danger)" />}
-                    </button>
-                  );
-                })}
-              </div>
-            </>
-          )}
-
-          {/* Tap-to-Fill Chips Mode */}
-          {currentQ.inputType === 'chips' && currentQ.slots && currentQ.chips && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: '10px' }}>
-                <span style={{ fontSize: '20px', fontWeight: 800, color: 'var(--text-muted)' }}>=</span>
-                {currentQ.slots.map((sl, i) => {
-                  const val = chipValues[i];
-                  const isActive = !chipChecked && activeSlot === i;
-                  const slotBorder = chipChecked
-                    ? val === sl.correct
-                      ? 'var(--success)'
-                      : 'var(--danger)'
-                    : isActive
-                    ? 'var(--accent)'
-                    : 'var(--border)';
-                  return (
-                    <button
-                      key={sl.key}
-                      disabled={chipChecked}
-                      onClick={() => setActiveSlot(i)}
-                      style={{
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: '6px',
-                        padding: '8px 12px',
-                        borderRadius: '14px',
-                        border: `2px solid ${slotBorder}`,
-                        background: 'var(--bg)',
-                        color: 'var(--text)',
-                        cursor: chipChecked ? 'default' : 'pointer',
-                      }}
-                    >
-                      <span
-                        style={{
-                          minWidth: '46px',
-                          height: '38px',
-                          borderRadius: '10px',
-                          background: 'var(--surface-2)',
-                          display: 'grid',
-                          placeItems: 'center',
-                          fontSize: '18px',
-                          fontWeight: 800,
-                        }}
-                      >
-                        {val === null ? '?' : val}
-                      </span>
-                      {sl.suffix && <span style={{ fontSize: '20px', fontWeight: 800 }}>{sl.suffix}</span>}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px' }}>
-                {currentQ.chips.map((ch) => (
-                  <button
-                    key={ch}
-                    disabled={chipChecked}
-                    onClick={() => handleChipTap(ch)}
-                    style={{
-                      minWidth: '58px',
-                      minHeight: '46px',
-                      padding: '8px 14px',
-                      borderRadius: '12px',
-                      border: '1px solid var(--border)',
-                      background: 'var(--surface-2)',
-                      color: 'var(--text)',
-                      fontSize: '17px',
-                      fontWeight: 800,
-                      cursor: chipChecked ? 'default' : 'pointer',
-                      opacity: chipChecked ? 0.5 : 1,
-                    }}
-                  >
-                    {ch}
-                  </button>
-                ))}
-              </div>
-
-              {!chipChecked && (
-                <div style={{ display: 'flex', justifyContent: 'center' }}>
-                  <button
-                    className="btn btn-primary"
-                    disabled={chipValues.some((v) => v === null)}
-                    onClick={handleCheckChips}
-                    style={{ borderRadius: '12px', padding: '10px 26px', fontWeight: 800 }}
-                  >
-                    Check Answer
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Worked Steps Feedback */}
-          {isAnswered && (
-            <div
-              style={{
-                borderRadius: '14px',
-                border: `2px solid ${wasCorrect ? 'var(--success)' : 'var(--danger)'}`,
-                background: 'var(--bg)',
-                padding: '14px',
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '8px',
-              }}
-            >
-              <div style={{ fontSize: '14px', fontWeight: 800, color: wasCorrect ? 'var(--success)' : 'var(--danger)' }}>
-                {wasCorrect ? '✓ Spot on!' : '✗ Not quite — let’s fix it'}
-              </div>
-              {!wasCorrect && mistakeTag && (
-                <div style={{ fontSize: '12.5px', fontWeight: 600, color: 'var(--text)' }}>
-                  Trap spotted: {mistakeTag}
-                </div>
-              )}
-              <div style={{ borderTop: '1px solid var(--border)', paddingTop: '8px' }}>
-                <div style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '4px' }}>
-                  Worked Steps
-                </div>
-                <ol style={{ margin: 0, paddingLeft: '18px', fontSize: '12.5px', lineHeight: 1.55, color: 'var(--text-secondary)' }}>
-                  {currentQ.steps.map((st, idx) => (
-                    <li key={idx}>{st}</li>
-                  ))}
-                </ol>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '4px' }}>
-                <button
-                  onClick={handleNext}
-                  className="btn btn-primary"
-                  style={{ borderRadius: '10px', padding: '9px 18px', fontWeight: 800 }}
-                >
-                  {qIndex + 1 >= questions.length ? 'Finish & Save Sprint →' : 'Next Question →'}
-                </button>
-              </div>
-            </div>
-          )}
+        <div style={{ width: '100%', height: '5px', borderRadius: '999px', background: 'rgba(0,0,0,0.28)', overflow: 'hidden' }}>
+          <div style={{ width: `${pct}%`, height: '100%', borderRadius: '999px', background: activeTone.accent, transition: 'width 0.25s ease' }} />
         </div>
       </div>
+
+      {/* Question Bento Card */}
+      <div
+        style={{
+          background: 'var(--surface)',
+          border: '1px solid var(--border)',
+          borderRadius: '24px',
+          padding: '20px 16px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '16px',
+        }}
+      >
+        <div style={{ fontSize: '13px', color: 'var(--text-muted)' }}>{currentQ.prompt}</div>
+
+        <div
+          style={{
+            background: 'var(--bg)',
+            border: '1px solid var(--border)',
+            borderRadius: '20px',
+            padding: '26px 14px',
+            textAlign: 'center',
+            fontSize: 'clamp(22px, 6vw, 32px)',
+            fontWeight: 600,
+            color: 'var(--text-white)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexWrap: 'wrap',
+            gap: '10px',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          {currentQ.displayFractions ? (
+            <>
+              <StackedFraction frac={currentQ.displayFractions.left} />
+              <span>{currentQ.displayFractions.op}</span>
+              <StackedFraction frac={currentQ.displayFractions.right} />
+              <span>=</span>
+              <span>?</span>
+            </>
+          ) : (
+            <span>{currentQ.displayText}</span>
+          )}
+        </div>
+
+        {/* MCQ Options Grid */}
+        {currentQ.inputType === 'mcq' && currentQ.options && (
+          <>
+            {!optionsUnlocked && !isAnswered && (
+              <div style={{ fontSize: '11.5px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                Read carefully — options unlock in a moment…
+              </div>
+            )}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                gap: '10px',
+                opacity: optionsUnlocked || isAnswered ? 1 : 0.58,
+                transition: 'opacity 0.2s ease',
+              }}
+            >
+              {currentQ.options.map((opt, idx) => {
+                const letter = String.fromCharCode(65 + idx);
+                let borderColor = 'var(--border)';
+                let bg = 'var(--surface-2)';
+                let opacity = 1;
+                if (isAnswered) {
+                  if (opt.correct) {
+                    borderColor = 'var(--success)';
+                    bg = 'var(--success-bg)';
+                  } else if (opt.id === selectedOptId) {
+                    borderColor = 'var(--danger)';
+                    bg = 'var(--danger-bg)';
+                  } else {
+                    opacity = 0.52;
+                  }
+                }
+                return (
+                  <button
+                    key={opt.id}
+                    disabled={isAnswered || !optionsUnlocked}
+                    onClick={() => handleMcqPick(opt.id)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '12px',
+                      padding: '15px 14px',
+                      borderRadius: '18px',
+                      border: `1.5px solid ${borderColor}`,
+                      background: bg,
+                      color: 'var(--text-white)',
+                      opacity,
+                      cursor: isAnswered || !optionsUnlocked ? 'default' : 'pointer',
+                      textAlign: 'left',
+                      minHeight: '60px',
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: '11px' }}>
+                      <span
+                        style={{
+                          width: '28px',
+                          height: '28px',
+                          borderRadius: '999px',
+                          background: 'rgba(255,255,255,0.06)',
+                          border: '1px solid rgba(255,255,255,0.08)',
+                          display: 'grid',
+                          placeItems: 'center',
+                          fontSize: '12px',
+                          fontWeight: 600,
+                          color: 'var(--text-secondary)',
+                          flexShrink: 0,
+                        }}
+                      >
+                        {letter}
+                      </span>
+                      <span style={{ fontSize: '19px', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
+                        {renderOptionContent(opt)}
+                      </span>
+                    </span>
+                    {isAnswered && opt.correct && <CheckCircle2 size={18} color="var(--success)" />}
+                    {isAnswered && !opt.correct && opt.id === selectedOptId && <XCircle size={18} color="var(--danger)" />}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {/* Tap-to-Fill Chips Mode */}
+        {currentQ.inputType === 'chips' && currentQ.slots && currentQ.chips && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexWrap: 'wrap', gap: '10px' }}>
+              <span style={{ fontSize: '20px', fontWeight: 600, color: 'var(--text-muted)' }}>=</span>
+              {currentQ.slots.map((sl, i) => {
+                const val = chipValues[i];
+                const isActive = !chipChecked && activeSlot === i;
+                const slotBorder = chipChecked
+                  ? val === sl.correct
+                    ? 'var(--success)'
+                    : 'var(--danger)'
+                  : isActive
+                  ? activeTone.accent
+                  : 'var(--border)';
+                return (
+                  <button
+                    key={sl.key}
+                    disabled={chipChecked}
+                    onClick={() => setActiveSlot(i)}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '6px',
+                      padding: '8px 12px',
+                      borderRadius: '18px',
+                      border: `1.5px solid ${slotBorder}`,
+                      background: 'var(--bg)',
+                      color: 'var(--text-white)',
+                      cursor: chipChecked ? 'default' : 'pointer',
+                    }}
+                  >
+                    <span
+                      style={{
+                        minWidth: '46px',
+                        height: '38px',
+                        borderRadius: '12px',
+                        background: 'var(--surface-2)',
+                        display: 'grid',
+                        placeItems: 'center',
+                        fontSize: '18px',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {val === null ? '?' : val}
+                    </span>
+                    {sl.suffix && <span style={{ fontSize: '20px', fontWeight: 600 }}>{sl.suffix}</span>}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: '8px' }}>
+              {currentQ.chips.map((ch) => (
+                <button
+                  key={ch}
+                  disabled={chipChecked || !optionsUnlocked}
+                  onClick={() => handleChipTap(ch)}
+                  style={{
+                    minWidth: '60px',
+                    minHeight: '46px',
+                    padding: '8px 15px',
+                    borderRadius: '999px',
+                    border: '1px solid var(--border)',
+                    background: 'var(--surface-2)',
+                    color: 'var(--text-white)',
+                    fontSize: '16px',
+                    fontWeight: 600,
+                    cursor: chipChecked || !optionsUnlocked ? 'default' : 'pointer',
+                    opacity: chipChecked || !optionsUnlocked ? 0.5 : 1,
+                  }}
+                >
+                  {ch}
+                </button>
+              ))}
+            </div>
+
+            {!chipChecked && (
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <button
+                  className="btn btn-primary"
+                  disabled={chipValues.some((v) => v === null) || !optionsUnlocked}
+                  onClick={handleCheckChips}
+                  style={{ padding: '10px 26px', fontWeight: 600 }}
+                >
+                  Check Answer
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Feedback & Worked Steps Bento Card */}
+      {isAnswered && (
+        <div
+          style={{
+            borderRadius: '22px',
+            border: `1px solid ${wasCorrect ? 'rgba(95, 160, 123, 0.3)' : 'rgba(196, 126, 110, 0.3)'}`,
+            background: wasCorrect ? 'var(--yc-sage-bg)' : 'var(--yc-terra-bg)',
+            padding: '16px',
+            display: 'flex',
+            flexDirection: 'column',
+            gap: '10px',
+          }}
+        >
+          <div style={{ fontSize: '14px', fontWeight: 600, color: wasCorrect ? 'var(--success)' : 'var(--danger)' }}>
+            {wasCorrect ? '✓ Spot on!' : '✗ Not quite — let’s fix it'}
+          </div>
+          {!wasCorrect && mistakeTag && (
+            <div style={{ fontSize: '12.5px', color: 'var(--text)' }}>
+              Trap spotted: {mistakeTag}
+            </div>
+          )}
+          <div style={{ borderTop: '1px solid rgba(255,255,255,0.07)', paddingTop: '10px' }}>
+            <div style={{ fontSize: '11px', fontWeight: 600, color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em', marginBottom: '5px' }}>
+              Worked steps
+            </div>
+            <ol style={{ margin: 0, paddingLeft: '18px', fontSize: '12.5px', lineHeight: 1.6, color: 'var(--text)' }}>
+              {currentQ.steps.map((st, idx) => (
+                <li key={idx}>{st}</li>
+              ))}
+            </ol>
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '4px' }}>
+            <button onClick={handleNext} className="btn btn-primary" style={{ padding: '9px 20px', fontWeight: 600 }}>
+              {qIndex + 1 >= questions.length ? 'Finish & Save Sprint →' : 'Next Question →'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

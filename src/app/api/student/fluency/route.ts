@@ -15,6 +15,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 const VALID_SKILLS: FluencySkillId[] = ['fractions', 'percentages', 'terms', 'expansion'];
+const MIN_SPRINT_QUESTIONS = 10;
 const RAPID_GUESS_THRESHOLD_MS = 3000;
 const MIN_AVG_MS_PER_QUESTION = 1500;
 
@@ -87,9 +88,9 @@ export async function POST(req: NextRequest) {
 
     const levelStart = clampLevel(body?.level);
     const rawAnswers: FluencyAnswerSubmission[] = Array.isArray(body?.answers) ? body.answers : [];
-    if (rawAnswers.length === 0 || rawAnswers.length > 30) {
+    if (rawAnswers.length < MIN_SPRINT_QUESTIONS || rawAnswers.length > 30) {
       return NextResponse.json(
-        { message: 'Sprint must include between 1 and 30 answer submissions for server verification.' },
+        { message: `Each drill sprint requires a minimum of ${MIN_SPRINT_QUESTIONS} questions (max 30).` },
         { status: 400 }
       );
     }
