@@ -139,10 +139,11 @@ export function preprocessMathText(text: any): string {
   str = str.replace(/(^|[\s,;:(!/])\^{\s*\\?circ\s*}/g, '$1{}^{\\circ}');
 
   // Heal mismatched opening ( with closing \) or vice versa, and unclosed \(... \ missing ')'
+  // Guard with (?<!\\)\\(?![\\...]) so LaTeX row separators `\\` inside vmatrix/pmatrix/cases are never mangled.
   str = str.replace(/(?<!\\)\(([^()\n]+?)\\\)/g, '\\($1\\)');
   str = str.replace(/\\\(([^()\n]+?)(?<!\\)\)/g, '\\($1\\)');
-  str = str.replace(/\\\(([^\n]+?)\\(?![()\[\]a-zA-Z])/g, '\\($1\\)');
-  str = str.replace(/\\\[([^\n]+?)\\(?![()\[\]a-zA-Z])/g, '\\[$1\\]');
+  str = str.replace(/\\\(([^\n]+?)(?<!\\)\\(?![\\()\[\]a-zA-Z])/g, '\\($1\\)');
+  str = str.replace(/\\\[([^\n]+?)(?<!\\)\\(?![\\()\[\]a-zA-Z])/g, '\\[$1\\]');
 
   // Heal any corrupted nested delimiters inside superscripts/subscripts like ^{\(\circ\)} or _{...}
   str = str.replace(/([\^_]\{)\s*\\?\(\s*(\\?[a-zA-Z0-9]+)\s*\\?\)\s*(\})/g, '$1$2$3');
