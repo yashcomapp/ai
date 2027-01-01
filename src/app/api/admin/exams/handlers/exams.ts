@@ -21,6 +21,18 @@ import { assertCanonicalStudentCode } from '@/lib/canonicalValidation';
 import { shouldBypassCache } from '@/lib/cacheBypassGuard';
 import { deriveScoreMetrics } from '@/lib/scoreUtils';
 
+const ADMIN_EXAMS_PAYLOAD_CACHE_KEYS = [
+  'admin_exams_full_payload_with_parents',
+  'admin_exams_full_payload_no_parents',
+] as const;
+
+async function invalidateAdminExamsPayloadCache() {
+  invalidateCache('admin_exams_full_payload');
+  await Promise.all(
+    ADMIN_EXAMS_PAYLOAD_CACHE_KEYS.map((key) => ReportCacheManager.invalidateReport(key))
+  );
+}
+
 const parseIST = (dateStr: string): Date => {
   if (!dateStr) return new Date();
   let trimmed = String(dateStr).trim();
@@ -549,11 +561,12 @@ export async function GET(req: NextRequest) {
 
     const bypassCache = shouldBypassCache(req, adminUser.decodedToken?.uid || 'admin');
 
-    // 0. High-performance in-memory cache to eliminate massive redundant reads on every tab open/switch
+    // 0. RAM + Firestore persistent cache (survives Cloud Run cold starts/deploys)
     const cacheKey = `admin_exams_full_payload_${includeParents ? 'with_parents' : 'no_parents'}`;
     if (!bypassCache) {
-      const cachedPayload = getFromCache<any>(cacheKey);
+      const cachedPayload = getFromCache<any>(cacheKey) || await ReportCacheManager.getReport<any>(cacheKey);
       if (cachedPayload) {
+        setInCache(cacheKey, cachedPayload, 180000);
         return NextResponse.json(cachedPayload);
       }
     }
@@ -782,8 +795,9 @@ export async function GET(req: NextRequest) {
       attemptCounts
     };
 
-    // Store in-memory cache for 3 minutes to prevent repeated multi-collection reads on tab switches (invalidated on write)
+    // Store in RAM (3m) + Firestore ReportCacheManager (15m) so cold starts cost 1 read instead of rescanning exams/reviews/attempts
     setInCache(cacheKey, fullResponse, 180000);
+    await ReportCacheManager.setReport(cacheKey, fullResponse, 900);
 
     return NextResponse.json(fullResponse);
 
@@ -1082,7 +1096,7 @@ export async function POST(req: NextRequest) {
       } catch (err) {
         console.error('Error sending exam notifications:', err);
       }
-      invalidateCache('admin_exams_full_payload');
+      await invalidateAdminExamsPayloadCache();
       return NextResponse.json({ success: true, id: assignmentDocId });
     } else {
       payload.examType = 'subjective';
@@ -1148,7 +1162,7 @@ export async function POST(req: NextRequest) {
       } catch (err) {
         console.error('Error sending exam notifications:', err);
       }
-      invalidateCache('admin_exams_full_payload');
+      await invalidateAdminExamsPayloadCache();
       return NextResponse.json({ success: true, id: assignmentDocId });
     }
   } catch (error: any) {
@@ -1198,7 +1212,7 @@ export async function PUT(req: NextRequest) {
         status,
         updatedAt: admin.firestore.FieldValue.serverTimestamp()
       });
-      invalidateCache('admin_exams_full_payload');
+      await invalidateAdminExamsPayloadCache();
       return NextResponse.json({ success: true, message: `Assignment status updated to ${status}.` });
     }
 
@@ -1283,7 +1297,7 @@ export async function PUT(req: NextRequest) {
       }
     }
 
-    invalidateCache('admin_exams_full_payload');
+    await invalidateAdminExamsPayloadCache();
     return NextResponse.json({ success: true, message: 'Assignment updated successfully.' });
 
   } catch (error: any) {
@@ -1309,7 +1323,7 @@ export async function DELETE(req: NextRequest) {
     }
 
     const result = await ExamService.deleteExamCompletely(examId, type);
-    invalidateCache('admin_exams_full_payload');
+    await invalidateAdminExamsPayloadCache();
     await markSyllabusStatsStale({ type: 'exams' });
     return NextResponse.json(result);
 
