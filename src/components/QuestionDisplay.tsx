@@ -1387,18 +1387,40 @@ export const QuestionDisplay: React.FC<QuestionDisplayProps> = React.memo(({
   /* -----------------------------------------------------------------------
      Master Layout Assembler
      ----------------------------------------------------------------------- */
+  const isProtectedMode = mode === 'exam' || mode === 'practice';
+  const guardNonEditableEvent = (e: React.SyntheticEvent) => {
+    if (!isProtectedMode) return;
+    const target = e.target as HTMLElement | null;
+    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+    try {
+      const sel = window.getSelection?.();
+      if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+        sel.removeAllRanges();
+      }
+    } catch {}
+  };
+
   return (
     <div
-      className={`question-display-root ${className}`.trim()}
+      className={`question-display-root ${isProtectedMode ? 'exam-protected' : ''} ${className}`.trim()}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
       }}
+      onCopy={guardNonEditableEvent}
+      onCut={guardNonEditableEvent}
+      onDragStart={guardNonEditableEvent}
+      onDoubleClick={guardNonEditableEvent}
       style={{
         width: '100%',
         position: 'relative',
         userSelect: 'none',
         WebkitUserSelect: 'none',
+        ...(isProtectedMode ? { WebkitTouchCallout: 'none' } : {}),
         ...style
       }}
     >

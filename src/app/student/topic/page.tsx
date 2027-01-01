@@ -724,7 +724,7 @@ function TopicPracticeContent() {
 
       {/* Main Practice Container */}
       {started && !finished && (
-        <div className="practice-main-container">
+        <div className="practice-main-container exam-protected">
           <style>{`
             .practice-main-container {
               flex: 1;

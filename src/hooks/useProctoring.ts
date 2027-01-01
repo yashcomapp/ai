@@ -609,6 +609,23 @@ export function useProctoring({
       setIsWindowFocused(true);
     };
 
+    const isEditableTarget = (target: EventTarget | null): boolean => {
+      if (!target || !(target instanceof HTMLElement)) return false;
+      const tag = target.tagName;
+      return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable;
+    };
+
+    const clearAccidentalSelection = () => {
+      try {
+        const active = document.activeElement;
+        if (active && isEditableTarget(active)) return;
+        const sel = window.getSelection?.();
+        if (sel && sel.rangeCount > 0 && !sel.isCollapsed) {
+          sel.removeAllRanges();
+        }
+      } catch {}
+    };
+
     const preventContextMenu = (e: MouseEvent) => {
       if (lockdownContextMenu) {
         e.preventDefault();
@@ -648,6 +665,20 @@ export function useProctoring({
       }
     };
 
+    // Blocks double-tap/long-press selection & drag-to-search popups (Chrome Touch to Search, iOS Look Up, AI side sheets)
+    const preventSelectionOrDrag = (e: Event) => {
+      if (!lockdownShortcuts && !lockdownContextMenu) return;
+      if (isEditableTarget(e.target)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      clearAccidentalSelection();
+    };
+
+    const handleSelectionChange = () => {
+      if (!lockdownShortcuts && !lockdownContextMenu) return;
+      clearAccidentalSelection();
+    };
+
     if (lockdownFullscreen) {
       document.addEventListener('fullscreenchange', checkFullscreen);
       document.addEventListener('webkitfullscreenchange', checkFullscreen);
@@ -657,13 +688,19 @@ export function useProctoring({
       window.addEventListener('focus', handleFocus);
     }
     if (lockdownContextMenu) {
-      document.addEventListener('contextmenu', preventContextMenu);
+      document.addEventListener('contextmenu', preventContextMenu, true);
     }
     if (lockdownShortcuts) {
-      document.addEventListener('keydown', preventShortcuts);
-      document.addEventListener('copy', preventClipboard);
-      document.addEventListener('cut', preventClipboard);
-      document.addEventListener('paste', preventClipboard);
+      document.addEventListener('keydown', preventShortcuts, true);
+      document.addEventListener('copy', preventClipboard, true);
+      document.addEventListener('cut', preventClipboard, true);
+      document.addEventListener('paste', preventClipboard, true);
+    }
+    if (lockdownShortcuts || lockdownContextMenu) {
+      document.addEventListener('selectstart', preventSelectionOrDrag, true);
+      document.addEventListener('dragstart', preventSelectionOrDrag, true);
+      document.addEventListener('dblclick', preventSelectionOrDrag, true);
+      document.addEventListener('selectionchange', handleSelectionChange, true);
     }
 
     return () => {
@@ -671,11 +708,15 @@ export function useProctoring({
       document.removeEventListener('webkitfullscreenchange', checkFullscreen);
       window.removeEventListener('blur', handleBlur);
       window.removeEventListener('focus', handleFocus);
-      document.removeEventListener('contextmenu', preventContextMenu);
-      document.removeEventListener('keydown', preventShortcuts);
-      document.removeEventListener('copy', preventClipboard);
-      document.removeEventListener('cut', preventClipboard);
-      document.removeEventListener('paste', preventClipboard);
+      document.removeEventListener('contextmenu', preventContextMenu, true);
+      document.removeEventListener('keydown', preventShortcuts, true);
+      document.removeEventListener('copy', preventClipboard, true);
+      document.removeEventListener('cut', preventClipboard, true);
+      document.removeEventListener('paste', preventClipboard, true);
+      document.removeEventListener('selectstart', preventSelectionOrDrag, true);
+      document.removeEventListener('dragstart', preventSelectionOrDrag, true);
+      document.removeEventListener('dblclick', preventSelectionOrDrag, true);
+      document.removeEventListener('selectionchange', handleSelectionChange, true);
     };
   }, [enabled, lockdownShortcuts, lockdownContextMenu, lockdownWindowFocus, lockdownFullscreen, triggerTabSwitchViolation]);
 

@@ -788,7 +788,7 @@ function TakeSubjectiveExamContent() {
       )}
 
           {/* Main Content Area */}
-          <main style={{ flex: 1, padding: '24px 12px', maxWidth: '800px', width: '100%', margin: '0 auto', userSelect: 'none', WebkitUserSelect: 'none' }}>
+          <main className="exam-protected" style={{ flex: 1, padding: '24px 12px', maxWidth: '800px', width: '100%', margin: '0 auto', userSelect: 'none', WebkitUserSelect: 'none' }}>
         {/* Exam Title and Meta */}
         <div className="card" style={{ padding: '20px', background: 'var(--surface)', borderRadius: 'var(--radius-lg)', border: '1px solid var(--border-light)', marginBottom: '20px' }}>
           <h2 style={{ fontSize: '1.4rem', fontWeight: 800 }}>
