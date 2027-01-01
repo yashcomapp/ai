@@ -231,6 +231,7 @@ function TakeSubjectiveExamContent() {
     stopProctoring
   } = useProctoring({
     videoRef,
+    audioStream: cameraStream,
     enabled: started && !!cameraStream,
     lockdownShortcuts: true,
     lockdownContextMenu: true,
@@ -259,6 +260,9 @@ function TakeSubjectiveExamContent() {
         setProctoringViolations(prev => ({ ...prev, cellPhone: (prev.cellPhone || 0) + 1 }));
         logProctoringViolation('cell-phone', details || 'Secondary mobile device / camera detected');
         setActiveViolationWarning('⚠️ Secondary mobile device / camera detected! Please remove all external devices immediately.');
+      } else if (type === 'reading_aloud') {
+        logProctoringViolation('reading-aloud', details || 'Reading question aloud detected (voice + lip movement)');
+        setActiveViolationWarning('⚠️ Voice / reading aloud detected! Please read questions silently.');
       }
     }
   });

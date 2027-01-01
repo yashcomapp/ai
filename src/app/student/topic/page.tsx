@@ -41,6 +41,8 @@ interface PracticeData {
   maxQuestionsAvailable?: number;
   totalTopicPool?: number;
   questions: QuestionItem[];
+  attemptId?: string;
+  lockedAnswers?: Record<string, { answer?: string; isCorrect?: boolean; correctAnswer?: any; correctAnswers?: any; solution?: string }>;
   masteryAtStart: number;
   idealTimeSeconds: number;
   totalAttemptedCount?: number;
@@ -283,9 +285,24 @@ function TopicPracticeContent() {
           return;
         }
         setData(pData);
-        setUserAnswers(new Array(pData.questions.length).fill(''));
-        setSubmittedAnswers(new Array(pData.questions.length).fill(false));
-        setQuestionResults(new Array(pData.questions.length).fill(null));
+        const lockedMap = (pData.lockedAnswers && typeof pData.lockedAnswers === 'object') ? pData.lockedAnswers : {};
+        const initialUserAnswers = pData.questions.map((q: QuestionItem) => {
+          const locked = q.id ? lockedMap[q.id] : undefined;
+          return locked ? String(locked.answer ?? '') : '';
+        });
+        const initialSubmitted = pData.questions.map((q: QuestionItem) => Boolean(q.id && lockedMap[q.id]));
+        const initialResults = pData.questions.map((q: QuestionItem) => {
+          const locked = q.id ? lockedMap[q.id] : undefined;
+          return locked ? Boolean(locked.isCorrect) : null;
+        });
+        setUserAnswers(initialUserAnswers);
+        setSubmittedAnswers(initialSubmitted);
+        setQuestionResults(initialResults);
+        // Jump straight to the first unlocked question on resume so locked questions stay read-only
+        const firstUnlockedIdx = initialSubmitted.findIndex((done: boolean) => !done);
+        if (firstUnlockedIdx >= 0 && initialSubmitted.some((done: boolean) => done)) {
+          setCurrentQIndex(firstUnlockedIdx);
+        }
       } else {
         throw new Error('Failed to load practice questions');
       }
@@ -365,6 +382,7 @@ function TopicPracticeContent() {
           'Authorization': `Bearer ${idToken}`
         },
         body: JSON.stringify({
+          attemptId: data.attemptId,
           questionId: q.id,
           answer,
           selectedOptionText,
@@ -379,6 +397,15 @@ function TopicPracticeContent() {
 
       const checkResult = await res.json();
       const isCorrect = Boolean(checkResult.isCorrect);
+
+      // Sync server-locked answer if this question was already locked in a prior request
+      if (checkResult.alreadyLocked && checkResult.lockedAnswer !== undefined) {
+        setUserAnswers(prev => {
+          const next = [...prev];
+          next[currentQIndex] = String(checkResult.lockedAnswer ?? '');
+          return next;
+        });
+      }
 
       // Merge server-returned answer key and solution into this already-submitted question
       setData(prev => {

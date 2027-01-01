@@ -330,6 +330,9 @@ export async function GET(req: NextRequest) {
     if (reusableAttemptDoc) {
       const attemptData = reusableAttemptDoc.data();
       const existingIds: string[] = attemptData.questionIds;
+      const lockedAnswersMap: Record<string, any> = (attemptData.lockedAnswers && typeof attemptData.lockedAnswers === 'object')
+        ? attemptData.lockedAnswers
+        : {};
       const questionRefs = existingIds.map((id: string) => adminDb.collection('questions').doc(id));
       const questionSnaps = questionRefs.length > 0 ? await adminDb.getAll(...questionRefs) : [];
       const reFetchedQuestions = questionSnaps
@@ -337,7 +340,19 @@ export async function GET(req: NextRequest) {
         .map(s => ({ id: s.id, ...s.data() }));
 
       if (reFetchedQuestions.length > 0) {
-        const sanitizedExisting = reFetchedQuestions.map(sanitizePracticeQuestion);
+        const sanitizedExisting = reFetchedQuestions.map((q: any) => {
+          const base = sanitizePracticeQuestion(q);
+          const locked = lockedAnswersMap[q.id];
+          if (locked) {
+            return {
+              ...base,
+              correctAnswer: locked.correctAnswer,
+              correctAnswers: locked.correctAnswers,
+              solution: locked.solution || ''
+            };
+          }
+          return base;
+        });
         let existingTopicName = (reFetchedQuestions[0] as any).topicName || (reFetchedQuestions[0] as any).topic || topicCode;
         if (existingTopicName === topicCode) {
           try {
@@ -355,6 +370,7 @@ export async function GET(req: NextRequest) {
         const isSprintWorkout = isSprintUnlocked && completedPractices === setsReq;
 
         return NextResponse.json({
+          attemptId: reusableAttemptDoc.id,
           topicCode,
           topicName: existingTopicName,
           topicScope: 'standard',
@@ -372,6 +388,7 @@ export async function GET(req: NextRequest) {
           maxQuestionsAvailable: sanitizedExisting.length,
           totalTopicPool: sanitizedExisting.length,
           questions: sanitizedExisting,
+          lockedAnswers: lockedAnswersMap,
           needRequest: false,
           isEligibleToRequest: false,
           fullyMastered: isRevisionMode ? true : isFullyMastered,
@@ -388,16 +405,37 @@ export async function GET(req: NextRequest) {
     }
 
     // Close any stale/empty in-progress practice attempts before dealing a fresh set
+    // If a stale attempt already had checked/locked answers, enforce a 30-min cooldown to prevent fishing for easier sets.
     if (!activeSnap.empty) {
+      let abandonedWithCheckedAnswers = false;
       const batch = adminDb.batch();
       activeSnap.docs.forEach(doc => {
+        const d = doc.data();
+        const checkedCount = (d.lockedAnswers && typeof d.lockedAnswers === 'object') ? Object.keys(d.lockedAnswers).length : 0;
+        if (checkedCount > 0) abandonedWithCheckedAnswers = true;
         batch.update(doc.ref, {
           status: 'completed',
           completedAt: new Date(),
-          abandoned: true
+          abandoned: true,
+          abandonedWithCheckedAnswers: checkedCount > 0
         });
       });
       await batch.commit();
+
+      if (abandonedWithCheckedAnswers && !isRevisionMode) {
+        const cooldownDate = new Date(Date.now() + 30 * 60 * 1000);
+        await adminDb.collection('studentTopicMastery').doc(masteryDocId).set({
+          cooldownUntil: cooldownDate,
+          updatedAt: new Date()
+        }, { merge: true });
+        return NextResponse.json({
+          locked: true,
+          requireTextbookStudy: true,
+          lockType: 'cooldown',
+          cooldownUntil: cooldownDate.toISOString(),
+          message: 'Your previous practice set was abandoned after viewing answer explanations. A 30-minute cooldown has been applied before starting a new set.'
+        }, { status: 200 });
+      }
     }
 
     const isSprintWorkout = isSprintUnlocked && completedPractices === setsReq;
@@ -549,16 +587,19 @@ export async function GET(req: NextRequest) {
     // Strip answers, solutions, and option-level correctness flags before sending to client
     const sanitizedQuestions = finalDeduplicatedQuestions.map(sanitizePracticeQuestion);
 
+    let newAttemptId: string | undefined;
     if (sanitizedQuestions.length > 0) {
-      await adminDb.collection('practiceAttempts').add({
+      const attemptRef = await adminDb.collection('practiceAttempts').add({
         studentCode,
         topicCode,
         category,
         status: 'in-progress',
         questionIds: sanitizedQuestions.map((q: any) => q.id),
+        lockedAnswers: {},
         startedAt: new Date(),
         createdAt: new Date()
       });
+      newAttemptId = attemptRef.id;
     }
 
     const reqConfidence = reqConf;
@@ -567,6 +608,7 @@ export async function GET(req: NextRequest) {
     const resolvedScope = 'standard';
 
     return NextResponse.json({
+      attemptId: newAttemptId,
       topicCode,
       topicName,
       topicScope: resolvedScope,
@@ -583,6 +625,7 @@ export async function GET(req: NextRequest) {
       maxQuestionsAvailable: allQuestions.length,
       totalTopicPool: allQuestions.length,
       questions: sanitizedQuestions,
+      lockedAnswers: {},
       fullyMastered: isFullyMastered,
       isSprint: isSprintWorkout,
       requestedSize: finalSize,
@@ -619,7 +662,7 @@ export async function POST(req: NextRequest) {
     const { action, category, answers, durationSpent, awayTimeSeconds, cameraActive, violations, sessionId, proctoringViolationTriggered, disputedQuestionIds } = body;
 
     if (action === 'check_answer') {
-      return await evaluateSinglePracticeAnswer(body);
+      return await evaluateSinglePracticeAnswer(body, studentCode);
     }
 
     const topicCode = QuestionRepository.normalizeTopicCode(body.topicCode || '');
@@ -646,6 +689,7 @@ export async function POST(req: NextRequest) {
 
     const clientDuration = Math.max(0, Number(durationSpent || 0));
     let verifiedDurationSpent = clientDuration;
+    let lockedAnswersForGrading: Record<string, any> = {};
     if (!activeSnap.empty) {
       const sortedDocs = [...activeSnap.docs].sort((a, b) => {
         const aData = a.data();
@@ -662,14 +706,34 @@ export async function POST(req: NextRequest) {
       verifiedDurationSpent = clientDuration > 0
         ? Math.min(clientDuration, serverElapsedSeconds + 2)
         : serverElapsedSeconds;
+
+      if (activeData.lockedAnswers && typeof activeData.lockedAnswers === 'object') {
+        lockedAnswersForGrading = activeData.lockedAnswers;
+      }
     }
+
+    // Anti-Replay SSOT Guard: Any question already checked via /check MUST be graded from its server-locked first answer.
+    const verifiedAnswers = answers.map((ans: any) => {
+      const locked = ans?.questionId ? lockedAnswersForGrading[ans.questionId] : null;
+      if (locked) {
+        return {
+          ...ans,
+          answer: locked.answer ?? ans.answer,
+          selectedOptionText: locked.selectedOptionText ?? ans.selectedOptionText,
+          optionsSnapshot: Array.isArray(locked.optionsSnapshot) && locked.optionsSnapshot.length > 0
+            ? locked.optionsSnapshot
+            : ans.optionsSnapshot
+        };
+      }
+      return ans;
+    });
 
     const result = await PracticeService.submitPracticeGrade({
       studentCode,
       studentName,
       topicCode,
       category,
-      answers,
+      answers: verifiedAnswers,
       durationSpent: verifiedDurationSpent,
       awayTimeSeconds: Number(awayTimeSeconds || 0),
       cameraActive: cameraActive !== false,
@@ -869,10 +933,37 @@ export async function postPracticeReflect(req: NextRequest) {
 /**
  * Evaluates a single practice question server-side (1 Firestore read) and returns feedback without leaking keys upfront.
  */
-async function evaluateSinglePracticeAnswer(body: any) {
-  const { questionId, answer, selectedOptionText, optionsSnapshot } = body || {};
+async function evaluateSinglePracticeAnswer(body: any, studentCode: string) {
+  const { questionId, answer, selectedOptionText, optionsSnapshot, attemptId } = body || {};
   if (!questionId || typeof questionId !== 'string') {
     return NextResponse.json({ message: 'Missing questionId parameter.' }, { status: 400 });
+  }
+
+  // Anti-Replay Server Lock: Locate the active in-progress practiceAttempt containing this question.
+  let targetAttemptRef: FirebaseFirestore.DocumentReference | null = null;
+  if (attemptId && typeof attemptId === 'string') {
+    const ref = adminDb.collection('practiceAttempts').doc(attemptId);
+    const snap = await ref.get();
+    if (snap.exists) {
+      const d = snap.data()!;
+      if (d.studentCode === studentCode && d.status === 'in-progress' && Array.isArray(d.questionIds) && d.questionIds.includes(questionId)) {
+        targetAttemptRef = ref;
+      }
+    }
+  }
+  if (!targetAttemptRef) {
+    const activeSnap = await adminDb.collection('practiceAttempts')
+      .where('studentCode', '==', studentCode)
+      .where('status', '==', 'in-progress')
+      .limit(10)
+      .get();
+    const matchedDoc = activeSnap.docs.find(d => {
+      const data = d.data();
+      return Array.isArray(data.questionIds) && data.questionIds.includes(questionId);
+    });
+    if (matchedDoc) {
+      targetAttemptRef = matchedDoc.ref;
+    }
   }
 
   const qSnap = await adminDb.collection('questions').doc(questionId).get();
@@ -913,7 +1004,48 @@ async function evaluateSinglePracticeAnswer(body: any) {
 
   const solution = qData.solution || qData.explanation || qData.solutionText || qData.explanationText || '';
 
+  // Write-once transaction: if already checked/locked, return the original locked attempt unchanged.
+  if (targetAttemptRef) {
+    const txResult = await adminDb.runTransaction(async (tx) => {
+      const aSnap = await tx.get(targetAttemptRef!);
+      if (!aSnap.exists) return null;
+      const aData = aSnap.data()!;
+      const lockedMap = (aData.lockedAnswers && typeof aData.lockedAnswers === 'object') ? aData.lockedAnswers : {};
+      if (lockedMap[questionId]) {
+        return { alreadyLocked: true, lockedEntry: lockedMap[questionId] };
+      }
+      const newEntry = {
+        answer: answer ?? '',
+        selectedOptionText: selectedOptionText ?? '',
+        optionsSnapshot: Array.isArray(optionsSnapshot) ? optionsSnapshot : [],
+        isCorrect,
+        correctAnswer: resolvedAnswer,
+        correctAnswers,
+        solution,
+        checkedAt: new Date().toISOString()
+      };
+      tx.update(targetAttemptRef!, {
+        [`lockedAnswers.${questionId}`]: newEntry
+      });
+      return { alreadyLocked: false, lockedEntry: newEntry };
+    });
+
+    if (txResult?.alreadyLocked && txResult.lockedEntry) {
+      const e = txResult.lockedEntry;
+      return NextResponse.json({
+        alreadyLocked: true,
+        lockedAnswer: e.answer,
+        isCorrect: Boolean(e.isCorrect),
+        correctAnswer: e.correctAnswer,
+        correctAnswers: e.correctAnswers,
+        solution: e.solution
+      });
+    }
+  }
+
   return NextResponse.json({
+    alreadyLocked: false,
+    lockedAnswer: answer ?? '',
     isCorrect,
     correctAnswer: resolvedAnswer,
     correctAnswers,
@@ -931,8 +1063,13 @@ export async function postPracticeCheck(req: NextRequest) {
       return NextResponse.json({ message: 'Access Denied. Limited Mode students do not have access to practice sessions.' }, { status: 403 });
     }
 
+    const studentCode = student.userData?.studentCode;
+    if (!studentCode) {
+      return NextResponse.json({ message: 'Missing student identifier profile.' }, { status: 400 });
+    }
+
     const body = await req.json().catch(() => null);
-    return await evaluateSinglePracticeAnswer(body);
+    return await evaluateSinglePracticeAnswer(body, studentCode);
   } catch (error: any) {
     console.error('API postPracticeCheck error:', error);
     return NextResponse.json({ message: error.message || 'Internal Server Error' }, { status: 500 });

@@ -4,7 +4,7 @@ import { calculateHeadPose, checkLookingAway, checkExcessiveMovement, HeadPose, 
 export interface ProctoringSnapshot {
   id: string;
   timestamp: string; // ISO string
-  type: 'random_check' | 'movement' | 'gaze' | 'multiple_faces' | 'no_face' | 'initial_check' | 'cell_phone';
+  type: 'random_check' | 'movement' | 'gaze' | 'multiple_faces' | 'no_face' | 'initial_check' | 'cell_phone' | 'reading_aloud';
   reason: string;
   imageBase64: string; // JPEG data URL
   imageData?: string; // Compatibility alias for UI consumers
@@ -29,6 +29,7 @@ function captureCameraSnapshot(videoEl: HTMLVideoElement | null, maxDim: number 
 
 interface ProctoringConfig {
   videoRef: React.RefObject<HTMLVideoElement | null>;
+  audioStream?: MediaStream | null;
   enabled?: boolean;
   
   // Lockdown behaviors
@@ -43,7 +44,7 @@ interface ProctoringConfig {
   cleanupLiveExam: () => void;
 
   // Custom Callbacks
-  onViolation?: (type: 'gaze' | 'no_face' | 'movement' | 'multiple_faces' | 'tab_switch' | 'cell_phone', details: string, screenshotDataUrl?: string | null) => void;
+  onViolation?: (type: 'gaze' | 'no_face' | 'movement' | 'multiple_faces' | 'tab_switch' | 'cell_phone' | 'reading_aloud', details: string, screenshotDataUrl?: string | null) => void;
   onSnapshotCaptured?: (snapshot: ProctoringSnapshot) => void;
   onStatusChange?: (status: string, statusClass: 'success' | 'warning' | 'error') => void;
   isNumerical?: boolean;
@@ -52,6 +53,7 @@ interface ProctoringConfig {
 
 export function useProctoring({
   videoRef,
+  audioStream = null,
   enabled = true,
   lockdownShortcuts = true,
   lockdownContextMenu = true,
@@ -100,6 +102,78 @@ export function useProctoring({
   
   const lastNoFaceLogRef = useRef<number>(0);
   const lastMultipleLogRef = useRef<number>(0);
+  const lastReadingAloudLogRef = useRef<number>(0);
+  const readingAloudStartRef = useRef<number | null>(null);
+  const marHistoryRef = useRef<number[]>([]);
+  const speechBandEnergyRef = useRef<number>(0);
+  const lastSpeechActiveTimeRef = useRef<number>(0);
+  const [isReadingAloud, setIsReadingAloud] = useState(false);
+
+  // Client-side speech-band (300–3400 Hz) audio energy monitor (₹0 cloud cost, no recording/upload)
+  useEffect(() => {
+    if (!enabled || !audioStream) {
+      speechBandEnergyRef.current = 0;
+      setIsReadingAloud(false);
+      return;
+    }
+    const audioTracks = audioStream.getAudioTracks();
+    if (!audioTracks.length) {
+      speechBandEnergyRef.current = 0;
+      return;
+    }
+
+    let audioContext: AudioContext | null = null;
+    let analyser: AnalyserNode | null = null;
+    let source: MediaStreamAudioSourceNode | null = null;
+    let sampleTimer: ReturnType<typeof setInterval> | null = null;
+
+    try {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (!AudioCtx) return;
+      audioContext = new AudioCtx();
+      analyser = audioContext.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.6;
+      source = audioContext.createMediaStreamSource(audioStream);
+      source.connect(analyser);
+
+      const sampleRate = audioContext.sampleRate || 48000;
+      const binCount = analyser.frequencyBinCount;
+      const hzPerBin = (sampleRate / 2) / binCount;
+      const startBin = Math.max(0, Math.floor(300 / hzPerBin));
+      const endBin = Math.min(binCount - 1, Math.ceil(3400 / hzPerBin));
+      const freqData = new Uint8Array(binCount);
+
+      sampleTimer = setInterval(() => {
+        if (!analyser || document.hidden) return;
+        analyser.getByteFrequencyData(freqData);
+        let sum = 0;
+        let count = 0;
+        for (let i = startBin; i <= endBin; i++) {
+          sum += freqData[i];
+          count += 1;
+        }
+        const avg = count > 0 ? sum / count : 0;
+        const level = Math.min(100, Math.round((avg / 75) * 100));
+        speechBandEnergyRef.current = level;
+        if (level >= 22) {
+          lastSpeechActiveTimeRef.current = Date.now();
+        }
+      }, 250);
+    } catch (err) {
+      console.warn('[proctoring] Speech-band audio monitor unavailable:', err);
+    }
+
+    return () => {
+      if (sampleTimer) clearInterval(sampleTimer);
+      if (source) {
+        try { source.disconnect(); } catch {}
+      }
+      if (audioContext && audioContext.state !== 'closed') {
+        audioContext.close().catch(() => {});
+      }
+    };
+  }, [enabled, audioStream]);
 
   const isNumericalRef = useRef(isNumerical);
   useEffect(() => {
@@ -222,7 +296,48 @@ export function useProctoring({
     } else {
       headMovementStartRef.current = null;
     }
-  }, [onViolation, takeSnapshot]);
+
+    // Dual-signal Reading-Aloud detection: active lip movement (FaceMesh) + speech-band audio (300–3400 Hz)
+    const upperLip = landmarks[13];
+    const lowerLip = landmarks[14];
+    const leftCorner = landmarks[61];
+    const rightCorner = landmarks[291];
+    if (upperLip && lowerLip && leftCorner && rightCorner) {
+      const mouthOpen = Math.hypot(upperLip.x - lowerLip.x, upperLip.y - lowerLip.y);
+      const mouthWidth = Math.max(0.01, Math.hypot(leftCorner.x - rightCorner.x, leftCorner.y - rightCorner.y));
+      const mar = mouthOpen / mouthWidth;
+
+      const hist = marHistoryRef.current;
+      hist.push(mar);
+      if (hist.length > 6) hist.shift();
+
+      const minMar = Math.min(...hist);
+      const maxMar = Math.max(...hist);
+      const marRange = maxMar - minMar;
+      const isLipMoving = hist.length >= 3 && marRange >= 0.06 && maxMar >= 0.08;
+      const hasRecentSpeech = lastSpeechActiveTimeRef.current > 0 && (now - lastSpeechActiveTimeRef.current) < 2000;
+
+      if (isLipMoving && hasRecentSpeech) {
+        if (!readingAloudStartRef.current) {
+          readingAloudStartRef.current = now;
+        }
+        const sustainedMs = now - readingAloudStartRef.current;
+        if (sustainedMs >= 2000) {
+          setIsReadingAloud(true);
+          if (now - lastReadingAloudLogRef.current > 25000) {
+            lastReadingAloudLogRef.current = now;
+            onViolation?.('reading_aloud', 'Reading question aloud detected (voice + lip movement)', null);
+            takeSnapshot('reading_aloud', 'Reading aloud / voice activity detected');
+          }
+        }
+      } else {
+        readingAloudStartRef.current = null;
+        if (isReadingAloud && !hasRecentSpeech) {
+          setIsReadingAloud(false);
+        }
+      }
+    }
+  }, [onViolation, takeSnapshot, isReadingAloud]);
 
   const onFaceMeshResults = useCallback((results: any) => {
     let faceCount = results.multiFaceLandmarks ? results.multiFaceLandmarks.length : 0;
@@ -580,6 +695,7 @@ export function useProctoring({
     faceStatusClass,
     noFaceDetected,
     isLookingAway,
+    isReadingAloud,
     isFullscreen,
     isWindowFocused,
     permissionBlocked,
