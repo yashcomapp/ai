@@ -13,6 +13,7 @@ import {
   FluencyQuestion,
   FluencySkillId,
   StudentFluencyStatsDoc,
+  getRequiredAccuracyForLevel,
 } from '@/lib/fluencyLab/types';
 import { ArrowLeft, CheckCircle2, Flame, RefreshCw, Sparkles, Trophy, XCircle } from 'lucide-react';
 
@@ -465,7 +466,10 @@ export default function StudentFluencyLabPage() {
                 </div>
 
                 <div style={{ fontSize: '11.5px', color: 'var(--text-secondary)', lineHeight: 1.4 }}>
-                  {skill.levelDescriptions[level]}
+                  {skill.levelDescriptions[level]} ·{' '}
+                  <strong style={{ color: tone.text }}>
+                    {getRequiredAccuracyForLevel(level)}% needed
+                  </strong>
                 </div>
 
                 {/* Level selector + Start 10 Qs CTA */}
@@ -529,7 +533,7 @@ export default function StudentFluencyLabPage() {
           }}
         >
           Every sprint has <strong style={{ color: 'var(--text)' }}>{FIXED_SPRINT_SIZE} fixed questions</strong>.
-          Score <strong style={{ color: 'var(--text)' }}>80%+</strong> calmly to unlock the next level (up to L4).
+          Unlock rule: <strong style={{ color: 'var(--text)' }}>100%</strong> on Levels 1–2 and <strong style={{ color: 'var(--text)' }}>90%</strong> on Levels 3–4.
           Completely separate from Exam Average, LQ Score &amp; Topic Mastery.
         </div>
       </div>
@@ -600,12 +604,19 @@ export default function StudentFluencyLabPage() {
                 className="yc-bento-stat-value"
                 style={{
                   fontSize: '1.5rem',
-                  color: summaryResult.accuracy >= 80 ? 'var(--success)' : summaryResult.accuracy >= 50 ? 'var(--warning)' : 'var(--danger)',
+                  color:
+                    summaryResult.accuracy >= getRequiredAccuracyForLevel(activeLevel)
+                      ? 'var(--success)'
+                      : summaryResult.accuracy >= 60
+                      ? 'var(--warning)'
+                      : 'var(--danger)',
                 }}
               >
                 {summaryResult.accuracy}%
               </div>
-              <div className="yc-bento-stat-label">Accuracy</div>
+              <div className="yc-bento-stat-label">
+                Accuracy (Goal {getRequiredAccuracyForLevel(activeLevel)}%)
+              </div>
             </div>
             <div className="yc-bento-stat" style={{ background: 'rgba(0,0,0,0.2)', cursor: 'default', padding: '14px 10px' }}>
               <div className="yc-bento-stat-value" style={{ fontSize: '1.5rem' }}>

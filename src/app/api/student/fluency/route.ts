@@ -10,6 +10,7 @@ import {
   FluencySkillId,
   StudentFluencyStatsDoc,
   createEmptyFluencyStats,
+  getRequiredAccuracyForLevel,
 } from '@/lib/fluencyLab/types';
 
 export const dynamic = 'force-dynamic';
@@ -196,12 +197,13 @@ export async function POST(req: NextRequest) {
       rapidGuessCount: 0,
     };
 
-    // Level up requires >= 80% on 5+ Qs at current level AND not heavy rapid-guessing
+    // Level up requires 100% on L1-L2 and 90% on L3-L4 (on >= 10 Qs at current level), without heavy rapid-guessing
+    const requiredAccuracy = getRequiredAccuracyForLevel(prevSkill.level);
     let levelEnd: FluencyLevel = prevSkill.level;
     if (
       levelStart >= prevSkill.level &&
-      totalQuestions >= 5 &&
-      sessionAccuracy >= 80 &&
+      totalQuestions >= MIN_SPRINT_QUESTIONS &&
+      sessionAccuracy >= requiredAccuracy &&
       !hasHeavyGuessing &&
       prevSkill.level < 4
     ) {
@@ -274,7 +276,9 @@ export async function POST(req: NextRequest) {
       newLevel: levelEnd,
       session: sessionSummary,
       rapidGuessCount,
-      heldBackForGuessing: hasHeavyGuessing && sessionAccuracy >= 80 && prevSkill.level < 4,
+      requiredAccuracy,
+      level4Mastered: prevSkill.level === 4 && sessionAccuracy >= requiredAccuracy && !hasHeavyGuessing,
+      heldBackForGuessing: hasHeavyGuessing && sessionAccuracy >= requiredAccuracy && prevSkill.level < 4,
     });
   } catch (err: any) {
     console.error('POST /api/student/fluency error:', err);

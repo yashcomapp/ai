@@ -194,3 +194,7 @@ export function createEmptyFluencyStats(
 }
 
 export const FLUENCY_COLLECTION = 'studentFluencyStats';
+
+export function getRequiredAccuracyForLevel(level: FluencyLevel): number {
+  return level <= 2 ? 100 : 90;
+}
