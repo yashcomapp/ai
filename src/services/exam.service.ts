@@ -110,61 +110,82 @@ export async function getAssignmentsForBatches(
   }
 
   const queryCollection = async (collName: string) => {
-    const cacheKey = `assignments_batches_${collName}_${status || 'all'}_b${[...batchList].sort().join(',')}_s${[...targetStudentList].sort().join(',')}_lim${Boolean(isLimited)}`;
-    const cached = getFromCache<admin.firestore.QueryDocumentSnapshot[]>(cacheKey);
-    if (cached) return cached;
+    const ASSIGNMENT_FIELDS = [
+      'examId', 'examType', 'type', 'title', 'name', 'subject', 'chapter', 'chapterName',
+      'startAt', 'endAt', 'availableUntil', 'scheduledDate', 'duration', 'examDuration',
+      'status', 'targetBatches', 'targetStudents', 'targetType', 'topicCode', 'topicCodes',
+      'openMode', 'assignmentType', 'attemptLimit', 'createdAt', 'batchId',
+      'lateEntryRestriction', 'createdBy', 'updatedAt'
+    ];
 
-    const promises: Promise<admin.firestore.QuerySnapshot>[] = [];
-
-    // 1. By targetBatches (chunked by 10) - Limited students NEVER inherit batch assignments, skip this query completely
-    if (!isLimited) {
-      for (const chunk of batchChunks) {
-        let q: admin.firestore.Query = adminDb.collection(collName).where('targetBatches', 'array-contains-any', chunk);
-        if (status) q = q.where('status', '==', status);
-        // Rule C9: Apply projection to reduce bandwidth egress
-        q = q.select('examId', 'examType', 'type', 'title', 'name', 'subject', 'chapter', 'chapterName', 'startAt', 'endAt', 'availableUntil', 'scheduledDate', 'duration', 'examDuration', 'status', 'targetBatches', 'targetStudents', 'targetType', 'topicCode', 'topicCodes', 'openMode', 'assignmentType', 'attemptLimit', 'createdAt', 'batchId', 'lateEntryRestriction', 'createdBy', 'updatedAt');
-        promises.push(q.get().catch(() => ({ docs: [] } as any)));
-      }
-    }
-
-    // 2. By targetStudents
-    for (const chunk of studentChunks) {
-      if (chunk.length === 1) {
-        let q: admin.firestore.Query = adminDb.collection(collName).where('targetStudents', 'array-contains', chunk[0]);
-        if (status) q = q.where('status', '==', status);
-        q = q.select('examId', 'examType', 'type', 'title', 'name', 'subject', 'chapter', 'chapterName', 'startAt', 'endAt', 'availableUntil', 'scheduledDate', 'duration', 'examDuration', 'status', 'targetBatches', 'targetStudents', 'targetType', 'topicCode', 'topicCodes', 'openMode', 'assignmentType', 'attemptLimit', 'createdAt', 'batchId', 'lateEntryRestriction', 'createdBy', 'updatedAt');
-        promises.push(q.get().catch(() => ({ docs: [] } as any)));
+    // 1. Shared Batch-Level Cache (shared across ALL students in the same batch!)
+    let batchDocs: admin.firestore.QueryDocumentSnapshot[] = [];
+    if (!isLimited && batchList.length > 0) {
+      const batchCacheKey = `assignments_batches_raw_${collName}_${status || 'all'}_b${[...batchList].sort().join(',')}`;
+      const cachedBatchDocs = getFromCache<admin.firestore.QueryDocumentSnapshot[]>(batchCacheKey);
+      if (cachedBatchDocs) {
+        batchDocs = cachedBatchDocs;
       } else {
-        let q: admin.firestore.Query = adminDb.collection(collName).where('targetStudents', 'array-contains-any', chunk);
-        if (status) q = q.where('status', '==', status);
-        q = q.select('examId', 'examType', 'type', 'title', 'name', 'subject', 'chapter', 'chapterName', 'startAt', 'endAt', 'availableUntil', 'scheduledDate', 'duration', 'examDuration', 'status', 'targetBatches', 'targetStudents', 'targetType', 'topicCode', 'topicCodes', 'openMode', 'assignmentType', 'attemptLimit', 'createdAt', 'batchId', 'lateEntryRestriction', 'createdBy', 'updatedAt');
-        promises.push(q.get().catch(() => ({ docs: [] } as any)));
+        const batchPromises: Promise<admin.firestore.QuerySnapshot>[] = [];
+        for (const chunk of batchChunks) {
+          let q: admin.firestore.Query = adminDb.collection(collName).where('targetBatches', 'array-contains-any', chunk);
+          if (status) q = q.where('status', '==', status);
+          q = q.select(...ASSIGNMENT_FIELDS);
+          batchPromises.push(q.get().catch(() => ({ docs: [] } as any)));
+        }
+        const batchSnaps = await Promise.all(batchPromises);
+        batchDocs = batchSnaps.flatMap(s => s.docs || []);
+        setInCache(batchCacheKey, batchDocs, 5 * 60 * 1000);
       }
     }
 
-    const snaps = await Promise.all(promises);
+    // 2. Student-Targeted Cache (typically 0-2 docs per student)
+    let studentDocs: admin.firestore.QueryDocumentSnapshot[] = [];
+    if (targetStudentList.length > 0) {
+      const studentCacheKey = `assignments_batches_stu_${collName}_${status || 'all'}_s${[...targetStudentList].sort().join(',')}`;
+      const cachedStudentDocs = getFromCache<admin.firestore.QueryDocumentSnapshot[]>(studentCacheKey);
+      if (cachedStudentDocs) {
+        studentDocs = cachedStudentDocs;
+      } else {
+        const studentPromises: Promise<admin.firestore.QuerySnapshot>[] = [];
+        for (const chunk of studentChunks) {
+          if (chunk.length === 1) {
+            let q: admin.firestore.Query = adminDb.collection(collName).where('targetStudents', 'array-contains', chunk[0]);
+            if (status) q = q.where('status', '==', status);
+            q = q.select(...ASSIGNMENT_FIELDS);
+            studentPromises.push(q.get().catch(() => ({ docs: [] } as any)));
+          } else {
+            let q: admin.firestore.Query = adminDb.collection(collName).where('targetStudents', 'array-contains-any', chunk);
+            if (status) q = q.where('status', '==', status);
+            q = q.select(...ASSIGNMENT_FIELDS);
+            studentPromises.push(q.get().catch(() => ({ docs: [] } as any)));
+          }
+        }
+        const studentSnaps = await Promise.all(studentPromises);
+        studentDocs = studentSnaps.flatMap(s => s.docs || []);
+        setInCache(studentCacheKey, studentDocs, 5 * 60 * 1000);
+      }
+    }
+
     const seen = new Set<string>();
     const docs: admin.firestore.QueryDocumentSnapshot[] = [];
-    snaps.forEach(snap => {
-      snap.docs.forEach(d => {
-        if (!seen.has(d.id)) {
-          const data = d.data();
-          if (studentCode) {
-            if (!isAssignmentApplicableToStudent(data, studentCode, batchList, isLimited === true)) {
-              return;
-            }
-          } else if (targetStudentList.length > 0) {
-            const anyMatch = targetStudentList.some(code =>
-              isAssignmentApplicableToStudent(data, code, batchList, isLimited === true)
-            );
-            if (!anyMatch) return;
+    [...batchDocs, ...studentDocs].forEach(d => {
+      if (!seen.has(d.id)) {
+        const data = d.data();
+        if (studentCode) {
+          if (!isAssignmentApplicableToStudent(data, studentCode, batchList, isLimited === true)) {
+            return;
           }
-          seen.add(d.id);
-          docs.push(d);
+        } else if (targetStudentList.length > 0) {
+          const anyMatch = targetStudentList.some(code =>
+            isAssignmentApplicableToStudent(data, code, batchList, isLimited === true)
+          );
+          if (!anyMatch) return;
         }
-      });
+        seen.add(d.id);
+        docs.push(d);
+      }
     });
-    setInCache(cacheKey, docs, 5 * 60 * 1000);
     return docs;
   };
 
