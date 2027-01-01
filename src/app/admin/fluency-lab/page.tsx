@@ -226,7 +226,7 @@ export default function AdminFluencyLabPage() {
                             <>
                               <div>L{rec.level} · {rec.accuracy}%</div>
                               <div style={{ fontSize: '10px', opacity: 0.85, fontWeight: 600 }}>
-                                {rec.attempts} Qs
+                                {rec.attempts} Qs{(rec.rapidGuessCount || 0) > 0 ? ` · ⚡${rec.rapidGuessCount} fast` : ''}
                               </div>
                             </>
                           ) : (
@@ -281,6 +281,7 @@ export default function AdminFluencyLabPage() {
               </h3>
               <div style={{ fontSize: '12px', color: 'var(--text-muted)', marginTop: '2px' }}>
                 Level {selectedDetail.record.level} · {selectedDetail.record.correct}/{selectedDetail.record.attempts} correct ({selectedDetail.record.accuracy}%) · Best Streak: {selectedDetail.record.bestStreak}
+                {(selectedDetail.record.rapidGuessCount || 0) > 0 ? ` · ⚡ ${selectedDetail.record.rapidGuessCount} rapid guesses (<3s)` : ''}
               </div>
             </div>
 

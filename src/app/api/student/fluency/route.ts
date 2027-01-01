@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyRole } from '@/lib/auth';
 import { adminDb } from '@/lib/firebase/admin';
+import { generateFluencyQuestion } from '@/lib/fluencyLab/generators';
 import {
   FLUENCY_COLLECTION,
+  FluencyAnswerSubmission,
   FluencyLevel,
   FluencySessionSummary,
   FluencySkillId,
@@ -13,12 +15,25 @@ import {
 export const dynamic = 'force-dynamic';
 
 const VALID_SKILLS: FluencySkillId[] = ['fractions', 'percentages', 'terms', 'expansion'];
+const RAPID_GUESS_THRESHOLD_MS = 3000;
+const MIN_AVG_MS_PER_QUESTION = 1500;
+
 const clampLevel = (n: any): FluencyLevel => {
   const v = Number(n);
   if (v <= 1) return 1;
   if (v >= 4) return 4;
   return Math.round(v) as FluencyLevel;
 };
+
+function parseSeedNumber(seed: string, skill: FluencySkillId, level: FluencyLevel): number | null {
+  const expectedPrefix = `${skill}-L${level}-`;
+  if (!seed.startsWith(expectedPrefix)) return null;
+  const rawNum = seed.slice(expectedPrefix.length);
+  if (!/^\d{1,12}$/.test(rawNum)) return null;
+  const parsed = Number(rawNum);
+  if (!Number.isSafeInteger(parsed) || parsed < 0) return null;
+  return parsed;
+}
 
 export async function GET(req: NextRequest) {
   try {
@@ -70,14 +85,92 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: 'Invalid skill id.' }, { status: 400 });
     }
 
-    const totalQuestions = Math.max(1, Math.min(30, Number(body?.totalQuestions) || 0));
-    const correctCount = Math.max(0, Math.min(totalQuestions, Number(body?.correctCount) || 0));
-    const durationSec = Math.max(1, Math.min(3600, Math.round(Number(body?.durationSec) || 1)));
     const levelStart = clampLevel(body?.level);
-    const maxStreakInSession = Math.max(0, Number(body?.maxStreak) || 0);
-    const endedWithStreak = Math.max(0, Number(body?.endingStreak) || 0);
-    const rawMisconceptions: Record<string, number> =
-      body?.misconceptions && typeof body.misconceptions === 'object' ? body.misconceptions : {};
+    const rawAnswers: FluencyAnswerSubmission[] = Array.isArray(body?.answers) ? body.answers : [];
+    if (rawAnswers.length === 0 || rawAnswers.length > 30) {
+      return NextResponse.json(
+        { message: 'Sprint must include between 1 and 30 answer submissions for server verification.' },
+        { status: 400 }
+      );
+    }
+
+    // ============================================================
+    // SERVER-SIDE DETERMINISTIC SEED RE-GRADING (Anti-Gaming Guard)
+    // Replays each question purely in-memory from its seed — 0 DB reads
+    // ============================================================
+    const seenSeeds = new Set<string>();
+    let correctCount = 0;
+    let totalTimeMs = 0;
+    let rapidGuessCount = 0;
+    let curStreak = 0;
+    let maxStreakInSession = 0;
+    const cleanSessionMisconceptions: Record<string, number> = {};
+
+    for (const ans of rawAnswers) {
+      const seed = String(ans?.seed || '').trim();
+      const seedNum = parseSeedNumber(seed, skill, levelStart);
+      if (seedNum === null) {
+        return NextResponse.json(
+          { message: 'Invalid question seed detected. Sprint could not be verified.' },
+          { status: 400 }
+        );
+      }
+      if (seenSeeds.has(seed)) {
+        return NextResponse.json(
+          { message: 'Duplicate question seed detected in sprint.' },
+          { status: 400 }
+        );
+      }
+      seenSeeds.add(seed);
+
+      const timeMs = Math.max(0, Math.min(600_000, Math.round(Number(ans?.timeMs) || 0)));
+      totalTimeMs += timeMs;
+      if (timeMs < RAPID_GUESS_THRESHOLD_MS) {
+        rapidGuessCount += 1;
+      }
+
+      const replayed = generateFluencyQuestion(skill, levelStart, seedNum);
+      let isCorrect = false;
+
+      if (replayed.inputType === 'mcq' && Array.isArray(replayed.options)) {
+        const picked = replayed.options.find((o) => o.id === String(ans?.pickedId || ''));
+        isCorrect = Boolean(picked?.correct);
+        if (!isCorrect && picked?.mistakeTag) {
+          const tag = picked.mistakeTag.slice(0, 120);
+          cleanSessionMisconceptions[tag] = (cleanSessionMisconceptions[tag] || 0) + 1;
+        }
+      } else if (replayed.inputType === 'chips' && Array.isArray(replayed.slots)) {
+        const vals = Array.isArray(ans?.chipValues) ? ans.chipValues : [];
+        isCorrect =
+          vals.length === replayed.slots.length &&
+          replayed.slots.every((sl, idx) => String(vals[idx] || '') === sl.correct);
+        if (!isCorrect) {
+          const tag = `Sign/combining error in ${replayed.tag}`.slice(0, 120);
+          cleanSessionMisconceptions[tag] = (cleanSessionMisconceptions[tag] || 0) + 1;
+        }
+      }
+
+      if (isCorrect) {
+        correctCount += 1;
+        curStreak += 1;
+        if (curStreak > maxStreakInSession) maxStreakInSession = curStreak;
+      } else {
+        curStreak = 0;
+      }
+    }
+
+    const totalQuestions = rawAnswers.length;
+    const minRequiredMs = totalQuestions >= 5 ? totalQuestions * MIN_AVG_MS_PER_QUESTION : 0;
+    if (totalTimeMs < minRequiredMs) {
+      return NextResponse.json(
+        { message: 'Sprint completed unrealistically fast. Please take a moment to solve each problem.' },
+        { status: 422 }
+      );
+    }
+
+    const durationSec = Math.max(1, Math.round(totalTimeMs / 1000));
+    const sessionAccuracy = Math.round((correctCount / totalQuestions) * 100);
+    const hasHeavyGuessing = totalQuestions >= 5 && rapidGuessCount > Math.floor(totalQuestions * 0.4);
 
     const docRef = adminDb.collection(FLUENCY_COLLECTION).doc(studentCode);
     const snap = await docRef.get();
@@ -99,27 +192,26 @@ export async function POST(req: NextRequest) {
       totalTimeSec: 0,
       lastPracticedAt: null,
       topMisconceptions: {},
+      rapidGuessCount: 0,
     };
 
-    const sessionAccuracy = Math.round((correctCount / totalQuestions) * 100);
-    // Auto-level up when student hits >= 80% on at least 5 Qs at their current level
+    // Level up requires >= 80% on 5+ Qs at current level AND not heavy rapid-guessing
     let levelEnd: FluencyLevel = prevSkill.level;
-    if (levelStart >= prevSkill.level && totalQuestions >= 5 && sessionAccuracy >= 80 && prevSkill.level < 4) {
+    if (
+      levelStart >= prevSkill.level &&
+      totalQuestions >= 5 &&
+      sessionAccuracy >= 80 &&
+      !hasHeavyGuessing &&
+      prevSkill.level < 4
+    ) {
       levelEnd = (prevSkill.level + 1) as FluencyLevel;
     }
 
     const updatedMisconceptions: Record<string, number> = { ...(prevSkill.topMisconceptions || {}) };
-    const cleanSessionMisconceptions: Record<string, number> = {};
-    for (const [k, v] of Object.entries(rawMisconceptions)) {
-      const label = String(k || '').trim().slice(0, 120);
-      const count = Math.max(0, Math.min(30, Number(v) || 0));
-      if (label && count > 0) {
-        cleanSessionMisconceptions[label] = count;
-        updatedMisconceptions[label] = (updatedMisconceptions[label] || 0) + count;
-      }
+    for (const [k, v] of Object.entries(cleanSessionMisconceptions)) {
+      updatedMisconceptions[k] = (updatedMisconceptions[k] || 0) + v;
     }
 
-    // Keep top 8 misconceptions per skill so document stays tiny (Rule U)
     const trimmedMisconceptions = Object.fromEntries(
       Object.entries(updatedMisconceptions)
         .sort((a, b) => b[1] - a[1])
@@ -135,11 +227,12 @@ export async function POST(req: NextRequest) {
       attempts: newAttempts,
       correct: newCorrect,
       accuracy: newAttempts > 0 ? Math.round((newCorrect / newAttempts) * 100) : 0,
-      currentStreak: endedWithStreak,
-      bestStreak: Math.max(prevSkill.bestStreak || 0, maxStreakInSession, endedWithStreak),
+      currentStreak: curStreak,
+      bestStreak: Math.max(prevSkill.bestStreak || 0, maxStreakInSession, curStreak),
       totalTimeSec: (prevSkill.totalTimeSec || 0) + durationSec,
       lastPracticedAt: nowIso,
       topMisconceptions: trimmedMisconceptions,
+      rapidGuessCount: (prevSkill.rapidGuessCount || 0) + rapidGuessCount,
     };
 
     const sessionSummary: FluencySessionSummary = {
@@ -153,6 +246,8 @@ export async function POST(req: NextRequest) {
       durationSec,
       completedAt: nowIso,
       misconceptions: cleanSessionMisconceptions,
+      rapidGuessCount,
+      serverVerified: true,
     };
 
     const updatedDoc: StudentFluencyStatsDoc = {
@@ -177,6 +272,8 @@ export async function POST(req: NextRequest) {
       previousLevel: prevSkill.level,
       newLevel: levelEnd,
       session: sessionSummary,
+      rapidGuessCount,
+      heldBackForGuessing: hasHeavyGuessing && sessionAccuracy >= 80 && prevSkill.level < 4,
     });
   } catch (err: any) {
     console.error('POST /api/student/fluency error:', err);

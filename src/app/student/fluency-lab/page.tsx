@@ -7,6 +7,7 @@ import { fetchWithToken } from '@/lib/swrFetcher';
 import { generateFluencySprint } from '@/lib/fluencyLab/generators';
 import {
   FLUENCY_SKILLS,
+  FluencyAnswerSubmission,
   FluencyFraction,
   FluencyLevel,
   FluencyQuestion,
@@ -80,9 +81,11 @@ export default function StudentFluencyLabPage() {
   // Running sprint counters
   const [correctCount, setCorrectCount] = useState(0);
   const [streak, setStreak] = useState(0);
-  const [maxStreak, setMaxStreak] = useState(0);
   const [misconceptions, setMisconceptions] = useState<Record<string, number>>({});
+  const [answerLog, setAnswerLog] = useState<FluencyAnswerSubmission[]>([]);
+  const [optionsUnlocked, setOptionsUnlocked] = useState(false);
   const sprintStartRef = useRef<number>(0);
+  const questionStartRef = useRef<number>(0);
 
   // Summary state
   const [saving, setSaving] = useState(false);
@@ -96,7 +99,18 @@ export default function StudentFluencyLabPage() {
     newLevel: FluencyLevel;
     previousLevel: FluencyLevel;
     misconceptions: Record<string, number>;
+    rapidGuessCount?: number;
+    heldBackForGuessing?: boolean;
   } | null>(null);
+
+  // Gentle 2-second thinking lock per question to discourage blind tap-spamming
+  useEffect(() => {
+    if (phase !== 'drill') return;
+    setOptionsUnlocked(false);
+    questionStartRef.current = Date.now();
+    const timer = setTimeout(() => setOptionsUnlocked(true), 2000);
+    return () => clearTimeout(timer);
+  }, [phase, qIndex]);
 
   useEffect(() => {
     if (!firebaseUser) return;
@@ -131,11 +145,12 @@ export default function StudentFluencyLabPage() {
     setChipChecked(false);
     setCorrectCount(0);
     setStreak(0);
-    setMaxStreak(0);
     setMisconceptions({});
+    setAnswerLog([]);
     setSaveError('');
     setSummaryResult(null);
     sprintStartRef.current = Date.now();
+    questionStartRef.current = Date.now();
     setPhase('drill');
   };
 
@@ -146,16 +161,19 @@ export default function StudentFluencyLabPage() {
   const isAnswered = currentQ?.inputType === 'mcq' ? isMcqAnswered : chipChecked;
 
   const handleMcqPick = (optId: string) => {
-    if (!currentQ || selectedOptId !== null) return;
+    if (!currentQ || selectedOptId !== null || !optionsUnlocked) return;
     const opt = currentQ.options?.find((o) => o.id === optId);
     if (!opt) return;
+    const elapsedMs = Math.max(0, Date.now() - questionStartRef.current);
     setSelectedOptId(optId);
+    setAnswerLog((prev) => [
+      ...prev,
+      { seed: currentQ.seed, pickedId: optId, timeMs: elapsedMs },
+    ]);
 
     if (opt.correct) {
-      const nextStreak = streak + 1;
       setCorrectCount((c) => c + 1);
-      setStreak(nextStreak);
-      setMaxStreak((m) => Math.max(m, nextStreak));
+      setStreak((s) => s + 1);
     } else {
       setStreak(0);
       if (opt.mistakeTag) {
@@ -168,7 +186,7 @@ export default function StudentFluencyLabPage() {
   };
 
   const handleChipTap = (chip: string) => {
-    if (!currentQ || chipChecked || !currentQ.slots) return;
+    if (!currentQ || chipChecked || !currentQ.slots || !optionsUnlocked) return;
     const next = [...chipValues];
     next[activeSlot] = chip;
     setChipValues(next);
@@ -177,15 +195,22 @@ export default function StudentFluencyLabPage() {
   };
 
   const handleCheckChips = () => {
-    if (!currentQ || !currentQ.slots || chipChecked) return;
+    if (!currentQ || !currentQ.slots || chipChecked || !optionsUnlocked) return;
     if (chipValues.some((v) => v === null)) return;
+    const elapsedMs = Math.max(0, Date.now() - questionStartRef.current);
     setChipChecked(true);
+    setAnswerLog((prev) => [
+      ...prev,
+      {
+        seed: currentQ.seed,
+        chipValues: chipValues.map((v) => v || ''),
+        timeMs: elapsedMs,
+      },
+    ]);
     const ok = currentQ.slots.every((sl, i) => chipValues[i] === sl.correct);
     if (ok) {
-      const nextStreak = streak + 1;
       setCorrectCount((c) => c + 1);
-      setStreak(nextStreak);
-      setMaxStreak((m) => Math.max(m, nextStreak));
+      setStreak((s) => s + 1);
     } else {
       setStreak(0);
       const tag = `Sign/combining error in ${currentQ.tag}`;
@@ -215,29 +240,27 @@ export default function StudentFluencyLabPage() {
     try {
       setSaving(true);
       setSaveError('');
+      // Send only seeds + selected answers + timings; server re-grades deterministically
       const resp = await fetchWithToken('/api/student/fluency', firebaseUser, {
         method: 'POST',
         body: JSON.stringify({
           skill: activeSkill,
           level: activeLevel,
-          totalQuestions,
-          correctCount,
-          durationSec,
-          maxStreak,
-          endingStreak: streak,
-          misconceptions,
+          answers: answerLog,
         }),
       });
       if (resp?.stats) setStats(resp.stats);
       setSummaryResult({
-        correctCount,
-        totalQuestions,
-        accuracy,
-        durationSec,
+        correctCount: resp?.session?.correctCount ?? correctCount,
+        totalQuestions: resp?.session?.totalQuestions ?? totalQuestions,
+        accuracy: resp?.session?.accuracy ?? accuracy,
+        durationSec: resp?.session?.durationSec ?? durationSec,
         leveledUp: Boolean(resp?.leveledUp),
         newLevel: (resp?.newLevel || activeLevel) as FluencyLevel,
         previousLevel: (resp?.previousLevel || activeLevel) as FluencyLevel,
-        misconceptions,
+        misconceptions: resp?.session?.misconceptions || misconceptions,
+        rapidGuessCount: resp?.rapidGuessCount || 0,
+        heldBackForGuessing: Boolean(resp?.heldBackForGuessing),
       });
     } catch (e: any) {
       setSaveError(e?.message || 'Could not save sprint summary.');
@@ -561,6 +584,22 @@ export default function StudentFluencyLabPage() {
             </div>
           </div>
 
+          {summaryResult.heldBackForGuessing && (
+            <div
+              style={{
+                textAlign: 'left',
+                fontSize: '12px',
+                padding: '10px 12px',
+                borderRadius: '10px',
+                background: 'rgba(245, 158, 11, 0.14)',
+                border: '1px solid rgba(245, 158, 11, 0.35)',
+                color: 'var(--warning)',
+              }}
+            >
+              <strong>Take your time!</strong> Several answers were tapped in under 3 seconds. Slow down on the next sprint to unlock the next level.
+            </div>
+          )}
+
           {miscEntries.length > 0 && (
             <div
               style={{
@@ -726,74 +765,83 @@ export default function StudentFluencyLabPage() {
 
           {/* MCQ Mode */}
           {currentQ.inputType === 'mcq' && currentQ.options && (
-            <div
-              style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-                gap: '10px',
-              }}
-            >
-              {currentQ.options.map((opt, idx) => {
-                const letter = String.fromCharCode(65 + idx);
-                let borderColor = 'var(--border)';
-                let bg = 'var(--bg)';
-                let opacity = 1;
-                if (isAnswered) {
-                  if (opt.correct) {
-                    borderColor = 'var(--success)';
-                    bg = 'rgba(16, 185, 129, 0.1)';
-                  } else if (opt.id === selectedOptId) {
-                    borderColor = 'var(--danger)';
-                    bg = 'rgba(239, 68, 68, 0.1)';
-                  } else {
-                    opacity = 0.55;
+            <>
+              {!optionsUnlocked && !isAnswered && (
+                <div style={{ fontSize: '11.5px', textAlign: 'center', color: 'var(--text-muted)' }}>
+                  Read carefully — options unlock in a moment...
+                </div>
+              )}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                  gap: '10px',
+                  opacity: optionsUnlocked || isAnswered ? 1 : 0.6,
+                  transition: 'opacity 0.2s ease',
+                }}
+              >
+                {currentQ.options.map((opt, idx) => {
+                  const letter = String.fromCharCode(65 + idx);
+                  let borderColor = 'var(--border)';
+                  let bg = 'var(--bg)';
+                  let opacity = 1;
+                  if (isAnswered) {
+                    if (opt.correct) {
+                      borderColor = 'var(--success)';
+                      bg = 'rgba(16, 185, 129, 0.1)';
+                    } else if (opt.id === selectedOptId) {
+                      borderColor = 'var(--danger)';
+                      bg = 'rgba(239, 68, 68, 0.1)';
+                    } else {
+                      opacity = 0.55;
+                    }
                   }
-                }
-                return (
-                  <button
-                    key={opt.id}
-                    disabled={isAnswered}
-                    onClick={() => handleMcqPick(opt.id)}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                      gap: '12px',
-                      padding: '16px 14px',
-                      borderRadius: '14px',
-                      border: `2px solid ${borderColor}`,
-                      background: bg,
-                      color: 'var(--text)',
-                      opacity,
-                      cursor: isAnswered ? 'default' : 'pointer',
-                      textAlign: 'left',
-                      minHeight: '58px',
-                    }}
-                  >
-                    <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                      <span
-                        style={{
-                          width: '28px',
-                          height: '28px',
-                          borderRadius: '8px',
-                          background: 'var(--surface-2)',
-                          display: 'grid',
-                          placeItems: 'center',
-                          fontSize: '12px',
-                          fontWeight: 800,
-                          flexShrink: 0,
-                        }}
-                      >
-                        {letter}
+                  return (
+                    <button
+                      key={opt.id}
+                      disabled={isAnswered || !optionsUnlocked}
+                      onClick={() => handleMcqPick(opt.id)}
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '12px',
+                        padding: '16px 14px',
+                        borderRadius: '14px',
+                        border: `2px solid ${borderColor}`,
+                        background: bg,
+                        color: 'var(--text)',
+                        opacity,
+                        cursor: isAnswered || !optionsUnlocked ? 'default' : 'pointer',
+                        textAlign: 'left',
+                        minHeight: '58px',
+                      }}
+                    >
+                      <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                        <span
+                          style={{
+                            width: '28px',
+                            height: '28px',
+                            borderRadius: '8px',
+                            background: 'var(--surface-2)',
+                            display: 'grid',
+                            placeItems: 'center',
+                            fontSize: '12px',
+                            fontWeight: 800,
+                            flexShrink: 0,
+                          }}
+                        >
+                          {letter}
+                        </span>
+                        <span style={{ fontSize: '19px', fontWeight: 800 }}>{renderOptionContent(opt)}</span>
                       </span>
-                      <span style={{ fontSize: '19px', fontWeight: 800 }}>{renderOptionContent(opt)}</span>
-                    </span>
-                    {isAnswered && opt.correct && <CheckCircle2 size={18} color="var(--success)" />}
-                    {isAnswered && !opt.correct && opt.id === selectedOptId && <XCircle size={18} color="var(--danger)" />}
-                  </button>
-                );
-              })}
-            </div>
+                      {isAnswered && opt.correct && <CheckCircle2 size={18} color="var(--success)" />}
+                      {isAnswered && !opt.correct && opt.id === selectedOptId && <XCircle size={18} color="var(--danger)" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </>
           )}
 
           {/* Tap-to-Fill Chips Mode */}

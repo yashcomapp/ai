@@ -120,6 +120,14 @@ export interface SkillProgressRecord {
   totalTimeSec: number;
   lastPracticedAt: string | null;
   topMisconceptions: Record<string, number>;
+  rapidGuessCount?: number;
+}
+
+export interface FluencyAnswerSubmission {
+  seed: string;
+  pickedId?: string;
+  chipValues?: string[];
+  timeMs: number;
 }
 
 export interface FluencySessionSummary {
@@ -133,6 +141,8 @@ export interface FluencySessionSummary {
   durationSec: number;
   completedAt: string;
   misconceptions: Record<string, number>;
+  rapidGuessCount?: number;
+  serverVerified?: boolean;
 }
 
 export interface StudentFluencyStatsDoc {
@@ -157,6 +167,7 @@ export function createEmptySkillRecord(): SkillProgressRecord {
     totalTimeSec: 0,
     lastPracticedAt: null,
     topMisconceptions: {},
+    rapidGuessCount: 0,
   };
 }
 
