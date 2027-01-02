@@ -499,13 +499,23 @@ export default function AdminClassFeedbackPage() {
 
           ctx.fillStyle = '#f1f5f9';
           ctx.font = 'bold 14px system-ui, -apple-system, sans-serif';
-          ctx.fillText(String(s.name || '').slice(0, 42), pad + 44, y + 22);
+          ctx.fillText(String(s.name || '').slice(0, 32), pad + 44, y + 22);
 
+          const ciExpected = s.pqExpectedDays && s.pqExpectedDays > 0 ? s.pqExpectedDays : 0;
+          const ciDays = s.pqCheckedInDays ?? 0;
+          const ciPct = ciExpected > 0 ? Math.min(100, Math.round((ciDays / ciExpected) * 100)) : null;
+          const ciTxt = ciPct !== null ? `CI ${ciPct}%` : 'CI —';
+          const ciColor = ciPct === null ? '#94a3b8' : ciPct >= 75 ? '#34d399' : ciPct >= 40 ? '#fbbf24' : '#fb7185';
           const sqTxt = s.sq != null ? `SQ ${s.sq}` : 'SQ —';
-          ctx.fillStyle = '#93c5fd';
-          ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
+          const pqTxt = s.pq != null ? `PQ ${s.pq}` : 'PQ —';
           ctx.textAlign = 'right';
-          ctx.fillText(sqTxt, W - pad - 125, y + 22);
+          ctx.fillStyle = '#93c5fd';
+          ctx.font = 'bold 12.5px system-ui, -apple-system, sans-serif';
+          ctx.fillText(sqTxt, W - pad - 245, y + 22);
+          ctx.fillStyle = '#7dd3fc';
+          ctx.fillText(pqTxt, W - pad - 185, y + 22);
+          ctx.fillStyle = ciColor;
+          ctx.fillText(ciTxt, W - pad - 115, y + 22);
           ctx.textAlign = 'left';
 
           ctx.fillStyle = isConfirmed ? '#34d399' : '#f59e0b';
@@ -935,6 +945,21 @@ export default function AdminClassFeedbackPage() {
                         <span style={{ padding: '1px 5px', borderRadius: '999px', background: typeof s.teacherPQ === 'number' ? 'rgba(93,150,181,0.12)' : 'rgba(255,255,255,0.04)', border: `1px solid ${typeof s.teacherPQ === 'number' ? 'rgba(93,150,181,0.32)' : 'rgba(255,255,255,0.09)'}`, color: typeof s.teacherPQ === 'number' ? '#789aba' : pqColor }}>
                           PQ {s.pq ?? '—'}
                         </span>
+                        {(() => {
+                          const exp = s.pqExpectedDays && s.pqExpectedDays > 0 ? s.pqExpectedDays : 0;
+                          const pct = exp > 0 ? Math.min(100, Math.round(((s.pqCheckedInDays ?? 0) / exp) * 100)) : null;
+                          const clr = pct === null ? 'var(--text-muted)' : pct >= 75 ? '#34d399' : pct >= 40 ? '#fbbf24' : '#fb7185';
+                          const bg = pct === null ? 'rgba(255,255,255,0.04)' : pct >= 75 ? 'rgba(52,211,153,0.12)' : pct >= 40 ? 'rgba(251,191,36,0.12)' : 'rgba(251,113,133,0.12)';
+                          const bd = pct === null ? 'rgba(255,255,255,0.09)' : pct >= 75 ? 'rgba(52,211,153,0.32)' : pct >= 40 ? 'rgba(251,191,36,0.32)' : 'rgba(251,113,133,0.32)';
+                          return (
+                            <span
+                              title={`Parent Check-ins: ${s.pqCheckedInDays ?? 0}/${exp} days`}
+                              style={{ padding: '1px 5px', borderRadius: '999px', background: bg, border: `1px solid ${bd}`, color: clr }}
+                            >
+                              {pct !== null ? `${pct}%` : '—%'}
+                            </span>
+                          );
+                        })()}
                       </button>
                       <div style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         <span style={{ fontSize: '12.5px', fontWeight: 700, color: 'var(--text)', overflow: 'hidden', textOverflow: 'ellipsis' }}>
