@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { formatDateDMY as formatDateStr, getDateKeyIST as getISTDateString } from '@/lib/dateUtils';
 import { useAdminBatches } from '@/hooks/useAdminReferenceData';
 import DateInputDMY from '@/components/DateInputDMY';
+import StudentAttendanceLedgerModal from '@/components/admin/StudentAttendanceLedgerModal';
 import { Batch } from '@/types/batch.types';
 
 interface StudentRecord {
@@ -75,6 +76,9 @@ export default function AdminAttendancePage() {
   const [newLeaveType, setNewLeaveType] = useState('sick');
   const [newLeaveRemarks, setNewLeaveRemarks] = useState('');
   const [leaveLoading, setLeaveLoading] = useState(false);
+
+  // Student Attendance Ledger Modal
+  const [ledgerStudent, setLedgerStudent] = useState<{ studentCode: string; name: string } | null>(null);
 
   // Fetch leaves list
   async function loadLeaves(limit = leavesLimit) {
@@ -430,7 +434,29 @@ export default function AdminAttendancePage() {
                                 ) : (
                                   <span style={{ fontSize: '14px', cursor: 'help' }} title="Not Declared">⚠️</span>
                                 )}
-                                <strong>{student.name}</strong>
+                                <button
+                                  type="button"
+                                  onClick={() => setLedgerStudent({ studentCode: student.studentCode, name: student.name })}
+                                  style={{
+                                    border: 'none',
+                                    background: 'transparent',
+                                    padding: 0,
+                                    margin: 0,
+                                    font: 'inherit',
+                                    fontWeight: 700,
+                                    color: 'var(--accent)',
+                                    cursor: 'pointer',
+                                    textAlign: 'left',
+                                    textDecoration: 'underline',
+                                    textDecorationColor: 'transparent',
+                                    textUnderlineOffset: '3px',
+                                  }}
+                                  onMouseEnter={(e) => { e.currentTarget.style.textDecorationColor = 'currentColor'; }}
+                                  onMouseLeave={(e) => { e.currentTarget.style.textDecorationColor = 'transparent'; }}
+                                  title="View attendance ledger & export WhatsApp report"
+                                >
+                                  {student.name}
+                                </button>
                               </div>
                               {student.pendingLeave && (
                                 <span style={{ fontSize: '10.5px', color: 'var(--warning)', fontWeight: 600, marginLeft: '22px' }}>
@@ -794,6 +820,14 @@ export default function AdminAttendancePage() {
           </div>
         </div>
       )}
+
+      {/* Student Attendance Ledger Modal */}
+      <StudentAttendanceLedgerModal
+        isOpen={Boolean(ledgerStudent)}
+        studentCode={ledgerStudent?.studentCode || null}
+        studentName={ledgerStudent?.name || ''}
+        onClose={() => setLedgerStudent(null)}
+      />
 
     </div>
   );
