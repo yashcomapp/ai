@@ -3,7 +3,6 @@
 import React, { useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
-import { PageHeaderBar } from '@/components/common/PageShell';
 import { useAdminStudents } from '@/hooks/useAdminReferenceData';
 import ParentWhatsAppLoopModal from '@/components/admin/ParentWhatsAppLoopModal';
 import { Batch } from '@/types/batch.types';
@@ -62,32 +61,44 @@ export default function AdminReportsStudent360HubPage() {
   }
 
   return (
-    <div style={{ background: 'var(--bg)', minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <PageHeaderBar role="admin" backHref="/admin/reports" maxWidth="1200px" />
+    <div style={{ background: 'var(--bg)', flex: 1, display: 'flex', flexDirection: 'column' }}>
+      {/* Reports Navigation Tab Bar (SSOT) */}
+      <AdminReportsTabBar maxWidth="1280px" />
 
-      <main style={{ maxWidth: '1200px', width: '100%', margin: '0 auto', padding: '12px 16px 48px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        {/* Reports Navigation Tab Bar (SSOT) */}
-        <AdminReportsTabBar noWrapper />
-
-        {/* Header Banner */}
-        <div className="yc-page-banner yc-page-banner--navy" style={{ flexWrap: 'wrap', gap: '12px' }}>
+      <main style={{ flex: 1, padding: '10px 14px 36px', maxWidth: '1280px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        {/* Compact Page Title Row (aligned with other report tabs) */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <div>
-            <h1 style={{ margin: 0 }}>Student 360° & Parent WhatsApp Loop</h1>
-            <span style={{ fontSize: '12px', color: '#9bb0c9', fontWeight: 500 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <h2 style={{ fontSize: '17px', fontWeight: 800, color: 'var(--text)', margin: 0 }}>
+                📲 Student 360° & Parent WhatsApp Loop
+              </h2>
+              <span style={{
+                fontSize: '10px',
+                fontWeight: 700,
+                padding: '1px 6px',
+                borderRadius: '6px',
+                background: 'rgba(37, 211, 102, 0.14)',
+                color: '#4ade80'
+              }}>
+                Parent Outreach
+              </span>
+            </div>
+            <p style={{ fontSize: '11.5px', color: 'var(--text-muted)', margin: '2px 0 0 0' }}>
               Select a batch and send light bilingual 360° progress cards one by one to parents (no student WhatsApp).
-            </span>
+            </p>
           </div>
           <button
             type="button"
             disabled={filteredStudents.length === 0}
             onClick={() => setShowWaLoopModal(true)}
             style={{
-              padding: '9px 16px',
-              borderRadius: '999px',
-              background: 'rgba(37, 211, 102, 0.18)',
-              border: '1.5px solid rgba(37, 211, 102, 0.5)',
+              padding: '6px 12px',
+              borderRadius: '6px',
+              background: 'rgba(37, 211, 102, 0.16)',
+              border: '1px solid rgba(37, 211, 102, 0.45)',
               color: '#bbf7d0',
-              fontSize: '12.5px',
+              fontSize: '11.5px',
               fontWeight: 700,
               cursor: filteredStudents.length === 0 ? 'not-allowed' : 'pointer',
               whiteSpace: 'nowrap',

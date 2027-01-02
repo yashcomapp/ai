@@ -53,6 +53,7 @@ const getAdminPageTitle = (pathname: string): string => {
   if (pathname === '/admin/reports') return 'Classroom Remediation Hub';
   if (pathname.startsWith('/admin/reports/remediation')) return 'Topic Remediation Tracker';
   if (pathname.startsWith('/admin/reports/learning-quotient')) return 'Student Quotient (SQ)';
+  if (pathname.startsWith('/admin/reports/student-360')) return 'Student 360° & WA Loop';
   if (pathname.startsWith('/admin/reports/daily-practice')) return 'Daily Practice Summary';
   if (pathname.startsWith('/admin/fluency-lab')) return 'Fluency Drill Lab';
   if (pathname.startsWith('/admin/reports/usage')) return 'System Health & Audit';
