@@ -1285,43 +1285,50 @@ export default function AdminClassFeedbackPage() {
             </div>
 
             {/* Teacher SQ */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 800 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 800, gap: '8px', flexWrap: 'wrap' }}>
                 <span style={{ color: '#58a380' }}>Teacher SQ (0–70)</span>
-                <span style={{ color: 'var(--text)' }}>
+                <span style={{ color: 'var(--text)', fontSize: '11.5px' }}>
                   {ratingTarget.systemSQ100 != null ? `System: ${Math.round(ratingTarget.systemSQ100 * 0.30)}/30 • ` : ''}
                   {editTeacherSQ === '' ? 'Teacher: Auto' : `Teacher: ${editTeacherSQ}/70`}
+                  {ratingTarget.systemSQ100 != null && editTeacherSQ !== '' && Number.isFinite(Number(editTeacherSQ))
+                    ? ` • Total: ${Math.min(100, Math.max(0, Math.round(ratingTarget.systemSQ100 * 0.30) + Math.round(Number(editTeacherSQ))))}/100`
+                    : ''}
                 </span>
               </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {[65, 55, 45, 35, 25, 10, 0].map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setEditTeacherSQ(String(v))}
-                    className="liquid-glass-pill"
-                    style={{
-                      padding: '4px 10px',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      color: editTeacherSQ === String(v) ? '#2aa66a' : 'var(--text)',
-                      borderColor: editTeacherSQ === String(v) ? 'rgba(42,166,106,0.5)' : undefined,
-                    }}
-                  >
-                    {v}
-                  </button>
-                ))}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', minWidth: '10px' }}>0</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={70}
+                  step={1}
+                  value={editTeacherSQ === '' ? 35 : Math.max(0, Math.min(70, Number(editTeacherSQ) || 0))}
+                  onChange={(e) => setEditTeacherSQ(e.target.value)}
+                  style={{ flex: 1, accentColor: '#58a380', cursor: 'pointer', height: '6px' }}
+                />
+                <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', minWidth: '16px', textAlign: 'right' }}>70</span>
                 <input
                   type="number"
                   min={0}
                   max={70}
                   value={editTeacherSQ}
                   onChange={(e) => setEditTeacherSQ(e.target.value)}
-                  placeholder="0-70"
+                  placeholder="Auto"
                   className="liquid-glass-pill"
-                  style={{ width: '68px', padding: '4px 8px', fontSize: '11.5px', color: 'var(--text)', outline: 'none' }}
+                  style={{ width: '62px', padding: '4px 8px', fontSize: '11.5px', color: 'var(--text)', outline: 'none', textAlign: 'center' }}
                 />
+                {editTeacherSQ !== '' && (
+                  <button
+                    type="button"
+                    onClick={() => setEditTeacherSQ('')}
+                    className="liquid-glass-pill"
+                    style={{ padding: '4px 8px', fontSize: '10px', color: 'var(--text-muted)', cursor: 'pointer' }}
+                    title="Reset to Auto"
+                  >
+                    Auto
+                  </button>
+                )}
               </div>
               <input
                 type="text"
@@ -1341,40 +1348,55 @@ export default function AdminClassFeedbackPage() {
             </div>
 
             {/* Teacher PQ */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 800 }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', fontWeight: 800, gap: '8px', flexWrap: 'wrap' }}>
                 <span style={{ color: '#4b9dc8' }}>Teacher PQ (0–70)</span>
-                <span style={{ color: 'var(--text)' }}>{editTeacherPQ === '' ? 'Auto' : `${editTeacherPQ}/70`}</span>
+                <span style={{ color: 'var(--text)', fontSize: '11.5px' }}>
+                  {ratingTarget.pqSystem30 != null ? `System: ${ratingTarget.pqSystem30}/30 • ` : ''}
+                  {editTeacherPQ === '' ? 'Teacher: Auto' : `Teacher: ${editTeacherPQ}/70`}
+                  {ratingTarget.pqSystem30 != null && editTeacherPQ !== '' && Number.isFinite(Number(editTeacherPQ))
+                    ? ` • Total: ${Math.min(100, Math.max(0, ratingTarget.pqSystem30 + Math.round(Number(editTeacherPQ))))}/100`
+                    : ''}
+                </span>
               </div>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                {[65, 55, 45, 35, 25, 10, 0].map((v) => (
-                  <button
-                    key={v}
-                    type="button"
-                    onClick={() => setEditTeacherPQ(String(v))}
-                    className="liquid-glass-pill"
-                    style={{
-                      padding: '4px 10px',
-                      fontSize: '11px',
-                      fontWeight: 700,
-                      cursor: 'pointer',
-                      color: editTeacherPQ === String(v) ? '#4b9dc8' : 'var(--text)',
-                      borderColor: editTeacherPQ === String(v) ? 'rgba(75,157,200,0.5)' : undefined,
-                    }}
-                  >
-                    {v}
-                  </button>
-                ))}
+              {ratingTarget.pqExpectedDays ? (
+                <div style={{ fontSize: '10.5px', color: 'var(--text-muted)', marginTop: '-4px' }}>
+                  Parent check-ins: {ratingTarget.pqCheckedInDays ?? 0}/{ratingTarget.pqExpectedDays} days
+                </div>
+              ) : null}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', minWidth: '10px' }}>0</span>
+                <input
+                  type="range"
+                  min={0}
+                  max={70}
+                  step={1}
+                  value={editTeacherPQ === '' ? 35 : Math.max(0, Math.min(70, Number(editTeacherPQ) || 0))}
+                  onChange={(e) => setEditTeacherPQ(e.target.value)}
+                  style={{ flex: 1, accentColor: '#4b9dc8', cursor: 'pointer', height: '6px' }}
+                />
+                <span style={{ fontSize: '10.5px', color: 'var(--text-muted)', minWidth: '16px', textAlign: 'right' }}>70</span>
                 <input
                   type="number"
                   min={0}
                   max={70}
                   value={editTeacherPQ}
                   onChange={(e) => setEditTeacherPQ(e.target.value)}
-                  placeholder="0-70"
+                  placeholder="Auto"
                   className="liquid-glass-pill"
-                  style={{ width: '68px', padding: '4px 8px', fontSize: '11.5px', color: 'var(--text)', outline: 'none' }}
+                  style={{ width: '62px', padding: '4px 8px', fontSize: '11.5px', color: 'var(--text)', outline: 'none', textAlign: 'center' }}
                 />
+                {editTeacherPQ !== '' && (
+                  <button
+                    type="button"
+                    onClick={() => setEditTeacherPQ('')}
+                    className="liquid-glass-pill"
+                    style={{ padding: '4px 8px', fontSize: '10px', color: 'var(--text-muted)', cursor: 'pointer' }}
+                    title="Reset to Auto"
+                  >
+                    Auto
+                  </button>
+                )}
               </div>
               <input
                 type="text"
