@@ -1,9 +1,9 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import DateInputDMY from '@/components/DateInputDMY';
 import { renderSortHeader, getStatusWeight, FeeRosterRow } from '@/lib/feesUtils';
-import { formatDateDMY as formatDateStr } from '@/lib/dateUtils';
+import { formatDateDMY as formatDateStr, getDateKeyIST } from '@/lib/dateUtils';
 import { FeeTemplate } from './FeesTemplatesTab';
 
 interface BulkPaymentItem {
@@ -12,6 +12,15 @@ interface BulkPaymentItem {
   method: string;
   ref: string;
   component: string;
+}
+
+export interface SinglePaymentPayload {
+  studentCode: string;
+  installmentId: string;
+  amountPaid: number;
+  paymentMethod: string;
+  referenceNumber: string;
+  paymentDate: string;
 }
 
 interface FeesMassEntryTabProps {
@@ -31,6 +40,8 @@ interface FeesMassEntryTabProps {
   handleBulkSort: (field: any) => void;
   handleSaveBulkPayments: () => void | Promise<void>;
   savingBulk: boolean;
+  onRecordSinglePayment?: (payload: SinglePaymentPayload) => Promise<void>;
+  initialStudentCode?: string;
 }
 
 export default function FeesMassEntryTab({
@@ -49,8 +60,100 @@ export default function FeesMassEntryTab({
   bulkSortDir,
   handleBulkSort,
   handleSaveBulkPayments,
-  savingBulk
+  savingBulk,
+  onRecordSinglePayment,
+  initialStudentCode
 }: FeesMassEntryTabProps) {
+  const [entryMode, setEntryMode] = useState<'single' | 'bulk'>('single');
+  const [singleSearch, setSingleSearch] = useState('');
+  const [singleStudentCode, setSingleStudentCode] = useState(initialStudentCode || '');
+  const [singleInstallmentId, setSingleInstallmentId] = useState('');
+  const [singleAmount, setSingleAmount] = useState<string>('');
+  const [singleMethod, setSingleMethod] = useState('Cash');
+  const [singleRef, setSingleRef] = useState('');
+  const [singleDate, setSingleDate] = useState<string>(() => getDateKeyIST());
+  const [savingSingle, setSavingSingle] = useState(false);
+
+  useEffect(() => {
+    if (initialStudentCode) {
+      setEntryMode('single');
+      setSingleStudentCode(initialStudentCode);
+    }
+  }, [initialStudentCode]);
+
+  const sortedAllStudents = useMemo(() => {
+    return [...students].sort((a, b) => {
+      const clsDiff = (Number(a.classNum) || 0) - (Number(b.classNum) || 0);
+      if (clsDiff !== 0) return clsDiff;
+      return (a.name || '').localeCompare(b.name || '');
+    });
+  }, [students]);
+
+  const matchingSingleStudents = useMemo(() => {
+    const q = singleSearch.trim().toLowerCase();
+    if (!q) return sortedAllStudents;
+    return sortedAllStudents.filter(s =>
+      (s.name || '').toLowerCase().includes(q) ||
+      `class ${s.classNum || ''}`.toLowerCase().includes(q)
+    );
+  }, [sortedAllStudents, singleSearch]);
+
+  const selectedSingleStudent = useMemo(
+    () => students.find(s => s.studentCode === singleStudentCode) || null,
+    [students, singleStudentCode]
+  );
+
+  // When student changes, auto-select their first unpaid/overdue installment & remaining amount
+  useEffect(() => {
+    if (!selectedSingleStudent) {
+      setSingleInstallmentId('');
+      setSingleAmount('');
+      return;
+    }
+    const insts = selectedSingleStudent.fee?.installments || [];
+    const firstUnpaid = insts.find((i: any) => i.status !== 'paid');
+    if (firstUnpaid) {
+      const id = firstUnpaid.installmentId || `inst_${firstUnpaid.installmentNo}`;
+      const rem = Math.max(0, Number(firstUnpaid.amount || 0) - Number(firstUnpaid.paidAmount || 0));
+      setSingleInstallmentId(id);
+      setSingleAmount(rem > 0 ? String(rem) : '');
+    } else {
+      setSingleInstallmentId('');
+      const out = Number(selectedSingleStudent.fee?.outstandingAmount || 0);
+      setSingleAmount(out > 0 ? String(out) : '');
+    }
+  }, [selectedSingleStudent?.studentCode]);
+
+  const handleSubmitSingle = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onRecordSinglePayment || !selectedSingleStudent) return;
+    const amt = Number(singleAmount);
+    if (!isFinite(amt) || amt <= 0) {
+      alert('Please enter a valid payment amount greater than 0.');
+      return;
+    }
+    const instLabel = singleInstallmentId
+      ? singleInstallmentId.replace('inst_', 'Installment #')
+      : 'Auto-allocate (FIFO)';
+    if (!confirm(`Record ₹${amt.toLocaleString('en-IN')} payment for ${selectedSingleStudent.name} (${instLabel}, ${singleMethod}, ${formatDateStr(singleDate)})?`)) {
+      return;
+    }
+    setSavingSingle(true);
+    try {
+      await onRecordSinglePayment({
+        studentCode: selectedSingleStudent.studentCode,
+        installmentId: singleInstallmentId,
+        amountPaid: amt,
+        paymentMethod: singleMethod,
+        referenceNumber: singleRef.trim(),
+        paymentDate: singleDate
+      });
+      setSingleRef('');
+    } finally {
+      setSavingSingle(false);
+    }
+  };
+
   const filteredStudents = students.filter(s => String(s.classNum).trim() === String(bulkClass).trim());
 
   // Resolve template for this class to populate selectable installment amount/dates
@@ -111,29 +214,241 @@ export default function FeesMassEntryTab({
     <div className="card" style={{ background: 'var(--surface)', border: '1px solid var(--border-light)', borderRadius: 'var(--radius-lg)', overflow: 'hidden' }}>
       <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--border-light)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px' }}>
         <div>
-          <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 'bold' }}>💰 Mass Fees Entry Sheet</h3>
+          <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 'bold' }}>💰 Record Fees (Single Source of Truth)</h3>
           <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: 'var(--text-muted)' }}>
-            Record payments for multiple students in a single class batch.
+            One place to record payments — either for a single student or an entire class batch.
           </p>
         </div>
 
-        {/* Class Filter Selection */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '12px', fontWeight: 'bold' }}>Filter by Class:</span>
-          <select
-            value={bulkClass}
-            onChange={(e) => {
-              setBulkClass(e.target.value);
-              setBulkPayments({});
+        {/* Unified Mode Switch */}
+        <div style={{ display: 'flex', gap: '6px', background: 'var(--bg-soft)', padding: '4px', borderRadius: '8px', border: '1px solid var(--border-light)' }}>
+          <button
+            type="button"
+            onClick={() => setEntryMode('single')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '6px',
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: '12px',
+              fontWeight: 700,
+              background: entryMode === 'single' ? 'var(--accent)' : 'transparent',
+              color: entryMode === 'single' ? '#fff' : 'var(--text-muted)'
             }}
-            style={{ padding: '6px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-light)', background: 'var(--bg-soft)', color: 'var(--text)', fontWeight: 600 }}
           >
-            {(uniqueClasses.length > 0 ? uniqueClasses : ['8', '9', '10', '11', '12']).map(cls => (
-              <option key={cls} value={cls}>Class {cls}</option>
-            ))}
-          </select>
+            Single Student
+          </button>
+          <button
+            type="button"
+            onClick={() => setEntryMode('bulk')}
+            style={{
+              padding: '6px 14px',
+              borderRadius: '6px',
+              border: 'none',
+              cursor: 'pointer',
+              fontSize: '12px',
+              fontWeight: 700,
+              background: entryMode === 'bulk' ? 'var(--accent)' : 'transparent',
+              color: entryMode === 'bulk' ? '#fff' : 'var(--text-muted)'
+            }}
+          >
+            Entire Class (Bulk)
+          </button>
         </div>
       </div>
+
+      {entryMode === 'single' ? (
+        <form onSubmit={handleSubmitSingle} style={{ padding: '20px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Search Student</label>
+              <input
+                type="text"
+                placeholder="Type student name or class..."
+                value={singleSearch}
+                onChange={(e) => setSingleSearch(e.target.value)}
+                style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border-light)', background: 'var(--bg-soft)', color: 'var(--text)', fontSize: '12.5px' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Select Student *</label>
+              <select
+                value={singleStudentCode}
+                onChange={(e) => setSingleStudentCode(e.target.value)}
+                required
+                style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border-light)', background: 'var(--bg-soft)', color: 'var(--text)', fontSize: '12.5px', fontWeight: 600 }}
+              >
+                <option value="">-- Choose a student --</option>
+                {matchingSingleStudents.map(s => (
+                  <option key={s.studentCode} value={s.studentCode}>
+                    {s.name} — Class {s.classNum}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {selectedSingleStudent && (
+            <div style={{ background: 'var(--bg-soft)', border: '1px solid var(--border-light)', borderRadius: '8px', padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
+                <div>
+                  <strong style={{ fontSize: '14px' }}>{selectedSingleStudent.name}</strong>
+                  <span style={{ marginLeft: '8px', fontSize: '12px', color: 'var(--text-muted)' }}>Class {selectedSingleStudent.classNum}</span>
+                </div>
+                {selectedSingleStudent.fee ? (
+                  <div style={{ display: 'flex', gap: '16px', fontSize: '12.5px', flexWrap: 'wrap' }}>
+                    <span>Net: <strong>₹{Number(selectedSingleStudent.fee.netPayableAmount || 0).toLocaleString('en-IN')}</strong></span>
+                    <span>Paid: <strong style={{ color: 'var(--success)' }}>₹{Number(selectedSingleStudent.fee.totalPaidAmount || 0).toLocaleString('en-IN')}</strong></span>
+                    <span>Outstanding: <strong style={{ color: Number(selectedSingleStudent.fee.outstandingAmount || 0) > 0 ? 'var(--danger)' : 'var(--success)' }}>₹{Number(selectedSingleStudent.fee.outstandingAmount || 0).toLocaleString('en-IN')}</strong></span>
+                  </div>
+                ) : (
+                  <span style={{ fontSize: '12px', color: 'var(--danger)', fontWeight: 600 }}>No fee package configured yet — configure installments first.</span>
+                )}
+              </div>
+
+              {selectedSingleStudent.fee?.installments && selectedSingleStudent.fee.installments.length > 0 && (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {selectedSingleStudent.fee.installments.map((inst: any) => {
+                    const id = inst.installmentId || `inst_${inst.installmentNo}`;
+                    const rem = Math.max(0, Number(inst.amount || 0) - Number(inst.paidAmount || 0));
+                    const isSelected = singleInstallmentId === id;
+                    return (
+                      <button
+                        type="button"
+                        key={id}
+                        onClick={() => {
+                          setSingleInstallmentId(id);
+                          setSingleAmount(rem > 0 ? String(rem) : String(inst.amount || ''));
+                        }}
+                        style={{
+                          padding: '6px 10px',
+                          borderRadius: '6px',
+                          cursor: 'pointer',
+                          fontSize: '11.5px',
+                          textAlign: 'left',
+                          border: isSelected ? '1.5px solid var(--accent)' : '1px solid var(--border-light)',
+                          background: inst.status === 'paid' ? 'rgba(16, 185, 129, 0.08)' : inst.status === 'overdue' ? 'rgba(239, 68, 68, 0.08)' : 'var(--surface)',
+                          color: 'var(--text)'
+                        }}
+                      >
+                        <div style={{ fontWeight: 700 }}>#{inst.installmentNo} · ₹{inst.amount}</div>
+                        <div style={{ fontSize: '10px', color: inst.status === 'paid' ? 'var(--success)' : inst.status === 'overdue' ? 'var(--danger)' : 'var(--text-muted)' }}>
+                          {inst.status === 'paid' ? '✓ Paid' : `${inst.status.toUpperCase()} · Due ₹${rem}`}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '14px', alignItems: 'flex-end' }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Installment</label>
+              <select
+                value={singleInstallmentId}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSingleInstallmentId(val);
+                  const matched = selectedSingleStudent?.fee?.installments?.find((i: any) => (i.installmentId || `inst_${i.installmentNo}`) === val);
+                  if (matched) {
+                    const rem = Math.max(0, Number(matched.amount || 0) - Number(matched.paidAmount || 0));
+                    setSingleAmount(rem > 0 ? String(rem) : String(matched.amount || ''));
+                  }
+                }}
+                style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border-light)', background: 'var(--bg-soft)', color: 'var(--text)', fontSize: '12.5px' }}
+              >
+                <option value="">Auto-allocate (oldest unpaid)</option>
+                {(selectedSingleStudent?.fee?.installments || []).map((inst: any) => {
+                  const id = inst.installmentId || `inst_${inst.installmentNo}`;
+                  return (
+                    <option key={id} value={id}>
+                      Installment #{inst.installmentNo} (₹{inst.amount} — {inst.status.toUpperCase()})
+                    </option>
+                  );
+                })}
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Amount Paid (₹) *</label>
+              <input
+                type="number"
+                min="1"
+                step="any"
+                required
+                placeholder="e.g. 200"
+                value={singleAmount}
+                onChange={(e) => setSingleAmount(e.target.value)}
+                style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border-light)', background: 'var(--surface)', color: 'var(--text)', fontSize: '13px', fontWeight: 700 }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Payment Date *</label>
+              <DateInputDMY
+                value={singleDate}
+                onChange={(val) => setSingleDate(val)}
+                style={{ width: '100%' }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Method *</label>
+              <select
+                value={singleMethod}
+                onChange={(e) => setSingleMethod(e.target.value)}
+                style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border-light)', background: 'var(--bg-soft)', color: 'var(--text)', fontSize: '12.5px' }}
+              >
+                <option value="Cash">Cash</option>
+                <option value="UPI">UPI</option>
+                <option value="Cheque">Cheque</option>
+                <option value="NetBanking">NetBanking</option>
+              </select>
+            </div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+              <label style={{ fontSize: '11px', fontWeight: 700, color: 'var(--text-muted)' }}>Reference / Remarks</label>
+              <input
+                type="text"
+                placeholder="Optional note or UPI ref"
+                value={singleRef}
+                onChange={(e) => setSingleRef(e.target.value)}
+                style={{ padding: '8px 10px', borderRadius: '6px', border: '1px solid var(--border-light)', background: 'var(--bg-soft)', color: 'var(--text)', fontSize: '12.5px' }}
+              />
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', paddingTop: '6px' }}>
+            <button
+              type="submit"
+              className="btn btn-primary"
+              disabled={savingSingle || !selectedSingleStudent || !singleAmount}
+            >
+              {savingSingle ? 'Recording payment...' : '💾 Record Payment'}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <>
+          {/* Class Filter Selection */}
+          <div style={{ padding: '12px 20px', borderBottom: '1px solid var(--border-light)', display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--surface)' }}>
+            <span style={{ fontSize: '12px', fontWeight: 'bold' }}>Filter by Class:</span>
+            <select
+              value={bulkClass}
+              onChange={(e) => {
+                setBulkClass(e.target.value);
+                setBulkPayments({});
+              }}
+              style={{ padding: '6px 12px', borderRadius: 'var(--radius-sm)', border: '1px solid var(--border-light)', background: 'var(--bg-soft)', color: 'var(--text)', fontWeight: 600 }}
+            >
+              {(uniqueClasses.length > 0 ? uniqueClasses : ['8', '9', '10', '11', '12']).map(cls => (
+                <option key={cls} value={cls}>Class {cls}</option>
+              ))}
+            </select>
+          </div>
 
       {filteredStudents.length === 0 ? (
         <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-muted)' }}>
@@ -369,6 +684,8 @@ export default function FeesMassEntryTab({
             </button>
           </div>
         </div>
+      )}
+        </>
       )}
     </div>
   );

@@ -8,7 +8,7 @@ import DateInputDMY from '@/components/DateInputDMY';
 import FeesJournal from '@/components/admin/FeesJournal';
 import ClassFilterSelect from '@/components/fees/ClassFilterSelect';
 import FeesTemplatesTab, { FeeTemplate } from '@/components/admin/fees/FeesTemplatesTab';
-import FeesMassEntryTab from '@/components/admin/fees/FeesMassEntryTab';
+import FeesMassEntryTab, { SinglePaymentPayload } from '@/components/admin/fees/FeesMassEntryTab';
 import { renderSortHeader, getStatusWeight, getLateDaysString as getLateRemarks, FeeRosterRow, FeeStatusBadge, sortFeeStudents } from '@/lib/feesUtils';
 
 function AdminFeesContent() {
@@ -19,13 +19,17 @@ function AdminFeesContent() {
 
   // Tabs
   const [activeTab, setActiveTab] = useState<'students' | 'templates' | 'mass_entry' | 'journal'>(() => {
-    if (tabParam === 'templates' || tabParam === 'mass_entry' || tabParam === 'journal') return tabParam;
+    if (tabParam === 'templates' || tabParam === 'journal') return tabParam;
+    if (tabParam === 'mass_entry' || tabParam === 'record') return 'mass_entry';
     return 'students';
   });
+  const [recordInitialStudentCode, setRecordInitialStudentCode] = useState<string>('');
 
   useEffect(() => {
-    if (tabParam && (tabParam === 'students' || tabParam === 'templates' || tabParam === 'mass_entry' || tabParam === 'journal')) {
+    if (tabParam === 'students' || tabParam === 'templates' || tabParam === 'journal') {
       setActiveTab(tabParam);
+    } else if (tabParam === 'mass_entry' || tabParam === 'record') {
+      setActiveTab('mass_entry');
     }
   }, [tabParam]);
 
@@ -143,6 +147,34 @@ function AdminFeesContent() {
       setError(e.message);
     } finally {
       setSavingBulk(false);
+    }
+  };
+
+  // Single SSOT handler for recording a single student payment (posts to /api/admin/fees/transactions)
+  const handleRecordSinglePayment = async (payload: SinglePaymentPayload) => {
+    setError('');
+    setSuccess('');
+    try {
+      const token = await firebaseUser!.getIdToken();
+      const res = await fetch('/api/admin/fees/transactions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          action: 'create',
+          transactionData: payload
+        })
+      });
+      const resData = await res.json();
+      if (!res.ok) throw new Error(resData.error || 'Failed to record payment');
+      const matched = students.find(s => s.studentCode === payload.studentCode);
+      setSuccess(`Recorded ₹${Number(payload.amountPaid).toLocaleString('en-IN')} payment for ${matched?.name || 'student'}.`);
+      await loadStudents();
+    } catch (e: any) {
+      setError(e.message || 'Failed to record payment');
+      throw e;
     }
   };
 
@@ -553,7 +585,7 @@ function AdminFeesContent() {
               fontSize: '13px'
             }}
           >
-            Mass Fees Entry
+            Record Fees
           </button>
           <button
             onClick={() => { setActiveTab('journal'); setSelectedStudent(null); }}
@@ -782,6 +814,13 @@ function AdminFeesContent() {
                 </p>
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
+                <button className="btn btn-primary" style={{ padding: '5px 10px', fontSize: '11px' }} onClick={() => {
+                  setRecordInitialStudentCode(selectedStudent.studentCode);
+                  setSelectedStudent(null);
+                  setActiveTab('mass_entry');
+                }}>
+                  💰 Record Payment
+                </button>
                 <button className="btn btn-secondary" style={{ padding: '5px 10px', fontSize: '11px' }} onClick={() => {
                   setSelectedStudent(null);
                   setActiveTab('journal');
@@ -958,7 +997,7 @@ function AdminFeesContent() {
           />
         )}
 
-        {/* WORKSPACE 4: Mass Fees Entry Sheet */}
+        {/* WORKSPACE 4: Record Fees (Single Student + Entire Class Bulk SSOT) */}
         {activeTab === 'mass_entry' && (
           <FeesMassEntryTab
             students={students}
@@ -977,6 +1016,8 @@ function AdminFeesContent() {
             handleBulkSort={handleBulkSort}
             handleSaveBulkPayments={handleSaveBulkPayments}
             savingBulk={savingBulk}
+            onRecordSinglePayment={handleRecordSinglePayment}
+            initialStudentCode={recordInitialStudentCode}
           />
         )}
 

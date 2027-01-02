@@ -5,6 +5,7 @@ import { getDateKeyIST as getISTDateString } from '@/lib/dateUtils';
 import { toPositiveNumber } from '@/lib/validationUtils';
 import { normalizeStudentFeeRecord } from '@/lib/feeUtils';
 import { FeeService } from '@/services/fee.service';
+import { chunkArray } from '@/lib/firestoreUtils';
 
 
 
@@ -103,22 +104,23 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: 'Missing or invalid payments array.' }, { status: 400 });
       }
 
-      // Preload existing transactions for these students to prevent double-posting the exact same installment
+      // Preload existing transactions in chunks of 30 to prevent double-posting the exact same installment
       const uniqueStudentCodes = Array.from(new Set(
         payments.map(p => (p.studentCode || '').trim().toUpperCase()).filter(Boolean)
       ));
 
-      const existingTxsSnap = await adminDb.collection('feeTransactions')
-        .where('studentCode', 'in', uniqueStudentCodes.slice(0, 30))
-        .get();
-      
       const existingTxSet = new Set<string>();
-      existingTxsSnap.docs.forEach(d => {
-        const data = d.data();
-        if (data.studentCode && data.installmentId) {
-          existingTxSet.add(`${data.studentCode.toUpperCase()}_${data.installmentId}_${data.amountPaid}`);
-        }
-      });
+      for (const codeChunk of chunkArray(uniqueStudentCodes, 30)) {
+        const existingTxsSnap = await adminDb.collection('feeTransactions')
+          .where('studentCode', 'in', codeChunk)
+          .get();
+        existingTxsSnap.docs.forEach(d => {
+          const data = d.data();
+          if (data.studentCode && data.installmentId) {
+            existingTxSet.add(`${data.studentCode.toUpperCase()}_${data.installmentId}_${data.amountPaid}`);
+          }
+        });
+      }
 
       const results = [];
       const batch = adminDb.batch();
@@ -178,7 +180,7 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'create') {
-      const { studentCode, installmentId, amountPaid, paymentMethod, referenceNumber, receiptUrl, timestamp } = transactionData;
+      const { studentCode, installmentId, amountPaid, paymentMethod, referenceNumber, receiptUrl, timestamp, paymentDate } = transactionData;
       if (!studentCode || amountPaid === undefined || !paymentMethod) {
         return NextResponse.json({ error: 'Missing required transaction fields.' }, { status: 400 });
       }
@@ -195,7 +197,7 @@ export async function POST(req: NextRequest) {
         referenceNumber: referenceNumber || '',
         receiptUrl: receiptUrl || '',
         recordedBy: admin.decodedToken?.email || 'admin',
-        timestamp: parsePaymentTimestamp(undefined, timestamp)
+        timestamp: parsePaymentTimestamp(paymentDate, timestamp)
       };
 
       await newTxRef.set(newTx);
