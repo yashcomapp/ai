@@ -428,27 +428,36 @@ export default function AdminClassFeedbackPage() {
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Canvas not supported');
 
-      // Background
-      ctx.fillStyle = '#0f172a';
+      // Light cyan-to-mint background
+      const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+      bgGrad.addColorStop(0, '#ecfdf5');
+      bgGrad.addColorStop(1, '#e0f2fe');
+      ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, W, H);
 
-      // Header band
+      // Soft header band (light teal/cyan)
       const grad = ctx.createLinearGradient(0, 0, W, headerH);
-      grad.addColorStop(0, '#1e3a5f');
-      grad.addColorStop(1, '#111827');
+      grad.addColorStop(0, '#ccfbf1');
+      grad.addColorStop(1, '#cffafe');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, headerH);
+      ctx.strokeStyle = '#99f6e4';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(0, headerH);
+      ctx.lineTo(W, headerH);
+      ctx.stroke();
 
       ctx.textAlign = 'center';
-      ctx.fillStyle = '#38bdf8';
+      ctx.fillStyle = '#0f766e';
       ctx.font = 'bold 15px system-ui, -apple-system, sans-serif';
       ctx.fillText('YASHCOM LEARNING OS • DAILY CLASS FEEDBACK REPORT', W / 2, 38);
 
-      ctx.fillStyle = '#f8fafc';
+      ctx.fillStyle = '#0f172a';
       ctx.font = 'bold 28px system-ui, -apple-system, sans-serif';
       ctx.fillText(activeRosterBatchName, W / 2, 76);
 
-      ctx.fillStyle = '#94a3b8';
+      ctx.fillStyle = '#334155';
       ctx.font = '600 15px system-ui, -apple-system, sans-serif';
       ctx.fillText(`Date: ${dateKey}   •   Total Students: ${filteredRosterStudents.length}`, W / 2, 106);
       ctx.textAlign = 'left';
@@ -457,17 +466,17 @@ export default function AdminClassFeedbackPage() {
       let y = headerH + 14;
       const kpiW = (W - pad * 2 - 20) / 3;
       const kpis = [
-        { label: 'Parents Confirmed', val: `${confirmedCount}/${filteredRosterStudents.length}`, color: '#34d399' },
-        { label: 'Pending Check-In', val: String(pendingCount), color: pendingCount > 0 ? '#f59e0b' : '#34d399' },
-        { label: 'Notes Posted', val: String(rosterNotes.length), color: '#60a5fa' },
+        { label: 'Parents Confirmed', val: `${confirmedCount}/${filteredRosterStudents.length}`, color: '#047857' },
+        { label: 'Pending Check-In', val: String(pendingCount), color: pendingCount > 0 ? '#b45309' : '#047857' },
+        { label: 'Notes Posted', val: String(rosterNotes.length), color: '#0369a1' },
       ];
       kpis.forEach((k, idx) => {
         const x = pad + idx * (kpiW + 10);
-        ctx.fillStyle = '#1e293b';
+        ctx.fillStyle = '#ffffff';
         ctx.beginPath();
         ctx.roundRect(x, y, kpiW, kpiH - 10, 12);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(148,163,184,0.2)';
+        ctx.strokeStyle = '#bae6fd';
         ctx.lineWidth = 1;
         ctx.stroke();
 
@@ -475,7 +484,7 @@ export default function AdminClassFeedbackPage() {
         ctx.font = 'bold 26px system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(k.val, x + kpiW / 2, y + 36);
-        ctx.fillStyle = '#94a3b8';
+        ctx.fillStyle = '#475569';
         ctx.font = '600 13px system-ui, -apple-system, sans-serif';
         ctx.fillText(k.label, x + kpiW / 2, y + 58);
       });
@@ -490,35 +499,35 @@ export default function AdminClassFeedbackPage() {
         y += secHeaderH;
 
         list.forEach((s, idx) => {
-          ctx.fillStyle = idx % 2 === 0 ? 'rgba(30,41,59,0.75)' : 'rgba(15,23,42,0.55)';
+          ctx.fillStyle = idx % 2 === 0 ? 'rgba(255,255,255,0.92)' : 'rgba(240,253,250,0.85)';
           ctx.fillRect(pad, y, W - pad * 2, rowH - 2);
+          ctx.strokeStyle = 'rgba(153,246,228,0.6)';
+          ctx.lineWidth = 0.75;
+          ctx.strokeRect(pad, y, W - pad * 2, rowH - 2);
 
-          ctx.fillStyle = '#cbd5e1';
+          ctx.fillStyle = '#64748b';
           ctx.font = '600 14px system-ui, -apple-system, sans-serif';
           ctx.fillText(`${idx + 1}.`, pad + 12, y + 22);
 
-          ctx.fillStyle = '#f1f5f9';
+          ctx.fillStyle = '#0f172a';
           ctx.font = 'bold 14px system-ui, -apple-system, sans-serif';
-          ctx.fillText(String(s.name || '').slice(0, 32), pad + 44, y + 22);
+          ctx.fillText(String(s.name || '').slice(0, 38), pad + 44, y + 22);
 
           const ciExpected = s.pqExpectedDays && s.pqExpectedDays > 0 ? s.pqExpectedDays : 0;
           const ciDays = s.pqCheckedInDays ?? 0;
           const ciPct = ciExpected > 0 ? Math.min(100, Math.round((ciDays / ciExpected) * 100)) : null;
           const ciTxt = ciPct !== null ? `CI ${ciPct}%` : 'CI —';
-          const ciColor = ciPct === null ? '#94a3b8' : ciPct >= 75 ? '#34d399' : ciPct >= 40 ? '#fbbf24' : '#fb7185';
+          const ciColor = ciPct === null ? '#64748b' : ciPct >= 75 ? '#047857' : ciPct >= 40 ? '#b45309' : '#be123c';
           const sqTxt = s.sq != null ? `SQ ${s.sq}` : 'SQ —';
-          const pqTxt = s.pq != null ? `PQ ${s.pq}` : 'PQ —';
           ctx.textAlign = 'right';
-          ctx.fillStyle = '#93c5fd';
-          ctx.font = 'bold 12.5px system-ui, -apple-system, sans-serif';
-          ctx.fillText(sqTxt, W - pad - 245, y + 22);
-          ctx.fillStyle = '#7dd3fc';
-          ctx.fillText(pqTxt, W - pad - 185, y + 22);
+          ctx.fillStyle = '#0369a1';
+          ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
+          ctx.fillText(sqTxt, W - pad - 185, y + 22);
           ctx.fillStyle = ciColor;
           ctx.fillText(ciTxt, W - pad - 115, y + 22);
           ctx.textAlign = 'left';
 
-          ctx.fillStyle = isConfirmed ? '#34d399' : '#f59e0b';
+          ctx.fillStyle = isConfirmed ? '#047857' : '#b45309';
           ctx.font = 'bold 13px system-ui, -apple-system, sans-serif';
           ctx.textAlign = 'right';
           ctx.fillText(isConfirmed ? '✓ Confirmed' : 'Pending', W - pad - 12, y + 22);
@@ -529,10 +538,10 @@ export default function AdminClassFeedbackPage() {
         y += 14;
       };
 
-      drawSection('✓ Parents Confirmed', '#34d399', confirmed, true);
-      drawSection('⏳ Pending Follow-Up', '#f59e0b', pending, false);
+      drawSection('✓ Parents Confirmed', '#047857', confirmed, true);
+      drawSection('⏳ Pending Follow-Up', '#b45309', pending, false);
 
-      ctx.fillStyle = '#64748b';
+      ctx.fillStyle = '#475569';
       ctx.font = '600 12px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.fillText('Generated by YASHCOM Learning OS • For Parent WhatsApp Sharing', W / 2, H - 16);
