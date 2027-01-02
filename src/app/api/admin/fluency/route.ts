@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyRole } from '@/lib/auth';
 import { adminDb } from '@/lib/firebase/admin';
+import { isDemoUser } from '@/lib/studentDb';
 import {
   FLUENCY_COLLECTION,
   StudentFluencyStatsDoc,
@@ -35,7 +36,7 @@ export async function GET(req: NextRequest) {
 
     usersSnap.forEach((doc) => {
       const data = doc.data() || {};
-      if (data.status === 'inactive') return;
+      if (data.status === 'inactive' || isDemoUser(data)) return;
       const studentCode = String(data.studentCode || '').trim();
       if (!studentCode) return;
       const className = String(data.className || data.class || 'Unassigned').trim();
