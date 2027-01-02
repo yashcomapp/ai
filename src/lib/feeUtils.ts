@@ -119,14 +119,17 @@ export function normalizeStudentFeeRecord(
       paidAt = paidAt || new Date().toISOString();
     } else if (inst.statusOverride === 'overdue') {
       status = 'overdue';
+      paidAt = null;
       hasOverdueInstallment = true;
     } else if (inst.statusOverride === 'pending') {
       status = 'pending';
+      paidAt = null;
       if (!nextInstallmentDueDate || (inst.dueDate && inst.dueDate < nextInstallmentDueDate)) {
         nextInstallmentDueDate = inst.dueDate;
       }
     } else {
       // Dynamic evaluation based on due date vs current date (IST)
+      paidAt = null;
       if (inst.dueDate && inst.dueDate < todayStr) {
         status = 'overdue';
         hasOverdueInstallment = true;

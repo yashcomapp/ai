@@ -882,7 +882,7 @@ function AdminFeesContent() {
                       <th style={{ padding: '8px 12px' }}>Installment #</th>
                       <th style={{ padding: '8px 12px' }}>Amount (₹)</th>
                       <th style={{ padding: '8px 12px' }}>Due Date</th>
-                      <th style={{ padding: '8px 12px' }}>Status Override</th>
+                      <th style={{ padding: '8px 12px' }}>Status (from Ledger)</th>
                       <th style={{ padding: '8px 12px', textAlign: 'right' }}>Actions</th>
                     </tr>
                   </thead>
@@ -911,18 +911,13 @@ function AdminFeesContent() {
                           />
                         </td>
                         <td style={{ padding: '6px 12px' }}>
-                          <select
-                            value={inst.status}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setCustomInstallments(prev => prev.map((item, i) => i === idx ? { ...item, status: val } : item));
-                            }}
-                            style={{ padding: '5px 8px', borderRadius: '4px', border: '1px solid var(--border-light)', background: 'var(--bg-soft)', color: 'var(--text)', fontSize: '12px' }}
+                          <span
+                            className={`badge ${inst.status === 'paid' ? 'badge-success' : inst.status === 'overdue' ? 'badge-danger' : 'badge-warning'}`}
+                            style={{ fontSize: '10px', textTransform: 'uppercase' }}
+                            title="Derived strictly from recorded payment transactions. Use Fees Journal or Mass Fees Entry to record payments."
                           >
-                            <option value="pending">Pending</option>
-                            <option value="paid">Paid</option>
-                            <option value="overdue">Overdue</option>
-                          </select>
+                            {inst.status || 'pending'}
+                          </span>
                         </td>
                         <td style={{ padding: '6px 12px', textAlign: 'right' }}>
                           <button
