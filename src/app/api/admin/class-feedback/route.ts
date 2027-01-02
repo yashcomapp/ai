@@ -306,12 +306,9 @@ export async function GET(req: NextRequest) {
           ? Math.round(bulkEntry.overallQuotient)
           : (typeof dlCached?.sq?.system30 === 'number' ? Math.round((dlCached.sq.system30 * 100) / 30) : null);
         const ov = overridesByStudent.get(sc) || null;
-        const teacherSQ = typeof ov?.teacherSQ === 'number'
-          ? ov.teacherSQ
-          : (typeof ov?.teacherSQ50 === 'number' ? Math.round((ov.teacherSQ50 * 70) / 50) : null);
-        const teacherPQ = typeof ov?.teacherPQ === 'number'
-          ? ov.teacherPQ
-          : (typeof ov?.teacherPQ50 === 'number' ? Math.round((ov.teacherPQ50 * 70) / 50) : null);
+        // Canonical 0-70 scale SSOT (no legacy 50/50 fallback)
+        const teacherSQ = typeof ov?.teacherSQ === 'number' ? ov.teacherSQ : null;
+        const teacherPQ = typeof ov?.teacherPQ === 'number' ? ov.teacherPQ : null;
         const systemSQ30 = systemSQ100 !== null ? Math.round(systemSQ100 * 0.30) : null;
         const combinedSQ = systemSQ30 !== null && teacherSQ !== null
           ? Math.max(0, Math.min(100, systemSQ30 + teacherSQ))
@@ -547,8 +544,8 @@ export async function PUT(req: NextRequest) {
       return Math.max(0, Math.min(70, Math.round(n)));
     };
 
-    const teacherSQ = clamp70(body?.teacherSQ ?? body?.teacherSQ50);
-    const teacherPQ = clamp70(body?.teacherPQ ?? body?.teacherPQ50);
+    const teacherSQ = clamp70(body?.teacherSQ);
+    const teacherPQ = clamp70(body?.teacherPQ);
     const teacherSQNote = String(body?.teacherSQNote || '').trim().slice(0, 200);
     const teacherPQNote = String(body?.teacherPQNote || '').trim().slice(0, 200);
 

@@ -346,13 +346,10 @@ export async function buildDailyLoopPayload(student: DailyLoopStudentTarget) {
   }
 
   const overrideData = overrideSnap?.exists ? (overrideSnap.data() as any) : null;
-  // Support new 0-70 fields and cleanly scale legacy 0-50 docs if present
-  const manualSQ70 = typeof overrideData?.teacherSQ === 'number'
-    ? overrideData.teacherSQ
-    : (typeof overrideData?.teacherSQ50 === 'number' ? Math.round((overrideData.teacherSQ50 * 70) / 50) : null);
+  // Canonical 0-70 scale SSOT (no legacy 50/50 fallback)
   const manualPQ70 = typeof overrideData?.teacherPQ === 'number'
     ? overrideData.teacherPQ
-    : (typeof overrideData?.teacherPQ50 === 'number' ? Math.round((overrideData.teacherPQ50 * 70) / 50) : null);
+    : null;
 
   const systemSQ100 = Math.max(0, Math.min(100, Math.round(Number(sqResult?.overallQuotient ?? 0))));
   const sqTier = getQuotientTier(systemSQ100, 'sq');
