@@ -12,6 +12,7 @@ import { getStudentMode } from '@/types/user.types';
 import { sortBatchesAscending } from '@/lib/batchUtils';
 import WhatsAppFieldSelectModal, { WhatsAppFieldOption } from '@/components/common/WhatsAppFieldSelectModal';
 import { useScorecard } from '@/hooks/useScorecard';
+import AdminReportsTabBar from '@/components/admin/AdminReportsTabBar';
 
 const ScorecardModal = dynamic(() => import('@/components/ScorecardModal'), { ssr: false });
 const LockedTopicsModal = dynamic(() => import('@/components/admin/LockedTopicsModal'), { ssr: false });
@@ -1547,26 +1548,8 @@ export default function DailyPracticeSummaryPage() {
         }
       `}</style>
 
-      {/* Reports Sub-Navigation Bar (Hidden on Print) */}
-      <div className="no-print" style={{ maxWidth: '1400px', width: '100%', margin: '0 auto', padding: '10px 16px 0 16px' }}>
-        <nav style={{ display: 'flex', gap: '14px', borderBottom: '1px solid var(--border-light)', paddingBottom: '6px', overflowX: 'auto' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports')}>
-            ⚡ Classroom Remediation Hub
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)', borderBottom: '2px solid var(--accent)', paddingBottom: '4px', whiteSpace: 'nowrap' }}>
-            📝 Practice Track Report
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/remediation')}>
-            🎯 Topic Remediation Tracker
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/learning-quotient')}>
-            📊 Student Learning Profiles (LQ)
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/usage')}>
-            🛡️ System Health & Audit
-          </span>
-        </nav>
-      </div>
+      {/* Reports Sub-Navigation Bar (SSOT, Hidden on Print) */}
+      <AdminReportsTabBar className="no-print" maxWidth="1400px" padding="10px 16px 0 16px" />
 
       {/* Header Info Block (Only visible on Print) */}
       <div className="print-header-info">

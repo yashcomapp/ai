@@ -8,6 +8,7 @@ import { useAdminStudents } from '@/hooks/useAdminReferenceData';
 import ParentWhatsAppLoopModal from '@/components/admin/ParentWhatsAppLoopModal';
 import { Batch } from '@/types/batch.types';
 import { Student } from '@/types/user.types';
+import AdminReportsTabBar from '@/components/admin/AdminReportsTabBar';
 
 export default function AdminReportsStudent360HubPage() {
   const { user, loading: authLoading } = useAuth();
@@ -65,27 +66,8 @@ export default function AdminReportsStudent360HubPage() {
       <PageHeaderBar role="admin" backHref="/admin/reports" maxWidth="1200px" />
 
       <main style={{ maxWidth: '1200px', width: '100%', margin: '0 auto', padding: '12px 16px 48px', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-        {/* Reports Navigation Tab Bar */}
-        <div style={{ display: 'flex', gap: '18px', alignItems: 'center', borderBottom: '1px solid var(--border-light)', paddingBottom: '10px', overflowX: 'auto' }}>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports')}>
-            ⚡ Classroom Remediation Hub
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/daily-practice')}>
-            📝 Practice Track Report
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/remediation')}>
-            🎯 Topic Remediation Tracker
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/learning-quotient')}>
-            📊 Student Quotient (SQ)
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)', borderBottom: '2px solid var(--accent)', paddingBottom: '4px', whiteSpace: 'nowrap' }}>
-            📲 Student 360° & WA Loop
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/usage')}>
-            🛡️ System Health & Audit
-          </span>
-        </div>
+        {/* Reports Navigation Tab Bar (SSOT) */}
+        <AdminReportsTabBar noWrapper />
 
         {/* Header Banner */}
         <div className="yc-page-banner yc-page-banner--navy" style={{ flexWrap: 'wrap', gap: '12px' }}>

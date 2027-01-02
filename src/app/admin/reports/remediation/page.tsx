@@ -4,6 +4,7 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 import { useAdminBatches } from '@/hooks/useAdminReferenceData';
 import TopicCoverageTab from '@/components/admin/exams/TopicCoverageTab';
+import AdminReportsTabBar from '@/components/admin/AdminReportsTabBar';
 
 export default function TopicRemediationPage() {
   const router = useRouter();
@@ -11,26 +12,8 @@ export default function TopicRemediationPage() {
 
   return (
     <div style={{ background: 'var(--bg)', flex: 1, display: 'flex', flexDirection: 'column' }}>
-      {/* Reports Hub Sub-Navigation Bar */}
-      <div style={{ maxWidth: '1400px', width: '100%', margin: '0 auto', padding: '12px 16px 0 16px' }}>
-        <nav style={{ display: 'flex', gap: '16px', borderBottom: '1px solid var(--border-light)', paddingBottom: '8px', overflowX: 'auto' }}>
-          <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports')}>
-            ⚡ Classroom Remediation Hub
-          </span>
-          <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/daily-practice')}>
-            📝 Practice Track Report
-          </span>
-          <span style={{ fontSize: '13px', fontWeight: 700, color: 'var(--accent)', borderBottom: '2px solid var(--accent)', paddingBottom: '4px', whiteSpace: 'nowrap' }}>
-            🎯 Topic Remediation Tracker
-          </span>
-          <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/learning-quotient')}>
-            📊 Student Learning Profiles (LQ)
-          </span>
-          <span style={{ fontSize: '13px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/usage')}>
-            🛡️ System Health & Audit
-          </span>
-        </nav>
-      </div>
+      {/* Reports Hub Sub-Navigation Bar (SSOT) */}
+      <AdminReportsTabBar maxWidth="1400px" padding="12px 16px 0 16px" />
 
       <main style={{ flex: 1, padding: '20px 16px', maxWidth: '1400px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         <div>

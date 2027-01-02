@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useReports } from '@/hooks/useReports';
 import type { InterventionItem, InterventionSummary } from '@/services/intervention.service';
 import { sortBatchesAscending } from '@/lib/batchUtils';
+import AdminReportsTabBar from '@/components/admin/AdminReportsTabBar';
 
 export default function AdminReportsHubPage() {
   const router = useRouter();
@@ -142,29 +143,8 @@ export default function AdminReportsHubPage() {
   return (
     <div style={{ background: 'var(--bg)', flex: 1, display: 'flex', flexDirection: 'column' }}>
 
-      {/* Reports Hub Sub-Navigation Bar */}
-      <div style={{ maxWidth: '1280px', width: '100%', margin: '0 auto', padding: '8px 16px 0 16px' }}>
-        <nav style={{ display: 'flex', gap: '14px', borderBottom: '1px solid var(--border-light)', paddingBottom: '6px', overflowX: 'auto' }}>
-          <span style={{ fontSize: '12px', fontWeight: 700, color: 'var(--accent)', borderBottom: '2px solid var(--accent)', paddingBottom: '4px', whiteSpace: 'nowrap' }}>
-            ⚡ Classroom Remediation Hub
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/daily-practice')}>
-            📝 Practice Track Report
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/remediation')}>
-            🎯 Topic Remediation Tracker
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/learning-quotient')}>
-            📊 Student Quotient (SQ)
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/student-360')}>
-            📲 Student 360° & WA Loop
-          </span>
-          <span style={{ fontSize: '12px', fontWeight: 600, color: 'var(--text-muted)', cursor: 'pointer', whiteSpace: 'nowrap' }} onClick={() => router.push('/admin/reports/usage')}>
-            🛡️ System Health & Audit
-          </span>
-        </nav>
-      </div>
+      {/* Reports Hub Sub-Navigation Bar (SSOT) */}
+      <AdminReportsTabBar maxWidth="1280px" />
 
       {/* Main Workspace */}
       <main style={{ flex: 1, padding: '10px 14px', maxWidth: '1280px', width: '100%', margin: '0 auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>

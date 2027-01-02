@@ -94,12 +94,10 @@ const ADMIN_SUBMENUS: { [key: string]: SubmenuItem[] } = {
     { icon: '👥', en: 'Students & Batches', url: '/admin/students' }
   ],
   reports: [
-    { icon: '⚡', en: 'Intervention Queue', url: '/admin/reports' },
     { icon: '📝', en: 'Practice Track Report', url: '/admin/reports/daily-practice' },
     { icon: '⚡', en: 'Fluency Drill Lab', url: '/admin/fluency-lab' },
-    { icon: '🎯', en: 'Topic Remediation', url: '/admin/reports/remediation' },
     { icon: '📊', en: 'Student Quotient (SQ)', url: '/admin/reports/learning-quotient' },
-    { icon: '🛡️', en: 'System Health & Audit', url: '/admin/reports/usage' }
+    { icon: '📲', en: 'Student 360° & WA Loop', url: '/admin/reports/student-360' }
   ],
   settings: [
     { icon: '🛡️', en: 'Integrity Scores', url: '/admin/integrity-score-manager' },
